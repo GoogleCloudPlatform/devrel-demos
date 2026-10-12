@@ -1,0 +1,14 @@
+# Generated per user
+env.sh
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Downloaded or generated data (the ready-made agent dataset in
+# lab3-adk-agent/data/agent/ is checked in)
+lab1-ray-data-etl/data/
+lab2-maxtext-vllm/data/
+lab3-adk-agent/data/*
+!lab3-adk-agent/data/agent/

@@ -1,0 +1,548 @@
+[
+  {
+    "order_id": "ORD-10001",
+    "user_id": "user_101",
+    "order_date": "2026-03-16",
+    "total_amount": 19329.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10002",
+    "user_id": "user_101",
+    "order_date": "2026-07-21",
+    "total_amount": 8958.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10003",
+    "user_id": "user_101",
+    "order_date": "2026-06-09",
+    "total_amount": 14604.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10004",
+    "user_id": "user_101",
+    "order_date": "2026-02-28",
+    "total_amount": 31615.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10005",
+    "user_id": "user_102",
+    "order_date": "2026-06-04",
+    "total_amount": 1991.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10006",
+    "user_id": "user_102",
+    "order_date": "2026-01-26",
+    "total_amount": 10590.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10007",
+    "user_id": "user_102",
+    "order_date": "2026-04-06",
+    "total_amount": 598.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10008",
+    "user_id": "user_102",
+    "order_date": "2026-07-02",
+    "total_amount": 10897.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10009",
+    "user_id": "user_103",
+    "order_date": "2026-08-18",
+    "total_amount": 38127.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10010",
+    "user_id": "user_103",
+    "order_date": "2026-05-27",
+    "total_amount": 1598.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10011",
+    "user_id": "user_104",
+    "order_date": "2026-08-04",
+    "total_amount": 499.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10012",
+    "user_id": "user_104",
+    "order_date": "2026-01-16",
+    "total_amount": 2416.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10013",
+    "user_id": "user_104",
+    "order_date": "2026-07-23",
+    "total_amount": 943.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10014",
+    "user_id": "user_105",
+    "order_date": "2026-05-01",
+    "total_amount": 2196.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10015",
+    "user_id": "user_105",
+    "order_date": "2026-06-09",
+    "total_amount": 2194.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10016",
+    "user_id": "user_105",
+    "order_date": "2026-01-26",
+    "total_amount": 1796.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10017",
+    "user_id": "user_106",
+    "order_date": "2026-03-07",
+    "total_amount": 460.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10018",
+    "user_id": "user_106",
+    "order_date": "2026-01-01",
+    "total_amount": 460.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10019",
+    "user_id": "user_106",
+    "order_date": "2026-01-01",
+    "total_amount": 598.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10020",
+    "user_id": "user_106",
+    "order_date": "2026-06-29",
+    "total_amount": 400.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10021",
+    "user_id": "user_106",
+    "order_date": "2026-07-22",
+    "total_amount": 1248.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10022",
+    "user_id": "user_107",
+    "order_date": "2026-07-28",
+    "total_amount": 5131.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10023",
+    "user_id": "user_107",
+    "order_date": "2026-07-30",
+    "total_amount": 6998.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10024",
+    "user_id": "user_107",
+    "order_date": "2026-05-17",
+    "total_amount": 4374.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10025",
+    "user_id": "user_108",
+    "order_date": "2026-02-25",
+    "total_amount": 3878.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10026",
+    "user_id": "user_108",
+    "order_date": "2026-06-16",
+    "total_amount": 2180.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10027",
+    "user_id": "user_109",
+    "order_date": "2026-01-07",
+    "total_amount": 249.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10028",
+    "user_id": "user_109",
+    "order_date": "2026-05-09",
+    "total_amount": 813.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10029",
+    "user_id": "user_109",
+    "order_date": "2026-01-17",
+    "total_amount": 2317.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10030",
+    "user_id": "user_109",
+    "order_date": "2026-05-08",
+    "total_amount": 1598.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10031",
+    "user_id": "user_110",
+    "order_date": "2026-03-16",
+    "total_amount": 999.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10032",
+    "user_id": "user_110",
+    "order_date": "2026-01-13",
+    "total_amount": 2198.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10033",
+    "user_id": "user_110",
+    "order_date": "2026-04-01",
+    "total_amount": 1372.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10034",
+    "user_id": "user_110",
+    "order_date": "2026-07-03",
+    "total_amount": 800.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10035",
+    "user_id": "user_110",
+    "order_date": "2026-05-27",
+    "total_amount": 760.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10036",
+    "user_id": "user_111",
+    "order_date": "2026-02-22",
+    "total_amount": 240.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10037",
+    "user_id": "user_111",
+    "order_date": "2026-01-08",
+    "total_amount": 583.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10038",
+    "user_id": "user_111",
+    "order_date": "2026-08-17",
+    "total_amount": 1316.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10039",
+    "user_id": "user_111",
+    "order_date": "2026-03-04",
+    "total_amount": 1298.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10040",
+    "user_id": "user_111",
+    "order_date": "2026-07-21",
+    "total_amount": 3565.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10041",
+    "user_id": "user_112",
+    "order_date": "2026-07-05",
+    "total_amount": 275.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10042",
+    "user_id": "user_112",
+    "order_date": "2026-02-07",
+    "total_amount": 6280.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10043",
+    "user_id": "user_112",
+    "order_date": "2026-07-23",
+    "total_amount": 3395.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10044",
+    "user_id": "user_113",
+    "order_date": "2026-03-28",
+    "total_amount": 868.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10045",
+    "user_id": "user_113",
+    "order_date": "2026-06-03",
+    "total_amount": 717.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10046",
+    "user_id": "user_114",
+    "order_date": "2026-08-23",
+    "total_amount": 1310.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10047",
+    "user_id": "user_114",
+    "order_date": "2026-01-26",
+    "total_amount": 1000.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10048",
+    "user_id": "user_114",
+    "order_date": "2026-04-16",
+    "total_amount": 380.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10049",
+    "user_id": "user_115",
+    "order_date": "2026-02-16",
+    "total_amount": 3774.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10050",
+    "user_id": "user_115",
+    "order_date": "2026-04-05",
+    "total_amount": 1452.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10051",
+    "user_id": "user_116",
+    "order_date": "2026-02-28",
+    "total_amount": 3267.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10052",
+    "user_id": "user_116",
+    "order_date": "2026-01-24",
+    "total_amount": 1140.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10053",
+    "user_id": "user_117",
+    "order_date": "2026-08-25",
+    "total_amount": 3069.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10054",
+    "user_id": "user_117",
+    "order_date": "2026-08-05",
+    "total_amount": 300.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10055",
+    "user_id": "user_117",
+    "order_date": "2026-04-06",
+    "total_amount": 488.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10056",
+    "user_id": "user_117",
+    "order_date": "2026-07-13",
+    "total_amount": 599.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10057",
+    "user_id": "user_118",
+    "order_date": "2026-06-06",
+    "total_amount": 4395.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10058",
+    "user_id": "user_118",
+    "order_date": "2026-06-08",
+    "total_amount": 2398.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10059",
+    "user_id": "user_118",
+    "order_date": "2026-05-15",
+    "total_amount": 10595.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10060",
+    "user_id": "user_119",
+    "order_date": "2026-05-23",
+    "total_amount": 498.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10061",
+    "user_id": "user_120",
+    "order_date": "2026-08-05",
+    "total_amount": 1850.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10062",
+    "user_id": "user_120",
+    "order_date": "2026-02-10",
+    "total_amount": 1373.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10063",
+    "user_id": "user_121",
+    "order_date": "2026-03-02",
+    "total_amount": 1598.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10064",
+    "user_id": "user_121",
+    "order_date": "2026-09-05",
+    "total_amount": 599.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10065",
+    "user_id": "user_121",
+    "order_date": "2026-07-01",
+    "total_amount": 29600.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10066",
+    "user_id": "user_122",
+    "order_date": "2026-05-21",
+    "total_amount": 927.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10067",
+    "user_id": "user_122",
+    "order_date": "2026-07-02",
+    "total_amount": 5347.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10068",
+    "user_id": "user_123",
+    "order_date": "2026-08-27",
+    "total_amount": 4298.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10069",
+    "user_id": "user_123",
+    "order_date": "2026-02-20",
+    "total_amount": 3079.0,
+    "status": "Shipped"
+  },
+  {
+    "order_id": "ORD-10070",
+    "user_id": "user_123",
+    "order_date": "2026-06-03",
+    "total_amount": 1000.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10071",
+    "user_id": "user_124",
+    "order_date": "2026-07-02",
+    "total_amount": 250.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10072",
+    "user_id": "user_124",
+    "order_date": "2026-08-14",
+    "total_amount": 1848.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10073",
+    "user_id": "user_124",
+    "order_date": "2026-07-14",
+    "total_amount": 1047.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10074",
+    "user_id": "user_124",
+    "order_date": "2026-04-08",
+    "total_amount": 328.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10075",
+    "user_id": "user_125",
+    "order_date": "2026-02-11",
+    "total_amount": 1735.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10076",
+    "user_id": "user_125",
+    "order_date": "2026-08-15",
+    "total_amount": 500.0,
+    "status": "Processing"
+  },
+  {
+    "order_id": "ORD-10077",
+    "user_id": "user_125",
+    "order_date": "2026-02-28",
+    "total_amount": 500.0,
+    "status": "Delivered"
+  },
+  {
+    "order_id": "ORD-10078",
+    "user_id": "user_125",
+    "order_date": "2026-06-30",
+    "total_amount": 498.0,
+    "status": "Delivered"
+  }
+]

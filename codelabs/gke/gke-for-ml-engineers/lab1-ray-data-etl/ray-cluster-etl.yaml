@@ -1,0 +1,62 @@
+apiVersion: ray.io/v1
+kind: RayCluster
+metadata:
+  name: ray-etl-cluster
+spec:
+  rayVersion: '2.35.0'
+  headGroupSpec:
+    rayStartParams:
+      dashboard-host: '0.0.0.0'
+    template:
+      spec:
+        serviceAccountName: ray-gcs-sa
+        containers:
+          - name: ray-head
+            image: rayproject/ray:2.35.0-py310
+            resources:
+              limits:
+                cpu: "4"
+                memory: "16Gi"
+              requests:
+                cpu: "2"
+                memory: "8Gi"
+            volumeMounts:
+              - mountPath: /dev/shm
+                name: dshm
+            ports:
+              - containerPort: 6379
+                name: gcs
+              - containerPort: 8265
+                name: dashboard
+              - containerPort: 10001
+                name: client
+        volumes:
+          - name: dshm
+            emptyDir:
+              medium: Memory
+  workerGroupSpecs:
+    - groupName: worker-nodes
+      replicas: 4
+      minReplicas: 2
+      maxReplicas: 10
+      rayStartParams: {}
+      template:
+        spec:
+          serviceAccountName: ray-gcs-sa
+          containers:
+            - name: ray-worker
+              image: rayproject/ray:2.35.0-py310
+              resources:
+                limits:
+                  cpu: "8"
+                  memory: "32Gi"
+                requests:
+                  cpu: "4"
+                  memory: "16Gi"
+              volumeMounts:
+                - mountPath: /dev/shm
+                  name: dshm
+          volumes:
+            - name: dshm
+              emptyDir:
+                medium: Memory
