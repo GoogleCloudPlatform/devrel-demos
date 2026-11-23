@@ -1,0 +1,64 @@
+"""Typed stubs for the read tools of Cloud Trace. Generated from the server's tools/list."""
+
+from __future__ import annotations
+
+from typing import Any, Literal, NotRequired, TypedDict
+
+from ._bridge import call as _call
+
+__all__ = ["get_trace", "list_traces"]
+
+
+class GetTraceResult(TypedDict, total=False):
+    """A trace describes how long it takes for an application to perform an operation."""
+    projectId: str  # Project ID of the Cloud project where the trace data is stored.
+    spans: list[TraceSpan]  # Collection of spans in the trace.
+    traceId: str  # Globally unique identifier for the trace.
+
+
+class ListTracesResult(TypedDict, total=False):
+    """The response message for the `ListTraces` method."""
+    nextPageToken: str  # If defined, indicates that there are more traces that match the reque...
+    traces: list[Trace]  # List of trace records as specified by the view parameter.
+
+
+class Trace(TypedDict, total=False):
+    projectId: str
+    spans: list[TraceSpan]
+    traceId: str
+
+
+class TraceSpan(TypedDict, total=False):
+    endTime: str
+    kind: Literal["SPAN_KIND_UNSPECIFIED", "RPC_SERVER", "RPC_CLIENT"]
+    labels: dict[str, str]
+    name: str
+    parentSpanId: str
+    spanId: str
+    startTime: str
+
+
+def get_trace(*, projectId: str, traceId: str) -> GetTraceResult:
+    """Use this as the primary tool to retrieve a single distributed trace from Google Cloud Trace.
+
+    Args:
+      projectId: ID of the Cloud project where the trace data is stored.
+      traceId: ID of the trace to return.
+    """
+    return _call("trace", "get_trace", {"projectId": projectId, "traceId": traceId})
+
+
+def list_traces(*, endTime: str, projectId: str, startTime: str, filter: str | None = None, orderBy: str | None = None, pageSize: int | None = None, pageToken: str | None = None, view: Literal["VIEW_TYPE_UNSPECIFIED", "MINIMAL", "ROOTSPAN", "COMPLETE"] | None = None) -> ListTracesResult:
+    """Use this as the primary tool to retrieve and examine distributed traces from Google Cloud Trace.
+
+    Args:
+      endTime: End of the time interval (inclusive) during which the trace data was collected from the application.
+      projectId: ID of the Cloud project where the trace data is stored.
+      startTime: Start of the time interval (inclusive) during which the trace data was collected from the application.
+      filter: A filter against properties of the trace. See [filter syntax documentation](https://cloud.google.com/trace/docs/trace-filters) for details.
+      orderBy: Field used to sort the returned traces. Can be one of the following: * `trace_id` * `name` (`name` field of root span in the trace) * `duration` (difference between `end_time` and `start_time` fiel...
+      pageSize: Maximum number of traces to return. If not specified or <= 0, the implementation selects a reasonable value.
+      pageToken: Token identifying the page of results to return. If provided, use the value of the `next_page_token` field from a previous request.
+      view: Type of data returned for traces in the list. Default is `MINIMAL`.
+    """
+    return _call("trace", "list_traces", {"endTime": endTime, "projectId": projectId, "startTime": startTime, "filter": filter, "orderBy": orderBy, "pageSize": pageSize, "pageToken": pageToken, "view": view})

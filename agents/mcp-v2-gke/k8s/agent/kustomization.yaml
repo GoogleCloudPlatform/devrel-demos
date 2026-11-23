@@ -1,0 +1,36 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The SRE agent in the agent namespace: adk web (both modes) and the tool
+# bridge in one Deployment, its RBAC for Agent Sandbox claims, the pods/log
+# access the GKE MCP server needs for the agent's identity, and the network
+# policy that admits only sandbox pods to the bridge. Resources set their own
+# namespace, because the RBAC spans sandbox, apps and inference.
+#
+# Not deployable as is: make deploy-agent writes an overlay in out/deploy/agent
+# that sets the agent image, the project, cluster and model settings, the
+# Gateway URLs (read from the Gateway's status), the Workload Identity
+# annotation, and the Google service account in the pods/log RoleBindings.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      series: mcp-v2
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - serviceaccount.yaml
+  - rbac.yaml
+  - deployment.yaml
+  - networkpolicy.yaml

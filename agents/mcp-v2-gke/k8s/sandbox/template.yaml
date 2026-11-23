@@ -1,0 +1,128 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# code-runner: where code-mode programs run. The stock python-runtime image
+# from the Agent Sandbox project (the same release as the k8s-agent-sandbox
+# client in the agent's requirements), unchanged: it serves /execute and the file API on
+# port 8888 for the router, and runs each program as a plain process.
+#
+# Isolation:
+#   - gVisor (runtimeClassName gvisor, on the gVisor node pool)
+#   - no service account token, no Google Cloud identity, no Service env vars
+#   - non-root, no capabilities, read-only root file system; programs write
+#     only to /workspace and /tmp (emptyDir volumes)
+#   - CPU, memory and disk limits
+#   - the network policy below, which the Agent Sandbox controller turns into
+#     one NetworkPolicy for every sandbox of this template: ingress only from
+#     the sandbox router on 8888, egress only to the agent's tool bridge on
+#     TCP 9000. No DNS: the agent hands each run the bridge's address as a pod
+#     IP, so nothing in the sandbox needs to resolve a name. That also keeps
+#     the metadata server, cluster Services and the internet out of reach.
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: code-runner
+  namespace: sandbox
+spec:
+  networkPolicyManagement: Managed
+  networkPolicy:
+    ingress:
+      - from:
+          - podSelector:
+              matchLabels:
+                app.kubernetes.io/name: sandbox-router
+        ports:
+          - protocol: TCP
+            port: 8888
+    egress:
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: agent
+            podSelector:
+              matchLabels:
+                mcp-v2/bridge: "true"
+        ports:
+          - protocol: TCP
+            port: 9000
+  # A headless Service per sandbox, the name the router resolves.
+  service: true
+  podTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: code-runner
+    spec:
+      serviceAccountName: code-runner
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      runtimeClassName: gvisor
+      nodeSelector:
+        sandbox.gke.io/runtime: gvisor
+      tolerations:
+        - key: sandbox.gke.io/runtime
+          operator: Equal
+          value: gvisor
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: python-runtime
+          image: registry.k8s.io/agent-sandbox/python-runtime-sandbox:v1.0.7@sha256:fc92654c97fe5dff2a7935a845820981026c075d0c1014e5c2c569f5e58204f1
+          ports:
+            - name: runtime
+              containerPort: 8888
+          env:
+            # Commands and file operations stay in the writable volume.
+            - name: SANDBOX_BASE_DIR
+              value: /workspace
+            # An upper bound per command; the agent stops a run after 90 seconds.
+            - name: SANDBOX_EXEC_TIMEOUT_SECONDS
+              value: "120"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: runtime
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+              ephemeral-storage: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+              ephemeral-storage: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: workspace
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi

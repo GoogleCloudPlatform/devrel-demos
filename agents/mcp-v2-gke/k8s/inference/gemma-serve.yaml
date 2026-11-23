@@ -1,0 +1,131 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# gemma-serve: vLLM serving Gemma 4 E2B on one L4. Adapted from the GKE tutorial
+# "Serve Gemma open models using GPUs on GKE with vLLM" (Hugging Face weights).
+# Changes for this sample:
+#   - one L4 (g2-standard-8) instead of an RTX PRO 6000, so an 8k context and 0.90 GPU memory
+#   - the model downloads into an emptyDir on each start (about 10 GB): a zonal disk
+#     would pin the pod to the zone of its first node, and the L4 pool spans zones so
+#     the cluster autoscaler can place the pod in any zone that has L4 capacity
+#   - Recreate, because the single GPU can't hold a second pod during a rollout
+#   - MAX_NUM_SEQS as an env var: it is the fault knob for state B
+#   - TCP startup and readiness probes, so a rollout finishes only once the server listens
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gemma-serve
+  labels:
+    app: gemma-serve
+  annotations:
+    # Copied to each new ReplicaSet, so it shows in kubectl rollout history.
+    kubernetes.io/change-cause: initial deploy
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gemma-serve
+  template:
+    metadata:
+      labels:
+        app: gemma-serve
+        ai.gke.io/model: gemma-4-e2b-it
+        ai.gke.io/inference-server: vllm
+    spec:
+      containers:
+        - name: inference-server
+          image: us-docker.pkg.dev/vertex-ai/vertex-vision-model-garden-dockers/pytorch-vllm-serve:gemma4
+          command: ["python3", "-m", "vllm.entrypoints.api_server"]
+          args:
+            - --model=$(MODEL_ID)
+            - --host=0.0.0.0
+            - --port=8000
+            - --tensor-parallel-size=1
+            - --enable-chunked-prefill
+            - --enable-prefix-caching
+            - --generation-config=auto
+            - --dtype=bfloat16
+            - --max-num-seqs=$(MAX_NUM_SEQS)
+            - --max-model-len=8192
+            - --gpu-memory-utilization=0.90
+            - --trust-remote-code
+          env:
+            - name: MODEL_ID
+              value: google/gemma-4-E2B-it
+            - name: MAX_NUM_SEQS
+              value: "16"
+            # Hugging Face downloads land in the model-cache emptyDir.
+            - name: HF_HOME
+              value: /model-cache
+            # As in the tutorial (Kubernetes expands $(VAR) references and leaves ${LD_LIBRARY_PATH} as literal text;
+            # the GPU library path is the part that matters).
+            - name: LD_LIBRARY_PATH
+              value: ${LD_LIBRARY_PATH}:/usr/local/nvidia/lib64
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            requests:
+              cpu: "4"
+              memory: 16Gi
+              ephemeral-storage: 30Gi
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              memory: 16Gi
+              ephemeral-storage: 30Gi
+              nvidia.com/gpu: "1"
+          # Each start downloads and loads the model; give it up to 15 minutes.
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+            - name: model-cache
+              mountPath: /model-cache
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 2Gi
+        - name: model-cache
+          emptyDir:
+            sizeLimit: 20Gi
+      nodeSelector:
+        cloud.google.com/gke-accelerator: nvidia-l4
+        cloud.google.com/gke-gpu-driver-version: latest
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gemma-serve
+  labels:
+    app: gemma-serve
+spec:
+  selector:
+    app: gemma-serve
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

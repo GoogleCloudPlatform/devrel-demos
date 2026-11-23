@@ -1,0 +1,1966 @@
+{
+ "server": "monitoring",
+ "tools": [
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Lists time series data from the Google Cloud Monitoring API",
+   "inputSchema": {
+    "$defs": {
+     "Aggregation": {
+      "description": "Describes how to combine multiple time series to provide a different view of the data.",
+      "properties": {
+       "alignmentPeriod": {
+        "description": "The `alignment_period` specifies a time interval, in seconds, that is used to divide the data in all the time series into consistent blocks of time.",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "crossSeriesReducer": {
+        "description": "The reduction operation to be used to combine time series into a single time series, where the value of each data point in the resulting series is a function...",
+        "enum": [
+         "REDUCE_NONE",
+         "REDUCE_MEAN",
+         "REDUCE_MIN",
+         "REDUCE_MAX",
+         "REDUCE_SUM",
+         "REDUCE_STDDEV",
+         "REDUCE_COUNT",
+         "REDUCE_COUNT_TRUE",
+         "REDUCE_COUNT_FALSE",
+         "REDUCE_FRACTION_TRUE",
+         "REDUCE_PERCENTILE_99",
+         "REDUCE_PERCENTILE_95",
+         "REDUCE_PERCENTILE_50",
+         "REDUCE_PERCENTILE_05"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "No cross-time series reduction. The output of the `Aligner` is returned.",
+         "Reduce by computing the mean value across time series for each alignment period. This reducer is valid for DELTA and GAUGE metrics with numeric or distribution values. The `value_type` of the output is DOUBLE.",
+         "Reduce by computing the minimum value across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics with numeric values. The `value_type` of the output is the same as the `value_type` of the input.",
+         "Reduce by computing the maximum value across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics with numeric values. The `value_type` of the output is the same as the `value_type` of the input.",
+         "Reduce by computing the sum across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics with numeric and distribution values. The `value_type` of the output is the same as the `value_type` of the input.",
+         "Reduce by computing the standard deviation across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics with numeric or distribution values. The `value_type` of the output is `DOUBLE`.",
+         "Reduce by computing the number of data points across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics of numeric, Boolean, distribution, and string `value_type`. The `value_type` of the output is `INT64`.",
+         "Reduce by computing the number of `True`-valued data points across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics of Boolean `value_type`. The `value_type` of the output is `INT64`.",
+         "Reduce by computing the number of `False`-valued data points across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics of Boolean `value_type`. The `value_type` of the output is `INT64`.",
+         "Reduce by computing the ratio of the number of `True`-valued data points to the total number of data points for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics of Boolean `value_type`. The output value is in the range [0.0, 1.0] and has `value_type` `DOUBLE`.",
+         "Reduce by computing the [99th percentile](https://en.wikipedia.org/wiki/Percentile) of data points across time series for each alignment period. This reducer is valid for `GAUGE` and `DELTA` metrics of numeric and distribution type. The value of the output is `DOUBLE`.",
+         "Reduce by computing the [95th percentile](https://en.wikipedia.org/wiki/Percentile) of data points across time series for each alignment period. This reducer is valid for `GAUGE` and `DELTA` metrics of numeric and distribution type. The value of the output is `DOUBLE`.",
+         "Reduce by computing the [50th percentile](https://en.wikipedia.org/wiki/Percentile) of data points across time series for each alignment period. This reducer is valid for `GAUGE` and `DELTA` metrics of numeric and distribution type. The value of the output is `DOUBLE`.",
+         "Reduce by computing the [5th percentile](https://en.wikipedia.org/wiki/Percentile) of data points across time series for each alignment period. This reducer is valid for `GAUGE` and `DELTA` metrics of numeric and distribution type. The value of the output is `DOUBLE`."
+        ]
+       },
+       "groupByFields": {
+        "description": "The set of fields to preserve when `cross_series_reducer` is specified.",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "perSeriesAligner": {
+        "description": "An `Aligner` describes how to bring the data points in a single time series into temporal alignment.",
+        "enum": [
+         "ALIGN_NONE",
+         "ALIGN_DELTA",
+         "ALIGN_RATE",
+         "ALIGN_INTERPOLATE",
+         "ALIGN_NEXT_OLDER",
+         "ALIGN_MIN",
+         "ALIGN_MAX",
+         "ALIGN_MEAN",
+         "ALIGN_COUNT",
+         "ALIGN_SUM",
+         "ALIGN_STDDEV",
+         "ALIGN_COUNT_TRUE",
+         "ALIGN_COUNT_FALSE",
+         "ALIGN_FRACTION_TRUE",
+         "ALIGN_PERCENTILE_99",
+         "ALIGN_PERCENTILE_95",
+         "ALIGN_PERCENTILE_50",
+         "ALIGN_PERCENTILE_05",
+         "ALIGN_PERCENT_CHANGE"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "No alignment. Raw data is returned. Not valid if cross-series reduction is requested. The `value_type` of the result is the same as the `value_type` of the input.",
+         "Align and convert to DELTA. The output is `delta = y1 - y0`. This alignment is valid for CUMULATIVE and `DELTA` metrics. If the selected alignment period results in periods with no data, then the aligned value for such a period is created by interpolation. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align and convert to a rate. The result is computed as `rate = (y1 - y0)/(t1 - t0)`, or \"delta over time\". Think of this aligner as providing the slope of the line that passes through the value at the start and at the end of the `alignment_period`. This aligner is valid for `CUMULATIVE` and `DELTA` metrics with numeric values. If the selected alignment period results in periods with no data, then the aligned value for such a period is created by interpolation. The output is a `GAUGE` metric with `value_type` `DOUBLE`. If, by \"rate\", you mean \"percentage change\", see the `ALIGN_PERCENT_CHANGE` aligner instead.",
+         "Align by interpolating between adjacent points around the alignment period boundary. This aligner is valid for `GAUGE` metrics with numeric values. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align by moving the most recent data point before the end of the alignment period to the boundary at the end of the alignment period. This aligner is valid for `GAUGE` metrics. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align the time series by returning the minimum value in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric values. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align the time series by returning the maximum value in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric values. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align the time series by returning the mean value in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric values. The `value_type` of the aligned result is `DOUBLE`.",
+         "Align the time series by returning the number of values in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric or Boolean values. The `value_type` of the aligned result is `INT64`.",
+         "Align the time series by returning the sum of the values in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric and distribution values. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align the time series by returning the standard deviation of the values in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric values. The `value_type` of the output is `DOUBLE`.",
+         "Align the time series by returning the number of `True` values in each alignment period. This aligner is valid for `GAUGE` metrics with Boolean values. The `value_type` of the output is `INT64`.",
+         "Align the time series by returning the number of `False` values in each alignment period. This aligner is valid for `GAUGE` metrics with Boolean values. The `value_type` of the output is `INT64`.",
+         "Align the time series by returning the ratio of the number of `True` values to the total number of values in each alignment period. This aligner is valid for `GAUGE` metrics with Boolean values. The output value is in the range [0.0, 1.0] and has `value_type` `DOUBLE`.",
+         "Align the time series by using [percentile aggregation](https://en.wikipedia.org/wiki/Percentile). The resulting data point in each alignment period is the 99th percentile of all data points in the period. This aligner is valid for `GAUGE` and `DELTA` metrics with distribution values. The output is a `GAUGE` metric with `value_type` `DOUBLE`.",
+         "Align the time series by using [percentile aggregation](https://en.wikipedia.org/wiki/Percentile). The resulting data point in each alignment period is the 95th percentile of all data points in the period. This aligner is valid for `GAUGE` and `DELTA` metrics with distribution values. The output is a `GAUGE` metric with `value_type` `DOUBLE`.",
+         "Align the time series by using [percentile aggregation](https://en.wikipedia.org/wiki/Percentile). The resulting data point in each alignment period is the 50th percentile of all data points in the period. This aligner is valid for `GAUGE` and `DELTA` metrics with distribution values. The output is a `GAUGE` metric with `value_type` `DOUBLE`.",
+         "Align the time series by using [percentile aggregation](https://en.wikipedia.org/wiki/Percentile). The resulting data point in each alignment period is the 5th percentile of all data points in the period. This aligner is valid for `GAUGE` and `DELTA` metrics with distribution values. The output is a `GAUGE` metric with `value_type` `DOUBLE`.",
+         "Align and convert to a percentage change. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric values. This alignment returns `((current - previous)/previous) * 100`, where the value of `previous` is determined based on the `alignment_period`. If the values of `current` and `previous` are both 0, then the returned value is 0. If only `previous` is 0, the returned value is infinity. A 10-minute moving mean is computed at each point of the alignment period prior to the above calculation to smooth the metric and prevent false positives from very short-lived spikes. The moving mean is only applicable for data whose values are `>= 0`. Any values `< 0` are treated as a missing datapoint, and are ignored. While `DELTA` metrics are accepted by this alignment, special care should be taken that the values for the metric will always be positive. The output is a `GAUGE` metric with `value_type` `DOUBLE`."
+        ]
+       }
+      },
+      "type": "object"
+     },
+     "TimeInterval": {
+      "description": "Describes a time interval: * Reads: A half-open time interval.",
+      "properties": {
+       "endTime": {
+        "description": "The end of the time interval.",
+        "format": "date-time",
+        "type": "string"
+       },
+       "startTime": {
+        "description": "The beginning of the time interval.",
+        "format": "date-time",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "The `ListTimeSeries` request.",
+    "properties": {
+     "aggregation": {
+      "$ref": "#/$defs/Aggregation",
+      "description": "Specifies the alignment of data points in individual time series as well as how to combine the retrieved time series across specified labels. By default (if no `aggregation` is explicitly specified), the raw time series data is returned."
+     },
+     "filter": {
+      "description": "A [monitoring filter](https://cloud.google.com/monitoring/api/v3/filters) that specifies which time series should be returned. The filter must specify a single metric type, and can additionally specify metric labels and other information.",
+      "type": "string"
+     },
+     "interval": {
+      "$ref": "#/$defs/TimeInterval",
+      "description": "The time interval for which results should be returned. Only time series that contain data points in the specified interval are included in the response."
+     },
+     "name": {
+      "description": "The [project](https://cloud.google.com/monitoring/api/v3#project_name), organization or folder on which to execute the request. The format is: projects/[PROJECT_ID_OR_NUMBER] organizations/[ORGANIZATION_ID] folders/[FOLDER_ID]",
+      "type": "string"
+     },
+     "orderBy": {
+      "description": "Unsupported: must be left blank. The points in each time series are currently returned in reverse time order (most recent to oldest).",
+      "type": "string"
+     },
+     "pageSize": {
+      "description": "A positive number that is the maximum number of results to return. If `page_size` is empty or more than 100,000 results, the effective `page_size` is 100,000 results.",
+      "format": "int32",
+      "type": "integer"
+     },
+     "pageToken": {
+      "description": "If this field is not empty then it must contain the `nextPageToken` value returned by a previous call to this method. Using this field causes the method to return additional results from the previous method call.",
+      "type": "string"
+     },
+     "secondaryAggregation": {
+      "$ref": "#/$defs/Aggregation",
+      "description": "Apply a second aggregation after `aggregation` is applied. May only be specified if `aggregation` is specified."
+     },
+     "view": {
+      "description": "Specifies which information is returned about the time series.",
+      "enum": [
+       "FULL",
+       "HEADERS"
+      ],
+      "type": "string",
+      "x-google-enum-descriptions": [
+       "Returns the identity of the metric(s), the time series, and the time series data.",
+       "Returns the identity of the metric and the time series resource, but not the time series data."
+      ]
+     }
+    },
+    "required": [
+     "name",
+     "filter",
+     "interval",
+     "view"
+    ],
+    "type": "object"
+   },
+   "name": "list_timeseries",
+   "outputSchema": {
+    "$defs": {
+     "BucketOptions": {
+      "description": "`BucketOptions` describes the bucket boundaries used to create a histogram for the distribution.",
+      "properties": {
+       "explicitBuckets": {
+        "$ref": "#/$defs/Explicit",
+        "description": "The explicit buckets."
+       },
+       "exponentialBuckets": {
+        "$ref": "#/$defs/Exponential",
+        "description": "The exponential buckets."
+       },
+       "linearBuckets": {
+        "$ref": "#/$defs/Linear",
+        "description": "The linear bucket."
+       }
+      },
+      "type": "object"
+     },
+     "Distribution": {
+      "description": "`Distribution` contains summary statistics for a population of values.",
+      "properties": {
+       "bucketCounts": {
+        "description": "Required in the Cloud Monitoring API v3.",
+        "items": {
+         "format": "int64",
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "bucketOptions": {
+        "$ref": "#/$defs/BucketOptions",
+        "description": "Required in the Cloud Monitoring API v3."
+       },
+       "count": {
+        "description": "The number of values in the population.",
+        "format": "int64",
+        "type": "string"
+       },
+       "exemplars": {
+        "description": "Must be in increasing order of `value` field.",
+        "items": {
+         "$ref": "#/$defs/Exemplar"
+        },
+        "type": "array"
+       },
+       "mean": {
+        "description": "The arithmetic mean of the values in the population.",
+        "format": "double",
+        "type": "number"
+       },
+       "range": {
+        "$ref": "#/$defs/Range",
+        "description": "If specified, contains the range of the population values."
+       },
+       "sumOfSquaredDeviation": {
+        "description": "The sum of squared deviations from the mean of the values in the population.",
+        "format": "double",
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "Exemplar": {
+      "description": "Exemplars are example points that may be used to annotate aggregated distribution values.",
+      "properties": {
+       "attachments": {
+        "description": "Contextual information about the example value.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "timestamp": {
+        "description": "The observation (sampling) time of the above value.",
+        "format": "date-time",
+        "type": "string"
+       },
+       "value": {
+        "description": "Value of the exemplar point.",
+        "format": "double",
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "Explicit": {
+      "description": "Specifies a set of buckets with arbitrary widths.",
+      "properties": {
+       "bounds": {
+        "description": "The values must be monotonically increasing.",
+        "items": {
+         "format": "double",
+         "type": "number"
+        },
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "Exponential": {
+      "description": "Specifies an exponential sequence of buckets that have a width that is proportional to the value of the lower bound.",
+      "properties": {
+       "growthFactor": {
+        "description": "Must be greater than 1.",
+        "format": "double",
+        "type": "number"
+       },
+       "numFiniteBuckets": {
+        "description": "Must be greater than 0.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "scale": {
+        "description": "Must be greater than 0.",
+        "format": "double",
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "Linear": {
+      "description": "Specifies a linear sequence of buckets that all have the same width (except overflow and underflow).",
+      "properties": {
+       "numFiniteBuckets": {
+        "description": "Must be greater than 0.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "offset": {
+        "description": "Lower bound of the first bucket.",
+        "format": "double",
+        "type": "number"
+       },
+       "width": {
+        "description": "Must be greater than 0.",
+        "format": "double",
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "Metric": {
+      "description": "A specific metric, identified by specifying values for all of the labels of a `MetricDescriptor`.",
+      "properties": {
+       "labels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "The set of label values that uniquely identify this metric.",
+        "type": "object"
+       },
+       "type": {
+        "description": "An existing metric type, see google.api.MetricDescriptor.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "MonitoredResource": {
+      "description": "An object representing a resource that can be used for monitoring, logging, billing, or other purposes.",
+      "properties": {
+       "labels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "Values for all of the labels listed in the associated monitored resource descriptor.",
+        "type": "object"
+       },
+       "type": {
+        "description": "The monitored resource type.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "MonitoredResourceMetadata": {
+      "description": "Auxiliary metadata for a MonitoredResource object.",
+      "properties": {
+       "systemLabels": {
+        "additionalProperties": {
+         "description": "Properties of the object."
+        },
+        "description": "Values for predefined system metadata labels.",
+        "type": "object"
+       },
+       "userLabels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "A map of user-defined metadata labels.",
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
+     "Point": {
+      "description": "A single data point in a time series.",
+      "properties": {
+       "interval": {
+        "$ref": "#/$defs/TimeInterval",
+        "description": "The time interval to which the data point applies."
+       },
+       "value": {
+        "$ref": "#/$defs/TypedValue",
+        "description": "The value of the data point."
+       }
+      },
+      "type": "object"
+     },
+     "Range": {
+      "description": "The range of the population values.",
+      "properties": {
+       "max": {
+        "description": "The maximum of the population values.",
+        "format": "double",
+        "type": "number"
+       },
+       "min": {
+        "description": "The minimum of the population values.",
+        "format": "double",
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "TimeInterval": {
+      "description": "Describes a time interval: * Reads: A half-open time interval.",
+      "properties": {
+       "endTime": {
+        "description": "The end of the time interval.",
+        "format": "date-time",
+        "type": "string"
+       },
+       "startTime": {
+        "description": "The beginning of the time interval.",
+        "format": "date-time",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "TimeSeries": {
+      "description": "A collection of data points that describes the time-varying values of a metric.",
+      "properties": {
+       "description": {
+        "description": "Input only.",
+        "type": "string"
+       },
+       "metadata": {
+        "$ref": "#/$defs/MonitoredResourceMetadata",
+        "description": "The associated monitored resource metadata."
+       },
+       "metric": {
+        "$ref": "#/$defs/Metric",
+        "description": "The associated metric."
+       },
+       "metricKind": {
+        "description": "The metric kind of the time series.",
+        "enum": [
+         "METRIC_KIND_UNSPECIFIED",
+         "GAUGE",
+         "DELTA",
+         "CUMULATIVE"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "Do not use this default value.",
+         "An instantaneous measurement of a value.",
+         "The change in a value during a time interval.",
+         "A value accumulated over a time interval. Cumulative measurements in a time series should have the same start time and increasing end times, until an event resets the cumulative value to zero and sets a new start time for the following points."
+        ]
+       },
+       "points": {
+        "description": "The data points of this time series.",
+        "items": {
+         "$ref": "#/$defs/Point"
+        },
+        "type": "array"
+       },
+       "resource": {
+        "$ref": "#/$defs/MonitoredResource",
+        "description": "The associated monitored resource."
+       },
+       "unit": {
+        "description": "The units in which the metric value is reported.",
+        "type": "string"
+       },
+       "valueType": {
+        "description": "The value type of the time series.",
+        "enum": [
+         "VALUE_TYPE_UNSPECIFIED",
+         "BOOL",
+         "INT64",
+         "DOUBLE",
+         "STRING",
+         "DISTRIBUTION",
+         "MONEY"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "Do not use this default value.",
+         "The value is a boolean. This value type can be used only if the metric kind is `GAUGE`.",
+         "The value is a signed 64-bit integer.",
+         "The value is a double precision floating point number.",
+         "The value is a text string. This value type can be used only if the metric kind is `GAUGE`.",
+         "The value is a `Distribution`.",
+         "The value is money."
+        ]
+       }
+      },
+      "type": "object"
+     },
+     "TypedValue": {
+      "description": "A single strongly-typed value.",
+      "properties": {
+       "boolValue": {
+        "description": "A Boolean value: `true` or `false`.",
+        "type": "boolean"
+       },
+       "distributionValue": {
+        "$ref": "#/$defs/Distribution",
+        "description": "A distribution value."
+       },
+       "doubleValue": {
+        "description": "A 64-bit double-precision floating-point number.",
+        "format": "double",
+        "type": "number"
+       },
+       "int64Value": {
+        "description": "A 64-bit integer.",
+        "format": "int64",
+        "type": "string"
+       },
+       "stringValue": {
+        "description": "A variable-length string value.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "The `ListTimeSeries` response.",
+    "properties": {
+     "executionErrors": {
+      "description": "Query execution errors that may have caused the time series data returned to be incomplete.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "description": "If there are more results than have been returned, then this field is set to a non-empty value.",
+      "type": "string"
+     },
+     "timeSeries": {
+      "description": "One or more time series that match the filter included in the request.",
+      "items": {
+       "$ref": "#/$defs/TimeSeries"
+      },
+      "type": "array"
+     },
+     "unit": {
+      "description": "The unit in which all `time_series` point values are reported.",
+      "type": "string"
+     },
+     "unreachable": {
+      "description": "Cloud regions that were unreachable which may have caused incomplete data to be returned.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Evaluate a PromQL query in a range of time",
+   "inputSchema": {
+    "description": "QueryRangeRequest holds all parameters of the Prometheus upstream range query API plus GCM specific parameters.",
+    "properties": {
+     "end": {
+      "description": "The end time to evaluate the query for. Either floating point UNIX seconds or RFC3339 formatted timestamp.",
+      "type": "string"
+     },
+     "location": {
+      "description": "Location of the resource information. Has to be \"global\" now.",
+      "type": "string"
+     },
+     "name": {
+      "description": "The project on which to execute the request. Data associcated with the project's workspace stored under the The format is: projects/[PROJECT_ID_OR_NUMBER].",
+      "type": "string"
+     },
+     "query": {
+      "description": "A PromQL query string. Query language documentation: https://prometheus.io/docs/prometheus/latest/querying/basics/.",
+      "type": "string"
+     },
+     "start": {
+      "description": "The start time to evaluate the query for. Either floating point UNIX seconds or RFC3339 formatted timestamp.",
+      "type": "string"
+     },
+     "step": {
+      "description": "The resolution of query result. Either a Prometheus duration string (https://prometheus.io/docs/prometheus/latest/querying/basics/#time-durations) or floating point seconds.",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "An upper bound timeout for the query. Either a Prometheus duration string (https://prometheus.io/docs/prometheus/latest/querying/basics/#time-durations) or floating point seconds.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "query_range",
+   "outputSchema": {
+    "properties": {
+     "data": {
+      "additionalProperties": true,
+      "description": "The Prometheus API response payload.",
+      "type": "object"
+     },
+     "error": {
+      "description": "The error message.",
+      "type": "string"
+     },
+     "errorType": {
+      "description": "The type of error (e.g., 'bad_data', 'timeout').",
+      "type": "string"
+     },
+     "status": {
+      "description": "Indicates if the API call was successful or resulted in an error.",
+      "enum": [
+       "success",
+       "error"
+      ],
+      "type": "string"
+     },
+     "warnings": {
+      "description": "A list of warnings that occurred while processing the request.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Use this as the primary tool to list the alerting policies in a Google Cloud project. Alerting policies define the conditions under which you want to be notified about issues with your services.",
+   "inputSchema": {
+    "description": "The protocol for the `ListAlertPolicies` request.",
+    "properties": {
+     "filter": {
+      "description": "If provided, this field specifies the criteria that must be met by alert policies to be included in the response. For more details, see [sorting and filtering](https://cloud.google.com/monitoring/api/v3/sorting-and-filtering).",
+      "type": "string"
+     },
+     "name": {
+      "description": "The [project](https://cloud.google.com/monitoring/api/v3#project_name) whose alert policies are to be listed. The format is: projects/[PROJECT_ID_OR_NUMBER] Note that this field names the parent container in which the alerting policies t...",
+      "type": "string"
+     },
+     "orderBy": {
+      "description": "A comma-separated list of fields by which to sort the result. Supports the same set of field references as the `filter` field.",
+      "type": "string"
+     },
+     "pageSize": {
+      "description": "The maximum number of results to return in a single response.",
+      "format": "int32",
+      "type": "integer"
+     },
+     "pageToken": {
+      "description": "If this field is not empty then it must contain the `nextPageToken` value returned by a previous call to this method. Using this field causes the method to return more results from the previous method call.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "list_alert_policies",
+   "outputSchema": {
+    "$defs": {
+     "Aggregation": {
+      "description": "Describes how to combine multiple time series to provide a different view of the data.",
+      "properties": {
+       "alignmentPeriod": {
+        "description": "The `alignment_period` specifies a time interval, in seconds, that is used to divide the data in all the time series into consistent blocks of time.",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "crossSeriesReducer": {
+        "description": "The reduction operation to be used to combine time series into a single time series, where the value of each data point in the resulting series is a function...",
+        "enum": [
+         "REDUCE_NONE",
+         "REDUCE_MEAN",
+         "REDUCE_MIN",
+         "REDUCE_MAX",
+         "REDUCE_SUM",
+         "REDUCE_STDDEV",
+         "REDUCE_COUNT",
+         "REDUCE_COUNT_TRUE",
+         "REDUCE_COUNT_FALSE",
+         "REDUCE_FRACTION_TRUE",
+         "REDUCE_PERCENTILE_99",
+         "REDUCE_PERCENTILE_95",
+         "REDUCE_PERCENTILE_50",
+         "REDUCE_PERCENTILE_05"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "No cross-time series reduction. The output of the `Aligner` is returned.",
+         "Reduce by computing the mean value across time series for each alignment period. This reducer is valid for DELTA and GAUGE metrics with numeric or distribution values. The `value_type` of the output is DOUBLE.",
+         "Reduce by computing the minimum value across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics with numeric values. The `value_type` of the output is the same as the `value_type` of the input.",
+         "Reduce by computing the maximum value across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics with numeric values. The `value_type` of the output is the same as the `value_type` of the input.",
+         "Reduce by computing the sum across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics with numeric and distribution values. The `value_type` of the output is the same as the `value_type` of the input.",
+         "Reduce by computing the standard deviation across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics with numeric or distribution values. The `value_type` of the output is `DOUBLE`.",
+         "Reduce by computing the number of data points across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics of numeric, Boolean, distribution, and string `value_type`. The `value_type` of the output is `INT64`.",
+         "Reduce by computing the number of `True`-valued data points across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics of Boolean `value_type`. The `value_type` of the output is `INT64`.",
+         "Reduce by computing the number of `False`-valued data points across time series for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics of Boolean `value_type`. The `value_type` of the output is `INT64`.",
+         "Reduce by computing the ratio of the number of `True`-valued data points to the total number of data points for each alignment period. This reducer is valid for `DELTA` and `GAUGE` metrics of Boolean `value_type`. The output value is in the range [0.0, 1.0] and has `value_type` `DOUBLE`.",
+         "Reduce by computing the [99th percentile](https://en.wikipedia.org/wiki/Percentile) of data points across time series for each alignment period. This reducer is valid for `GAUGE` and `DELTA` metrics of numeric and distribution type. The value of the output is `DOUBLE`.",
+         "Reduce by computing the [95th percentile](https://en.wikipedia.org/wiki/Percentile) of data points across time series for each alignment period. This reducer is valid for `GAUGE` and `DELTA` metrics of numeric and distribution type. The value of the output is `DOUBLE`.",
+         "Reduce by computing the [50th percentile](https://en.wikipedia.org/wiki/Percentile) of data points across time series for each alignment period. This reducer is valid for `GAUGE` and `DELTA` metrics of numeric and distribution type. The value of the output is `DOUBLE`.",
+         "Reduce by computing the [5th percentile](https://en.wikipedia.org/wiki/Percentile) of data points across time series for each alignment period. This reducer is valid for `GAUGE` and `DELTA` metrics of numeric and distribution type. The value of the output is `DOUBLE`."
+        ]
+       },
+       "groupByFields": {
+        "description": "The set of fields to preserve when `cross_series_reducer` is specified.",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "perSeriesAligner": {
+        "description": "An `Aligner` describes how to bring the data points in a single time series into temporal alignment.",
+        "enum": [
+         "ALIGN_NONE",
+         "ALIGN_DELTA",
+         "ALIGN_RATE",
+         "ALIGN_INTERPOLATE",
+         "ALIGN_NEXT_OLDER",
+         "ALIGN_MIN",
+         "ALIGN_MAX",
+         "ALIGN_MEAN",
+         "ALIGN_COUNT",
+         "ALIGN_SUM",
+         "ALIGN_STDDEV",
+         "ALIGN_COUNT_TRUE",
+         "ALIGN_COUNT_FALSE",
+         "ALIGN_FRACTION_TRUE",
+         "ALIGN_PERCENTILE_99",
+         "ALIGN_PERCENTILE_95",
+         "ALIGN_PERCENTILE_50",
+         "ALIGN_PERCENTILE_05",
+         "ALIGN_PERCENT_CHANGE"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "No alignment. Raw data is returned. Not valid if cross-series reduction is requested. The `value_type` of the result is the same as the `value_type` of the input.",
+         "Align and convert to DELTA. The output is `delta = y1 - y0`. This alignment is valid for CUMULATIVE and `DELTA` metrics. If the selected alignment period results in periods with no data, then the aligned value for such a period is created by interpolation. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align and convert to a rate. The result is computed as `rate = (y1 - y0)/(t1 - t0)`, or \"delta over time\". Think of this aligner as providing the slope of the line that passes through the value at the start and at the end of the `alignment_period`. This aligner is valid for `CUMULATIVE` and `DELTA` metrics with numeric values. If the selected alignment period results in periods with no data, then the aligned value for such a period is created by interpolation. The output is a `GAUGE` metric with `value_type` `DOUBLE`. If, by \"rate\", you mean \"percentage change\", see the `ALIGN_PERCENT_CHANGE` aligner instead.",
+         "Align by interpolating between adjacent points around the alignment period boundary. This aligner is valid for `GAUGE` metrics with numeric values. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align by moving the most recent data point before the end of the alignment period to the boundary at the end of the alignment period. This aligner is valid for `GAUGE` metrics. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align the time series by returning the minimum value in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric values. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align the time series by returning the maximum value in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric values. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align the time series by returning the mean value in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric values. The `value_type` of the aligned result is `DOUBLE`.",
+         "Align the time series by returning the number of values in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric or Boolean values. The `value_type` of the aligned result is `INT64`.",
+         "Align the time series by returning the sum of the values in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric and distribution values. The `value_type` of the aligned result is the same as the `value_type` of the input.",
+         "Align the time series by returning the standard deviation of the values in each alignment period. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric values. The `value_type` of the output is `DOUBLE`.",
+         "Align the time series by returning the number of `True` values in each alignment period. This aligner is valid for `GAUGE` metrics with Boolean values. The `value_type` of the output is `INT64`.",
+         "Align the time series by returning the number of `False` values in each alignment period. This aligner is valid for `GAUGE` metrics with Boolean values. The `value_type` of the output is `INT64`.",
+         "Align the time series by returning the ratio of the number of `True` values to the total number of values in each alignment period. This aligner is valid for `GAUGE` metrics with Boolean values. The output value is in the range [0.0, 1.0] and has `value_type` `DOUBLE`.",
+         "Align the time series by using [percentile aggregation](https://en.wikipedia.org/wiki/Percentile). The resulting data point in each alignment period is the 99th percentile of all data points in the period. This aligner is valid for `GAUGE` and `DELTA` metrics with distribution values. The output is a `GAUGE` metric with `value_type` `DOUBLE`.",
+         "Align the time series by using [percentile aggregation](https://en.wikipedia.org/wiki/Percentile). The resulting data point in each alignment period is the 95th percentile of all data points in the period. This aligner is valid for `GAUGE` and `DELTA` metrics with distribution values. The output is a `GAUGE` metric with `value_type` `DOUBLE`.",
+         "Align the time series by using [percentile aggregation](https://en.wikipedia.org/wiki/Percentile). The resulting data point in each alignment period is the 50th percentile of all data points in the period. This aligner is valid for `GAUGE` and `DELTA` metrics with distribution values. The output is a `GAUGE` metric with `value_type` `DOUBLE`.",
+         "Align the time series by using [percentile aggregation](https://en.wikipedia.org/wiki/Percentile). The resulting data point in each alignment period is the 5th percentile of all data points in the period. This aligner is valid for `GAUGE` and `DELTA` metrics with distribution values. The output is a `GAUGE` metric with `value_type` `DOUBLE`.",
+         "Align and convert to a percentage change. This aligner is valid for `GAUGE` and `DELTA` metrics with numeric values. This alignment returns `((current - previous)/previous) * 100`, where the value of `previous` is determined based on the `alignment_period`. If the values of `current` and `previous` are both 0, then the returned value is 0. If only `previous` is 0, the returned value is infinity. A 10-minute moving mean is computed at each point of the alignment period prior to the above calculation to smooth the metric and prevent false positives from very short-lived spikes. The moving mean is only applicable for data whose values are `>= 0`. Any values `< 0` are treated as a missing datapoint, and are ignored. While `DELTA` metrics are accepted by this alignment, special care should be taken that the values for the metric will always be positive. The output is a `GAUGE` metric with `value_type` `DOUBLE`."
+        ]
+       }
+      },
+      "type": "object"
+     },
+     "AlertPolicy": {
+      "description": "A description of the conditions under which some aspect of your system is considered to be \"unhealthy\" and the ways to notify people or services about this s...",
+      "properties": {
+       "alertStrategy": {
+        "$ref": "#/$defs/AlertStrategy",
+        "description": "Control over how this alerting policy's notification channels are notified."
+       },
+       "combiner": {
+        "description": "How to combine the results of multiple conditions to determine if an incident should be opened.",
+        "enum": [
+         "COMBINE_UNSPECIFIED",
+         "AND",
+         "OR",
+         "AND_WITH_MATCHING_RESOURCE"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "An unspecified combiner.",
+         "Combine conditions using the logical `AND` operator. An incident is created only if all the conditions are met simultaneously. This combiner is satisfied if all conditions are met, even if they are met on completely different resources.",
+         "Combine conditions using the logical `OR` operator. An incident is created if any of the listed conditions is met.",
+         "Combine conditions using logical `AND` operator, but unlike the regular `AND` option, an incident is created only if all conditions are met simultaneously on at least one resource."
+        ]
+       },
+       "conditions": {
+        "description": "A list of conditions for the policy.",
+        "items": {
+         "$ref": "#/$defs/Condition"
+        },
+        "type": "array"
+       },
+       "creationRecord": {
+        "$ref": "#/$defs/MutationRecord",
+        "description": "A read-only record of the creation of the alerting policy."
+       },
+       "displayName": {
+        "description": "A short name or phrase used to identify the policy in dashboards, notifications, and incidents.",
+        "type": "string"
+       },
+       "documentation": {
+        "$ref": "#/$defs/Documentation",
+        "description": "Documentation that is included with notifications and incidents related to this policy."
+       },
+       "enabled": {
+        "description": "Whether or not the policy is enabled.",
+        "type": "boolean"
+       },
+       "mutationRecord": {
+        "$ref": "#/$defs/MutationRecord",
+        "description": "A read-only record of the most recent change to the alerting policy."
+       },
+       "name": {
+        "description": "Identifier.",
+        "type": "string",
+        "x-google-identifier": true
+       },
+       "notificationChannels": {
+        "description": "Identifies the notification channels to which notifications should be sent when incidents are opened or closed or when new violations occur on an already ope...",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "severity": {
+        "description": "The severity of an alerting policy indicates how important incidents generated by that policy are.",
+        "enum": [
+         "SEVERITY_UNSPECIFIED",
+         "CRITICAL",
+         "ERROR",
+         "WARNING"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "No severity is specified. This is the default value.",
+         "This is the highest severity level. Use this if the problem could cause significant damage or downtime.",
+         "This is the medium severity level. Use this if the problem could cause minor damage or downtime.",
+         "This is the lowest severity level. Use this if the problem is not causing any damage or downtime, but could potentially lead to a problem in the future."
+        ]
+       },
+       "userLabels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "User-supplied key/value data to be used for organizing and identifying the `AlertPolicy` objects.",
+        "type": "object"
+       },
+       "validity": {
+        "$ref": "#/$defs/Status",
+        "description": "Read-only description of how the alerting policy is invalid."
+       }
+      },
+      "type": "object"
+     },
+     "AlertStrategy": {
+      "description": "Control over how the notification channels in `notification_channels` are notified when this alert fires.",
+      "properties": {
+       "autoClose": {
+        "description": "If an alerting policy that was active has no data for this long, any open incidents will close",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "notificationChannelStrategy": {
+        "description": "Control how notifications will be sent out, on a per-channel basis.",
+        "items": {
+         "$ref": "#/$defs/NotificationChannelStrategy"
+        },
+        "type": "array"
+       },
+       "notificationPrompts": {
+        "description": "For log-based alert policies, the notification prompts is always [OPENED].",
+        "items": {
+         "enum": [
+          "NOTIFICATION_PROMPT_UNSPECIFIED",
+          "OPENED",
+          "CLOSED"
+         ],
+         "type": "string",
+         "x-google-enum-descriptions": [
+          "No strategy specified. Treated as error.",
+          "Notify when an incident is opened.",
+          "Notify when an incident is closed."
+         ]
+        },
+        "type": "array"
+       },
+       "notificationRateLimit": {
+        "$ref": "#/$defs/NotificationRateLimit",
+        "description": "Required for log-based alerting policies, i.e. policies with a `LogMatch` condition."
+       }
+      },
+      "type": "object"
+     },
+     "BooleanTest": {
+      "description": "A test that uses an alerting result in a boolean column produced by the SQL query.",
+      "properties": {
+       "column": {
+        "description": "The name of the column containing the boolean value.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "Condition": {
+      "description": "A condition is a true/false test that determines when an alerting policy should open an incident.",
+      "properties": {
+       "conditionAbsent": {
+        "$ref": "#/$defs/MetricAbsence",
+        "description": "A condition that checks that a time series continues to receive new data points."
+       },
+       "conditionMatchedLog": {
+        "$ref": "#/$defs/LogMatch",
+        "description": "A condition that checks for log messages matching given constraints."
+       },
+       "conditionMonitoringQueryLanguage": {
+        "$ref": "#/$defs/MonitoringQueryLanguageCondition",
+        "description": "A condition that uses the Monitoring Query Language to define alerts."
+       },
+       "conditionPrometheusQueryLanguage": {
+        "$ref": "#/$defs/PrometheusQueryLanguageCondition",
+        "description": "A condition that uses the Prometheus query language to define alerts."
+       },
+       "conditionSql": {
+        "$ref": "#/$defs/SqlCondition",
+        "description": "A condition that periodically evaluates a SQL query result."
+       },
+       "conditionThreshold": {
+        "$ref": "#/$defs/MetricThreshold",
+        "description": "A condition that compares a time series against a threshold."
+       },
+       "displayName": {
+        "description": "A short name or phrase used to identify the condition in dashboards, notifications, and incidents.",
+        "type": "string"
+       },
+       "name": {
+        "description": "Required if the condition exists.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "Daily": {
+      "description": "Used to schedule the query to run every so many days.",
+      "properties": {
+       "executionTime": {
+        "$ref": "#/$defs/TimeOfDay",
+        "description": "The time of day (in UTC) at which the query should run."
+       },
+       "periodicity": {
+        "description": "The number of days between runs.",
+        "format": "int32",
+        "type": "integer"
+       }
+      },
+      "type": "object"
+     },
+     "Documentation": {
+      "description": "Documentation that is included in the notifications and incidents pertaining to this policy.",
+      "properties": {
+       "content": {
+        "description": "The body of the documentation, interpreted according to `mime_type`.",
+        "type": "string"
+       },
+       "links": {
+        "description": "Links to content such as playbooks, repositories, and other resources.",
+        "items": {
+         "$ref": "#/$defs/Link"
+        },
+        "type": "array"
+       },
+       "mimeType": {
+        "description": "The format of the `content` field.",
+        "type": "string"
+       },
+       "subject": {
+        "description": "The subject line of the notification.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "ForecastOptions": {
+      "description": "Options used when forecasting the time series and testing the predicted value against the threshold.",
+      "properties": {
+       "forecastHorizon": {
+        "description": "The length of time into the future to forecast whether a time series will violate the threshold.",
+        "format": "google-duration",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "Hourly": {
+      "description": "Used to schedule the query to run every so many hours.",
+      "properties": {
+       "minuteOffset": {
+        "description": "The number of minutes after the hour (in UTC) to run the query.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "periodicity": {
+        "description": "The number of hours between runs.",
+        "format": "int32",
+        "type": "integer"
+       }
+      },
+      "type": "object"
+     },
+     "Link": {
+      "description": "Links to content such as playbooks, repositories, and other resources.",
+      "properties": {
+       "displayName": {
+        "description": "A short display name for the link.",
+        "type": "string"
+       },
+       "url": {
+        "description": "The url of a webpage.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "LogMatch": {
+      "description": "A condition type that checks whether a log message in the [scoping project](https://cloud.google.com/monitoring/api/v3#project_name) satisfies the given filter.",
+      "properties": {
+       "filter": {
+        "description": "A logs-based filter.",
+        "type": "string"
+       },
+       "labelExtractors": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "A map from a label key to an extractor expression, which is used to extract the value for this label key.",
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
+     "MetricAbsence": {
+      "description": "A condition type that checks that monitored resources are reporting data.",
+      "properties": {
+       "aggregations": {
+        "description": "Specifies the alignment of data points in individual time series as well as how to combine the retrieved time series together (such as when aggregating multi...",
+        "items": {
+         "$ref": "#/$defs/Aggregation"
+        },
+        "type": "array"
+       },
+       "duration": {
+        "description": "The amount of time that a time series must fail to report new data to be considered failing.",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "filter": {
+        "description": "A [filter](https://cloud.google.com/monitoring/api/v3/filters) that identifies which time series should be compared with the threshold.",
+        "type": "string"
+       },
+       "trigger": {
+        "$ref": "#/$defs/Trigger",
+        "description": "The number/percent of time series for which the comparison must hold in order for the condition to trigger."
+       }
+      },
+      "type": "object"
+     },
+     "MetricThreshold": {
+      "description": "A condition type that compares a collection of time series against a threshold.",
+      "properties": {
+       "aggregations": {
+        "description": "Specifies the alignment of data points in individual time series as well as how to combine the retrieved time series together (such as when aggregating multi...",
+        "items": {
+         "$ref": "#/$defs/Aggregation"
+        },
+        "type": "array"
+       },
+       "comparison": {
+        "description": "The comparison to apply between the time series (indicated by `filter` and `aggregation`) and the threshold (indicated by `threshold_value`).",
+        "enum": [
+         "COMPARISON_UNSPECIFIED",
+         "COMPARISON_GT",
+         "COMPARISON_GE",
+         "COMPARISON_LT",
+         "COMPARISON_LE",
+         "COMPARISON_EQ",
+         "COMPARISON_NE"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "No ordering relationship is specified.",
+         "True if the left argument is greater than the right argument.",
+         "True if the left argument is greater than or equal to the right argument.",
+         "True if the left argument is less than the right argument.",
+         "True if the left argument is less than or equal to the right argument.",
+         "True if the left argument is equal to the right argument.",
+         "True if the left argument is not equal to the right argument."
+        ]
+       },
+       "denominatorAggregations": {
+        "description": "Specifies the alignment of data points in individual time series selected by `denominatorFilter` as well as how to combine the retrieved time series together...",
+        "items": {
+         "$ref": "#/$defs/Aggregation"
+        },
+        "type": "array"
+       },
+       "denominatorFilter": {
+        "description": "A [filter](https://cloud.google.com/monitoring/api/v3/filters) that identifies a time series that should be used as the denominator of a ratio that will be c...",
+        "type": "string"
+       },
+       "duration": {
+        "description": "The amount of time that a time series must violate the threshold to be considered failing.",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "evaluationMissingData": {
+        "description": "A condition control that determines how metric-threshold conditions are evaluated when data stops arriving.",
+        "enum": [
+         "EVALUATION_MISSING_DATA_UNSPECIFIED",
+         "EVALUATION_MISSING_DATA_INACTIVE",
+         "EVALUATION_MISSING_DATA_ACTIVE",
+         "EVALUATION_MISSING_DATA_NO_OP"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "An unspecified evaluation missing data option. Equivalent to EVALUATION_MISSING_DATA_NO_OP.",
+         "If there is no data to evaluate the condition, then evaluate the condition as false.",
+         "If there is no data to evaluate the condition, then evaluate the condition as true.",
+         "Do not evaluate the condition to any value if there is no data."
+        ]
+       },
+       "filter": {
+        "description": "A [filter](https://cloud.google.com/monitoring/api/v3/filters) that identifies which time series should be compared with the threshold.",
+        "type": "string"
+       },
+       "forecastOptions": {
+        "$ref": "#/$defs/ForecastOptions",
+        "description": "When this field is present, the `MetricThreshold` condition forecasts whether the time series is predicted to violate the threshold within the `forecast_hori..."
+       },
+       "thresholdValue": {
+        "description": "A value against which to compare the time series.",
+        "format": "double",
+        "type": "number"
+       },
+       "trigger": {
+        "$ref": "#/$defs/Trigger",
+        "description": "The number/percent of time series for which the comparison must hold in order for the condition to trigger."
+       }
+      },
+      "type": "object"
+     },
+     "Minutes": {
+      "description": "Used to schedule the query to run every so many minutes.",
+      "properties": {
+       "periodicity": {
+        "description": "Number of minutes between runs.",
+        "format": "int32",
+        "type": "integer"
+       }
+      },
+      "type": "object"
+     },
+     "MonitoringQueryLanguageCondition": {
+      "description": "A condition type that allows alerting policies to be defined using [Monitoring Query Language](https://cloud.google.com/monitoring/mql).",
+      "properties": {
+       "duration": {
+        "description": "The amount of time that a time series must violate the threshold to be considered failing.",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "evaluationMissingData": {
+        "description": "A condition control that determines how metric-threshold conditions are evaluated when data stops arriving.",
+        "enum": [
+         "EVALUATION_MISSING_DATA_UNSPECIFIED",
+         "EVALUATION_MISSING_DATA_INACTIVE",
+         "EVALUATION_MISSING_DATA_ACTIVE",
+         "EVALUATION_MISSING_DATA_NO_OP"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "An unspecified evaluation missing data option. Equivalent to EVALUATION_MISSING_DATA_NO_OP.",
+         "If there is no data to evaluate the condition, then evaluate the condition as false.",
+         "If there is no data to evaluate the condition, then evaluate the condition as true.",
+         "Do not evaluate the condition to any value if there is no data."
+        ]
+       },
+       "query": {
+        "description": "[Monitoring Query Language](https://cloud.google.com/monitoring/mql) query that outputs a boolean stream.",
+        "type": "string"
+       },
+       "trigger": {
+        "$ref": "#/$defs/Trigger",
+        "description": "The number/percent of time series for which the comparison must hold in order for the condition to trigger."
+       }
+      },
+      "type": "object"
+     },
+     "MutationRecord": {
+      "description": "Describes a change made to a configuration.",
+      "properties": {
+       "mutateTime": {
+        "description": "When the change occurred.",
+        "format": "date-time",
+        "type": "string"
+       },
+       "mutatedBy": {
+        "description": "The email address of the user making the change.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "NotificationChannelStrategy": {
+      "description": "Control over how the notification channels in `notification_channels` are notified when this alert fires, on a per-channel basis.",
+      "properties": {
+       "notificationChannelNames": {
+        "description": "The full REST resource name for the notification channels that these settings apply to.",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "renotifyInterval": {
+        "description": "The frequency at which to send reminder notifications for open incidents.",
+        "format": "google-duration",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "NotificationRateLimit": {
+      "description": "Control over the rate of notifications sent to this alerting policy's notification channels.",
+      "properties": {
+       "period": {
+        "description": "Not more than one notification per `period`.",
+        "format": "google-duration",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "PrometheusQueryLanguageCondition": {
+      "description": "A condition type that allows alerting policies to be defined using [Prometheus Query Language (PromQL)](https://prometheus.io/docs/prometheus/latest/querying...",
+      "properties": {
+       "alertRule": {
+        "description": "The alerting rule name of this alert in the corresponding Prometheus configuration file.",
+        "type": "string"
+       },
+       "disableMetricValidation": {
+        "description": "Whether to disable metric existence validation for this condition.",
+        "type": "boolean"
+       },
+       "duration": {
+        "description": "Alerts are considered firing once their PromQL expression was evaluated to be \"true\" for this long.",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "evaluationInterval": {
+        "description": "How often this rule should be evaluated.",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "labels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "Labels to add to or overwrite in the PromQL query result.",
+        "type": "object"
+       },
+       "query": {
+        "description": "The PromQL expression to evaluate.",
+        "type": "string"
+       },
+       "ruleGroup": {
+        "description": "The rule group name of this alert in the corresponding Prometheus configuration file.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "RowCountTest": {
+      "description": "A test that checks if the number of rows in the result set violates some threshold.",
+      "properties": {
+       "comparison": {
+        "description": "The comparison to apply between the number of rows returned by the query and the threshold.",
+        "enum": [
+         "COMPARISON_UNSPECIFIED",
+         "COMPARISON_GT",
+         "COMPARISON_GE",
+         "COMPARISON_LT",
+         "COMPARISON_LE",
+         "COMPARISON_EQ",
+         "COMPARISON_NE"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "No ordering relationship is specified.",
+         "True if the left argument is greater than the right argument.",
+         "True if the left argument is greater than or equal to the right argument.",
+         "True if the left argument is less than the right argument.",
+         "True if the left argument is less than or equal to the right argument.",
+         "True if the left argument is equal to the right argument.",
+         "True if the left argument is not equal to the right argument."
+        ]
+       },
+       "threshold": {
+        "description": "The value against which to compare the row count.",
+        "format": "int64",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "SqlCondition": {
+      "description": "A condition that allows alerting policies to be defined using GoogleSQL.",
+      "properties": {
+       "booleanTest": {
+        "$ref": "#/$defs/BooleanTest",
+        "description": "Test the boolean value in the indicated column."
+       },
+       "daily": {
+        "$ref": "#/$defs/Daily",
+        "description": "Schedule the query to execute every so many days."
+       },
+       "hourly": {
+        "$ref": "#/$defs/Hourly",
+        "description": "Schedule the query to execute every so many hours."
+       },
+       "minutes": {
+        "$ref": "#/$defs/Minutes",
+        "description": "Schedule the query to execute every so many minutes."
+       },
+       "query": {
+        "description": "The Log Analytics SQL query to run, as a string.",
+        "type": "string"
+       },
+       "rowCountTest": {
+        "$ref": "#/$defs/RowCountTest",
+        "description": "Test the row count against a threshold."
+       }
+      },
+      "type": "object"
+     },
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "TimeOfDay": {
+      "description": "Represents a time of day.",
+      "properties": {
+       "hours": {
+        "description": "Hours of a day in 24 hour format.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "minutes": {
+        "description": "Minutes of an hour.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "nanos": {
+        "description": "Fractions of seconds, in nanoseconds.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "seconds": {
+        "description": "Seconds of a minute.",
+        "format": "int32",
+        "type": "integer"
+       }
+      },
+      "type": "object"
+     },
+     "Trigger": {
+      "description": "Specifies how many time series must fail a predicate to trigger a condition.",
+      "properties": {
+       "count": {
+        "description": "The absolute number of time series that must fail the predicate for the condition to be triggered.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "percent": {
+        "description": "The percentage of time series that must fail the predicate for the condition to be triggered.",
+        "format": "double",
+        "type": "number"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "The protocol for the `ListAlertPolicies` response.",
+    "properties": {
+     "alertPolicies": {
+      "description": "The returned alert policies.",
+      "items": {
+       "$ref": "#/$defs/AlertPolicy"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "description": "If there might be more results than were returned, then this field is set to a non-empty value.",
+      "type": "string"
+     },
+     "totalSize": {
+      "description": "The total number of alert policies in all pages.",
+      "format": "int32",
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Use this as the primary tool to list the alerts in a Google Cloud project. An alert is the representation of a violation of an alert policy.",
+   "inputSchema": {
+    "description": "The `ListAlerts` request.",
+    "properties": {
+     "filter": {
+      "description": "An alert is returned if there is a match on any fields belonging to the alert or its subfields.",
+      "type": "string"
+     },
+     "orderBy": {
+      "description": "A comma-separated list of fields in `Alert` to use for sorting. The default sort direction is ascending.",
+      "type": "string"
+     },
+     "pageSize": {
+      "description": "The maximum number of results to return in a single response. If not set to a positive number, at most 50 alerts will be returned.",
+      "format": "int32",
+      "type": "integer"
+     },
+     "pageToken": {
+      "description": "If non-empty, `page_token` must contain a value returned as the `next_page_token` in a previous response to request the next set of results.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The name of the project to list alerts for.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "list_alerts",
+   "outputSchema": {
+    "$defs": {
+     "Alert": {
+      "description": "An alert is the representation of a violation of an alert policy.",
+      "properties": {
+       "closeTime": {
+        "description": "The time when the alert was closed.",
+        "format": "date-time",
+        "type": "string"
+       },
+       "log": {
+        "$ref": "#/$defs/LogMetadata",
+        "description": "The log information associated with the alert."
+       },
+       "metadata": {
+        "$ref": "#/$defs/MonitoredResourceMetadata",
+        "description": "The metadata of the monitored resource."
+       },
+       "metric": {
+        "$ref": "#/$defs/Metric",
+        "description": "The metric type and any metric labels preserved from the incident's generating condition."
+       },
+       "name": {
+        "description": "Identifier.",
+        "type": "string",
+        "x-google-identifier": true
+       },
+       "openTime": {
+        "description": "The time when the alert was opened.",
+        "format": "date-time",
+        "type": "string"
+       },
+       "policy": {
+        "$ref": "#/$defs/PolicySnapshot",
+        "description": "The snapshot of the alert policy that generated this alert."
+       },
+       "resource": {
+        "$ref": "#/$defs/MonitoredResource",
+        "description": "The monitored resource type and any monitored resource labels preserved from the incident's generating condition."
+       },
+       "state": {
+        "description": "The current state of the alert.",
+        "enum": [
+         "STATE_UNSPECIFIED",
+         "OPEN",
+         "CLOSED"
+        ],
+        "readOnly": true,
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "The alert state is unspecified.",
+         "The alert is open.",
+         "The alert is closed."
+        ]
+       }
+      },
+      "type": "object"
+     },
+     "LogMetadata": {
+      "description": "Information about the log for log-based alerts.",
+      "properties": {
+       "extractedLabels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "The labels extracted from the log.",
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
+     "Metric": {
+      "description": "A specific metric, identified by specifying values for all of the labels of a `MetricDescriptor`.",
+      "properties": {
+       "labels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "The set of label values that uniquely identify this metric.",
+        "type": "object"
+       },
+       "type": {
+        "description": "An existing metric type, see google.api.MetricDescriptor.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "MonitoredResource": {
+      "description": "An object representing a resource that can be used for monitoring, logging, billing, or other purposes.",
+      "properties": {
+       "labels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "Values for all of the labels listed in the associated monitored resource descriptor.",
+        "type": "object"
+       },
+       "type": {
+        "description": "The monitored resource type.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "MonitoredResourceMetadata": {
+      "description": "Auxiliary metadata for a MonitoredResource object.",
+      "properties": {
+       "systemLabels": {
+        "additionalProperties": {
+         "description": "Properties of the object."
+        },
+        "description": "Values for predefined system metadata labels.",
+        "type": "object"
+       },
+       "userLabels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "A map of user-defined metadata labels.",
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
+     "PolicySnapshot": {
+      "description": "The state of the policy at the time the alert was generated.",
+      "properties": {
+       "displayName": {
+        "description": "The display name of the alert policy.",
+        "type": "string"
+       },
+       "name": {
+        "description": "The name of the alert policy resource.",
+        "type": "string"
+       },
+       "severity": {
+        "description": "The severity of the alert policy.",
+        "enum": [
+         "SEVERITY_UNSPECIFIED",
+         "CRITICAL",
+         "ERROR",
+         "WARNING"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "No severity is specified. This is the default value.",
+         "This is the highest severity level. Use this if the problem could cause significant damage or downtime.",
+         "This is the medium severity level. Use this if the problem could cause minor damage or downtime.",
+         "This is the lowest severity level. Use this if the problem is not causing any damage or downtime, but could potentially lead to a problem in the future."
+        ]
+       },
+       "userLabels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "The user labels for the alert policy.",
+        "type": "object"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "The `ListAlerts` response.",
+    "properties": {
+     "alerts": {
+      "description": "The list of alerts.",
+      "items": {
+       "$ref": "#/$defs/Alert"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "description": "If not empty, indicates that there may be more results that match the request.",
+      "type": "string"
+     },
+     "totalSize": {
+      "description": "The estimated total number of matching results for this query.",
+      "format": "int32",
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Use this as the primary tool to discover the types of metrics available in a Google Cloud project. This is a good first step to understanding what data is available for monitoring and building dashboards or alerts.",
+   "inputSchema": {
+    "description": "The `ListMetricDescriptors` request.",
+    "properties": {
+     "activeOnly": {
+      "description": "If true, only metrics and monitored resource types that have recent data (within roughly 25 hours) will be included in the response. - If a metric descriptor enumerates monitored resource types, only the monitored resource types for whic...",
+      "type": "boolean"
+     },
+     "filter": {
+      "description": "If this field is empty, all custom and system-defined metric descriptors are returned. Otherwise, the [filter](https://cloud.google.com/monitoring/api/v3/filters) specifies which metric descriptors are to be returned.",
+      "type": "string"
+     },
+     "name": {
+      "description": "The [project](https://cloud.google.com/monitoring/api/v3#project_name) on which to execute the request. The format is: projects/[PROJECT_ID_OR_NUMBER]",
+      "type": "string"
+     },
+     "pageSize": {
+      "description": "A positive number that is the maximum number of results to return. The default and maximum value is 10,000.",
+      "format": "int32",
+      "type": "integer"
+     },
+     "pageToken": {
+      "description": "If this field is not empty then it must contain the `nextPageToken` value returned by a previous call to this method. Using this field causes the method to return additional results from the previous method call.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "list_metric_descriptors",
+   "outputSchema": {
+    "$defs": {
+     "LabelDescriptor": {
+      "description": "A description of a label.",
+      "properties": {
+       "description": {
+        "description": "A human-readable description for the label.",
+        "type": "string"
+       },
+       "key": {
+        "description": "The key for this label.",
+        "type": "string"
+       },
+       "valueType": {
+        "description": "The type of data that can be assigned to the label.",
+        "enum": [
+         "STRING",
+         "BOOL",
+         "INT64"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "A variable-length string, not to exceed 1,024 characters. This is the default value type.",
+         "Boolean; true or false.",
+         "A 64-bit signed integer."
+        ]
+       }
+      },
+      "type": "object"
+     },
+     "MetricDescriptor": {
+      "description": "Defines a metric type and its schema.",
+      "properties": {
+       "description": {
+        "description": "A detailed description of the metric, which can be used in documentation.",
+        "type": "string"
+       },
+       "displayName": {
+        "description": "A concise name for the metric, which can be displayed in user interfaces.",
+        "type": "string"
+       },
+       "labels": {
+        "description": "The set of labels that can be used to describe a specific instance of this metric type.",
+        "items": {
+         "$ref": "#/$defs/LabelDescriptor"
+        },
+        "type": "array"
+       },
+       "launchStage": {
+        "description": "The launch stage of the metric definition.",
+        "enum": [
+         "LAUNCH_STAGE_UNSPECIFIED",
+         "UNIMPLEMENTED",
+         "PRELAUNCH",
+         "EARLY_ACCESS",
+         "ALPHA",
+         "BETA",
+         "GA",
+         "DEPRECATED"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "Do not use this default value.",
+         "The feature is not yet implemented. Users can not use it.",
+         "Prelaunch features are hidden from users and are only visible internally.",
+         "Early Access features are limited to a closed group of testers. To use these features, you must sign up in advance and sign a Trusted Tester agreement (which includes confidentiality provisions). These features may be unstable, changed in backward-incompatible ways, and are not guaranteed to be released.",
+         "Alpha is a limited availability test for releases before they are cleared for widespread use. By Alpha, all significant design issues are resolved and we are in the process of verifying functionality. Alpha customers need to apply for access, agree to applicable terms, and have their projects allowlisted. Alpha releases don't have to be feature complete, no SLAs are provided, and there are no technical support obligations, but they will be far enough along that customers can actually use them in test environments or for limited-use tests -- just like they would in normal production cases.",
+         "Beta is the point at which we are ready to open a release for any customer to use. There are no SLA or technical support obligations in a Beta release. Products will be complete from a feature perspective, but may have some open outstanding issues. Beta releases are suitable for limited production use cases.",
+         "GA features are open to all developers and are considered stable and fully qualified for production use.",
+         "Deprecated features are scheduled to be shut down and removed. For more information, see the \"Deprecation Policy\" section of our [Terms of Service](https://cloud.google.com/terms/) and the [Google Cloud Platform Subject to the Deprecation Policy](https://cloud.google.com/terms/deprecation) documentation."
+        ]
+       },
+       "metadata": {
+        "$ref": "#/$defs/MetricDescriptorMetadata",
+        "description": "Metadata which can be used to guide usage of the metric."
+       },
+       "metricKind": {
+        "description": "Whether the metric records instantaneous values, changes to a value, etc. Some combinations of `metric_kind` and `value_type` might not be supported.",
+        "enum": [
+         "METRIC_KIND_UNSPECIFIED",
+         "GAUGE",
+         "DELTA",
+         "CUMULATIVE"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "Do not use this default value.",
+         "An instantaneous measurement of a value.",
+         "The change in a value during a time interval.",
+         "A value accumulated over a time interval. Cumulative measurements in a time series should have the same start time and increasing end times, until an event resets the cumulative value to zero and sets a new start time for the following points."
+        ]
+       },
+       "monitoredResourceTypes": {
+        "description": "Read-only.",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "name": {
+        "description": "The resource name of the metric descriptor.",
+        "type": "string"
+       },
+       "type": {
+        "description": "The metric type, including its DNS name prefix.",
+        "type": "string"
+       },
+       "unit": {
+        "description": "The units in which the metric value is reported.",
+        "type": "string"
+       },
+       "valueType": {
+        "description": "Whether the measurement is an integer, a floating-point number, etc. Some combinations of `metric_kind` and `value_type` might not be supported.",
+        "enum": [
+         "VALUE_TYPE_UNSPECIFIED",
+         "BOOL",
+         "INT64",
+         "DOUBLE",
+         "STRING",
+         "DISTRIBUTION",
+         "MONEY"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "Do not use this default value.",
+         "The value is a boolean. This value type can be used only if the metric kind is `GAUGE`.",
+         "The value is a signed 64-bit integer.",
+         "The value is a double precision floating point number.",
+         "The value is a text string. This value type can be used only if the metric kind is `GAUGE`.",
+         "The value is a `Distribution`.",
+         "The value is money."
+        ]
+       }
+      },
+      "type": "object"
+     },
+     "MetricDescriptorMetadata": {
+      "description": "Additional annotations that can be used to guide the usage of a metric.",
+      "properties": {
+       "ingestDelay": {
+        "description": "The delay of data points caused by ingestion.",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "launchStage": {
+        "deprecated": true,
+        "description": "Must use the MetricDescriptor.launch_stage instead.",
+        "enum": [
+         "LAUNCH_STAGE_UNSPECIFIED",
+         "UNIMPLEMENTED",
+         "PRELAUNCH",
+         "EARLY_ACCESS",
+         "ALPHA",
+         "BETA",
+         "GA",
+         "DEPRECATED"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "Do not use this default value.",
+         "The feature is not yet implemented. Users can not use it.",
+         "Prelaunch features are hidden from users and are only visible internally.",
+         "Early Access features are limited to a closed group of testers. To use these features, you must sign up in advance and sign a Trusted Tester agreement (which includes confidentiality provisions). These features may be unstable, changed in backward-incompatible ways, and are not guaranteed to be released.",
+         "Alpha is a limited availability test for releases before they are cleared for widespread use. By Alpha, all significant design issues are resolved and we are in the process of verifying functionality. Alpha customers need to apply for access, agree to applicable terms, and have their projects allowlisted. Alpha releases don't have to be feature complete, no SLAs are provided, and there are no technical support obligations, but they will be far enough along that customers can actually use them in test environments or for limited-use tests -- just like they would in normal production cases.",
+         "Beta is the point at which we are ready to open a release for any customer to use. There are no SLA or technical support obligations in a Beta release. Products will be complete from a feature perspective, but may have some open outstanding issues. Beta releases are suitable for limited production use cases.",
+         "GA features are open to all developers and are considered stable and fully qualified for production use.",
+         "Deprecated features are scheduled to be shut down and removed. For more information, see the \"Deprecation Policy\" section of our [Terms of Service](https://cloud.google.com/terms/) and the [Google Cloud Platform Subject to the Deprecation Policy](https://cloud.google.com/terms/deprecation) documentation."
+        ]
+       },
+       "samplePeriod": {
+        "description": "The sampling period of metric data points.",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "timeSeriesResourceHierarchyLevel": {
+        "description": "The scope of the timeseries data of the metric.",
+        "items": {
+         "enum": [
+          "TIME_SERIES_RESOURCE_HIERARCHY_LEVEL_UNSPECIFIED",
+          "PROJECT",
+          "ORGANIZATION",
+          "FOLDER"
+         ],
+         "type": "string",
+         "x-google-enum-descriptions": [
+          "Do not use this default value.",
+          "Scopes a metric to a project.",
+          "Scopes a metric to an organization.",
+          "Scopes a metric to a folder."
+         ]
+        },
+        "type": "array"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "The `ListMetricDescriptors` response.",
+    "properties": {
+     "metricDescriptors": {
+      "description": "The metric descriptors that are available to the project and that match the value of `filter`, if present.",
+      "items": {
+       "$ref": "#/$defs/MetricDescriptor"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "description": "If there are more results than have been returned, then this field is set to a non-empty value.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ ],
+ "url": "https://monitoring.googleapis.com/mcp"
+}

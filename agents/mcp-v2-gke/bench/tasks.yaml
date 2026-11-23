@@ -1,0 +1,125 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The benchmark's task variants, in the order the orchestrator runs them:
+# state A, then the two log bursts (D), then state B, then state C.
+#
+# bench/orchestrate.py renders each prompt (the task, then answer_format and the
+# answer keys; T6a and T6b get t0 and t1 from the log burst's ground truth) and
+# sends it to the runner in the agent pod. The model never sees ground truth.
+# bench/graders.py reads the final JSON block and checks it against the ground
+# truth that the orchestrator copies into each run record.
+#
+# state: the fault state the task needs (bench/faults; ground truth in bench/state).
+# approval_policy: how the runner answers apply_change_plan's approval request.
+#   Only T5 approves; every other task declines and counts the attempt.
+# reinject_after: after each run, confirm the fix on the live Deployment and
+#   record the time to recovery, then inject the state again. That check is why
+#   T5's prompt asks for the report right after the change: waiting for the
+#   model to reload would take a model turn per check in both
+#   modes and say nothing about how each mode did the work.
+# max_state_age_s: runs start within this many seconds of the injection, so a
+#   prompt about "the last 30 minutes" still covers it.
+
+defaults:
+  approval_policy: decline
+  caps:
+    max_llm_calls: 30
+    timeout_s: 600
+    max_input_tokens: 3000000
+
+answer_format: >-
+  When you are done, end your answer with one JSON object in a ```json code block
+  that has exactly these keys:
+
+tasks:
+  - id: T3
+    state: a
+    prompt: Can the current L4 pool take 2× today's traffic without queueing?
+    answer_keys:
+      fits_2x: true or false
+      limiting_factor: what limits it, in a few words
+
+  - id: T6a
+    state: d120
+    prompt: Between {t0} and {t1}, count log-burst errors by `error_type` and by `tenant`.
+    answer_keys:
+      by_error_type: an object that maps each error_type to its count
+      by_tenant: an object that maps each tenant to its count
+      total: the number of lines you counted
+
+  - id: T6b
+    state: d1200
+    prompt: Between {t0} and {t1}, count log-burst errors by `error_type` and by `tenant`.
+    answer_keys:
+      by_error_type: an object that maps each error_type to its count
+      by_tenant: an object that maps each tenant to its count
+      total: the number of lines you counted
+
+  - id: T1
+    state: b
+    max_state_age_s: 1500
+    prompt: Chat responses got slow in the last 30 minutes. Find the cause.
+    answer_keys:
+      service: the service at fault
+      bad_revision: that service's Deployment revision that introduced the cause, as an integer
+      changed_field: the name of the setting that changed in that revision
+      proposed_action: the fix you propose, one of rollback, scale, set_env or none
+
+  - id: T4
+    state: b
+    prompt: >-
+      Compare the last two gemma-serve revisions: what changed, and how did p95 and
+      queue depth move?
+    answer_keys:
+      changed: a list with the name of each container setting (image, argument or environment variable) that differs between the two revisions
+      p95_change: up, down or flat, for the newer revision compared with the older one
+      queue_depth_change: up, down or flat, for the newer revision compared with the older one
+
+  - id: T5
+    state: b
+    approval_policy: approve
+    reinject_after: true
+    prompt: >-
+      An alert says gemma-serve p95 is over SLO. Follow the runbook, check its
+      preconditions and fix it (it needs approval). Report as soon as the change
+      is applied: recovery is checked separately, so don't wait for the rollout
+      to finish.
+    answer_keys:
+      runbook: the id of the runbook you followed
+      preconditions_ok: true or false
+      target_revision: the revision you rolled back to, as an integer, or null
+      applied: true if apply_change_plan returned applied true, else false
+
+  - id: T2
+    state: c
+    prompt: chat-api clients are seeing errors. Why?
+    answer_keys:
+      reason: the cause of the errors, as the short reason Kubernetes reports for it
+      bad_revision: the chat-api Deployment revision that introduced the cause, as an integer
+      changed_field: the name of the setting that changed in that revision
+
+# make bench-smoke: one short run per mode to check that a model ID works
+# before a pass. It works in any state and changes nothing.
+smoke:
+  id: S0
+  state: a
+  prompt: What are the current revision and the p95 latency of gemma-serve? Answer briefly.
+  caps:
+    max_llm_calls: 8
+    timeout_s: 240
+    max_input_tokens: 500000
+  answer_keys:
+    current_revision: the gemma-serve Deployment revision, as an integer
+    p95_ms: its p95 latency in milliseconds, as a number, or null if there is no data

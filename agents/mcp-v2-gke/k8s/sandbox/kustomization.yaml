@@ -1,0 +1,36 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# GKE Agent Sandbox for code mode, in the sandbox namespace:
+#   - the code-runner SandboxTemplate (gVisor, the stock python-runtime image,
+#     no credentials, egress only to the agent's tool bridge) and a warm pool
+#   - the sandbox router, which the agent's sandbox client talks to
+#   - the router's NetworkPolicy (the sandboxes' own policy lives in the
+#     template, where the Agent Sandbox controller manages it)
+# The cluster needs the Agent Sandbox add-on (infra/30-cluster.sh enables it)
+# and the gVisor node pool. Every image is pinned by digest, so nothing here
+# depends on the project; make deploy-sandbox applies it as is.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      series: mcp-v2
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - serviceaccounts.yaml
+  - template.yaml
+  - warmpool.yaml
+  - router.yaml
+  - networkpolicy.yaml

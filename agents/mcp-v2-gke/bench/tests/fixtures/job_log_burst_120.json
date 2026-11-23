@@ -1,0 +1,36 @@
+{
+  "apiVersion": "batch/v1",
+  "kind": "Job",
+  "metadata": {
+    "name": "log-burst-120-20261116-180000",
+    "namespace": "apps",
+    "labels": {
+      "app": "log-burst",
+      "series": "mcp-v2"
+    }
+  },
+  "spec": {
+    "backoffLimit": 0,
+    "completions": 1,
+    "parallelism": 1
+  },
+  "status": {
+    "active": 0,
+    "succeeded": 1,
+    "ready": 0,
+    "startTime": "2026-11-16T18:00:03Z",
+    "completionTime": "2026-11-16T18:00:12Z",
+    "conditions": [
+      {
+        "type": "SuccessCriteriaMet",
+        "status": "True",
+        "lastTransitionTime": "2026-11-16T18:00:12Z"
+      },
+      {
+        "type": "Complete",
+        "status": "True",
+        "lastTransitionTime": "2026-11-16T18:00:12Z"
+      }
+    ]
+  }
+}

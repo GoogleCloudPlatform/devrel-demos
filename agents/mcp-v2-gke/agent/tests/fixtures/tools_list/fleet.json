@@ -1,0 +1,537 @@
+{
+ "note": "tools/list of the fleet-ops write backend (fake backend build), which lists the read and write tools",
+ "server": "fleet",
+ "tools": [
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Apply change plan"
+   },
+   "description": "Apply a plan from create_change_plan. A human must approve it first: the first call returns an approval request (input_required) and the retry with the answer applies the plan. Refuses plans that expired or whose Deployment changed since the plan was made.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "approval_ttl_seconds": {
+      "description": "how long the approval request stays valid, in seconds (default 600)",
+      "maximum": 900,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "plan_id": {
+      "description": "the plan_id from create_change_plan",
+      "maxLength": 65536,
+      "type": "string"
+     }
+    },
+    "required": [
+     "plan_id"
+    ],
+    "type": "object"
+   },
+   "name": "apply_change_plan",
+   "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "applied": {
+      "description": "true when the change was applied; false when the approver declined",
+      "type": "boolean"
+     },
+     "applied_by": {
+      "description": "the fleet-ops pod that applied the change; empty when nothing was applied",
+      "type": "string"
+     },
+     "asked_by": {
+      "description": "the fleet-ops pod that asked for the approval",
+      "type": "string"
+     },
+     "revision_after": {
+      "description": "the Deployment's revision after the call",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "applied",
+     "revision_after",
+     "asked_by",
+     "applied_by"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Create change plan"
+   },
+   "description": "Propose a change to one service without applying it. Actions: rollback (to target_revision, default the previous revision), scale (to replicas) and set_env (allowlisted tuning variables only: MAX_NUM_SEQS on gemma-serve, CACHE_MAX_ITEMS on chat-api, CONCURRENCY on loadgen). The API server validates the change with a dry run. Returns a signed plan_id, valid for 15 minutes, that apply_change_plan takes.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "description": "rollback, scale or set_env",
+      "enum": [
+       "rollback",
+       "scale",
+       "set_env"
+      ],
+      "type": "string"
+     },
+     "env": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "set_env: variables to set, as name to value",
+      "maxProperties": 3,
+      "type": "object"
+     },
+     "replicas": {
+      "description": "scale: the new replica count",
+      "maximum": 10,
+      "minimum": 0,
+      "type": [
+       "null",
+       "integer"
+      ]
+     },
+     "service": {
+      "description": "the service: gemma-serve (model server), chat-api or loadgen",
+      "enum": [
+       "chat-api",
+       "gemma-serve",
+       "loadgen"
+      ],
+      "type": "string"
+     },
+     "target_revision": {
+      "description": "rollback: the revision to return to; default is the revision before the current one",
+      "maximum": 2147483647,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "service",
+     "action"
+    ],
+    "type": "object"
+   },
+   "name": "create_change_plan",
+   "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "diff": {
+      "description": "what changes, one line per field",
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "null",
+       "array"
+      ]
+     },
+     "dry_run": {
+      "additionalProperties": false,
+      "properties": {
+       "message": {
+        "type": "string"
+       },
+       "ok": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "ok",
+       "message"
+      ],
+      "type": "object"
+     },
+     "expires_at": {
+      "description": "RFC 3339; apply_change_plan refuses the plan after this time",
+      "type": "string"
+     },
+     "plan_id": {
+      "description": "signed handle for apply_change_plan; empty when the dry run failed",
+      "type": "string"
+     },
+     "preconditions": {
+      "description": "conditions checked now and again before applying",
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "null",
+       "array"
+      ]
+     },
+     "summary": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "plan_id",
+     "summary",
+     "diff",
+     "preconditions",
+     "dry_run",
+     "expires_at"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Pod status"
+   },
+   "description": "Pods of one service: node, phase, readiness, restarts, the last container termination (reason such as OOMKilled, exit code, time) and the revision each pod runs.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "description": "the service: gemma-serve (model server), chat-api or loadgen",
+      "enum": [
+       "chat-api",
+       "gemma-serve",
+       "loadgen"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "service"
+    ],
+    "type": "object"
+   },
+   "name": "get_pod_status",
+   "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "pods": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "last_termination": {
+         "additionalProperties": false,
+         "description": "the most recent container termination, null if none",
+         "properties": {
+          "exit_code": {
+           "maximum": 2147483647,
+           "minimum": -2147483648,
+           "type": "integer"
+          },
+          "finished_at": {
+           "description": "RFC 3339",
+           "type": "string"
+          },
+          "reason": {
+           "description": "for example OOMKilled, Error or Completed",
+           "type": "string"
+          }
+         },
+         "required": [
+          "reason",
+          "exit_code",
+          "finished_at"
+         ],
+         "type": [
+          "null",
+          "object"
+         ]
+        },
+        "name": {
+         "type": "string"
+        },
+        "node": {
+         "type": "string"
+        },
+        "phase": {
+         "type": "string"
+        },
+        "ready": {
+         "type": "boolean"
+        },
+        "restarts": {
+         "description": "container restarts, summed over containers",
+         "maximum": 2147483647,
+         "minimum": -2147483648,
+         "type": "integer"
+        },
+        "revision": {
+         "description": "revision of the ReplicaSet the pod belongs to",
+         "type": "integer"
+        }
+       },
+       "required": [
+        "name",
+        "node",
+        "phase",
+        "ready",
+        "restarts",
+        "last_termination",
+        "revision"
+       ],
+       "type": "object"
+      },
+      "type": [
+       "null",
+       "array"
+      ]
+     }
+    },
+    "required": [
+     "pods"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Service health"
+   },
+   "description": "Current health of one service: latency percentiles, error rate, request rate, model server queue depth and KV cache usage (gemma-serve), replicas, the current revision and whether p95 meets its objective. Metrics come from Managed Service for Prometheus; a value is null when there is no data for the window.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "description": "the service: gemma-serve (model server), chat-api or loadgen",
+      "enum": [
+       "chat-api",
+       "gemma-serve",
+       "loadgen"
+      ],
+      "type": "string"
+     },
+     "window_minutes": {
+      "default": 5,
+      "description": "rate window in minutes for latency, error and request rates",
+      "maximum": 60,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "service"
+    ],
+    "type": "object"
+   },
+   "name": "get_service_health",
+   "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "current_revision": {
+      "description": "the Deployment's current revision",
+      "type": "integer"
+     },
+     "desired_replicas": {
+      "description": "replicas the Deployment asks for",
+      "maximum": 2147483647,
+      "minimum": -2147483648,
+      "type": "integer"
+     },
+     "error_rate": {
+      "description": "share of failed requests from 0 to 1; for gemma-serve, the share of chat-api calls that failed upstream (502 or 504)",
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "kv_cache_usage": {
+      "description": "model server KV cache usage from 0 to 1 (gemma-serve only)",
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "p50_ms": {
+      "description": "median request latency in milliseconds",
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "p95_ms": {
+      "description": "95th percentile request latency in milliseconds",
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "queue_depth": {
+      "description": "requests waiting in the model server queue (gemma-serve only)",
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "ready_replicas": {
+      "description": "pods that are ready",
+      "maximum": 2147483647,
+      "minimum": -2147483648,
+      "type": "integer"
+     },
+     "rps": {
+      "description": "requests per second",
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "served_by": {
+      "description": "the fleet-ops pod that answered",
+      "type": "string"
+     },
+     "slo": {
+      "additionalProperties": false,
+      "properties": {
+       "status": {
+        "description": "ok, breach, or unknown when there is no latency data",
+        "type": "string"
+       },
+       "target_p95_ms": {
+        "description": "p95 latency objective in milliseconds",
+        "type": "number"
+       }
+      },
+      "required": [
+       "target_p95_ms",
+       "status"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "p50_ms",
+     "p95_ms",
+     "error_rate",
+     "rps",
+     "queue_depth",
+     "kv_cache_usage",
+     "ready_replicas",
+     "desired_replicas",
+     "current_revision",
+     "slo",
+     "served_by"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List rollouts"
+   },
+   "description": "Recent revisions of one service, newest first: ReplicaSet, creation time, change cause, image, container args, tuning environment variables and ready replicas. Use it to see what changed between revisions.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 5,
+      "description": "how many of the most recent revisions to return",
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "service": {
+      "description": "the service: gemma-serve (model server), chat-api or loadgen",
+      "enum": [
+       "chat-api",
+       "gemma-serve",
+       "loadgen"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "service"
+    ],
+    "type": "object"
+   },
+   "name": "list_rollouts",
+   "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "rollouts": {
+      "description": "revisions, newest first",
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "args": {
+         "description": "container arguments",
+         "items": {
+          "type": "string"
+         },
+         "type": [
+          "null",
+          "array"
+         ]
+        },
+        "change_cause": {
+         "description": "the kubernetes.io/change-cause annotation, empty if none",
+         "type": "string"
+        },
+        "created_at": {
+         "description": "RFC 3339 time the revision was created",
+         "type": "string"
+        },
+        "env": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "description": "tuning environment variables (allowlisted keys only)",
+         "type": "object"
+        },
+        "image": {
+         "type": "string"
+        },
+        "ready_replicas": {
+         "maximum": 2147483647,
+         "minimum": -2147483648,
+         "type": "integer"
+        },
+        "replicaset": {
+         "type": "string"
+        },
+        "revision": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "revision",
+        "replicaset",
+        "created_at",
+        "change_cause",
+        "image",
+        "args",
+        "env",
+        "ready_replicas"
+       ],
+       "type": "object"
+      },
+      "type": [
+       "null",
+       "array"
+      ]
+     }
+    },
+    "required": [
+     "rollouts"
+    ],
+    "type": "object"
+   }
+  }
+ ],
+ "url": ""
+}

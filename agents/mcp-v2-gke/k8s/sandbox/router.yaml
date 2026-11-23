@@ -1,0 +1,132 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The sandbox router from the Agent Sandbox project (the Go router, same
+# release as the client), pinned by digest. The agent's sandbox client sends
+# every file and command request here with X-Sandbox-ID, X-Sandbox-Namespace
+# and X-Sandbox-Port headers; the router proxies it to that sandbox's pod on
+# port 8888 (by pod IP when the client sends it, otherwise by the sandbox's
+# headless Service name).
+#
+# It runs DNS-only (--cache-enabled=false), so it needs no Kubernetes API
+# access and no RBAC. Access to the router is controlled by its NetworkPolicy
+# (networkpolicy.yaml), which admits only the agent pods.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-router
+  namespace: sandbox
+  labels:
+    app.kubernetes.io/name: sandbox-router
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sandbox-router
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sandbox-router
+    spec:
+      serviceAccountName: sandbox-router
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: sandbox-router
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: sandbox-router
+          image: registry.k8s.io/agent-sandbox/sandbox-router-go:v1.0.7@sha256:2fd0c17671c79e7db999d0396563a43abc0ebfaf47f0bfe70159073b718c19a6
+          args:
+            - --http-bind-address=:8080
+            - --metrics-bind-address=:9090
+            - --health-probe-bind-address=:8081
+            - --cluster-domain=cluster.local
+            # The runtime sends the /execute response when the program ends, so the
+            # router must wait longer than a run (90 s) for response headers
+            # (its default is 30 s), and the whole request may take a bit more.
+            - --response-header-timeout=150s
+            - --proxy-timeout=180s
+            - --upstream-max-retries=3
+            - --cache-enabled=false
+          ports:
+            - name: proxy
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+            - name: healthz
+              containerPort: 8081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: healthz
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: healthz
+            initialDelaySeconds: 1
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+# The name the Agent Sandbox clients expect.
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandbox-router-svc
+  namespace: sandbox
+  labels:
+    app.kubernetes.io/name: sandbox-router
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: sandbox-router
+  ports:
+    - name: proxy
+      port: 8080
+      targetPort: proxy
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sandbox-router
+  namespace: sandbox
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sandbox-router

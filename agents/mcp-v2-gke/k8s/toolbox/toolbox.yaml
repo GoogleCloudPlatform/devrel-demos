@@ -1,0 +1,153 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# MCP Toolbox for Databases 1.17.0, two replicas. Toolbox keeps no session
+# state for clients on protocol revision 2026-07-28, so any replica can answer
+# any request and the Gateway needs no affinity. Each replica holds only a pool
+# of database connections, opened with IAM database authentication.
+#
+# Host checks: --allowed-hosts lists the Host header clients send, which is the
+# Gateway address (they call http://GATEWAY_ADDRESS/toolbox/mcp, and the load
+# balancer passes the Host header through unchanged). Toolbox answers any other
+# Host with 403, which blocks DNS rebinding. It skips the check for /healthz,
+# so the kubelet probes (pod IP) and the load balancer health checks still
+# work. make deploy-toolbox sets GATEWAY_HOST to the Gateway address; the
+# default below matches no request, so without the overlay every MCP call is
+# refused. --allowed-origins does the same for browsers, which this server
+# doesn't serve.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: toolbox
+  namespace: toolbox
+  labels:
+    app: toolbox
+    app.kubernetes.io/name: toolbox
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: toolbox
+  template:
+    metadata:
+      labels:
+        app: toolbox
+        app.kubernetes.io/name: toolbox
+    spec:
+      serviceAccountName: toolbox
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        # The image names its user "nonroot", and runAsNonRoot is checked against a
+        # numeric UID, so the UID is set here.
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: toolbox
+          image: us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:1.17.0
+          args:
+            - --config=/etc/toolbox/tools.yaml
+            - --address=0.0.0.0
+            - --port=5000
+            - --logging-format=JSON
+            - --allowed-hosts=$(GATEWAY_HOST)
+            - --allowed-origins=http://$(GATEWAY_HOST)
+            # The config comes from a ConfigMap whose name changes with its
+            # content, so a new config rolls out new pods instead.
+            - --disable-reload
+            - --disable-version-check
+          env:
+            - name: GATEWAY_HOST
+              value: gateway.invalid
+          ports:
+            - name: http
+              containerPort: 5000
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          # Toolbox listens only after it has connected to the database.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          lifecycle:
+            # Keep answering for a while after deletion starts, while the
+            # Gateway takes the endpoint out of rotation. On SIGTERM Toolbox
+            # then finishes in-flight requests for up to 10 seconds.
+            preStop:
+              sleep:
+                seconds: 10
+          volumeMounts:
+            - name: config
+              mountPath: /etc/toolbox
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: config
+          configMap:
+            name: toolbox-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: toolbox
+  namespace: toolbox
+  labels:
+    app: toolbox
+spec:
+  selector:
+    app: toolbox
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: toolbox
+  namespace: toolbox
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: toolbox

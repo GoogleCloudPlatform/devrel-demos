@@ -1,0 +1,124 @@
+{
+ "apiVersion": "v1",
+ "kind": "List",
+ "items": [
+  {
+   "apiVersion": "apps/v1",
+   "kind": "ReplicaSet",
+   "metadata": {
+    "name": "gemma-serve-6c8d9f7b5a",
+    "namespace": "inference",
+    "labels": {
+     "app": "gemma-serve",
+     "pod-template-hash": "6c8d9f7b5a"
+    },
+    "annotations": {
+     "deployment.kubernetes.io/revision": "1",
+     "kubernetes.io/change-cause": "initial deploy"
+    },
+    "ownerReferences": [
+     {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "name": "gemma-serve",
+      "controller": true
+     }
+    ]
+   },
+   "spec": {
+    "replicas": 0,
+    "template": {
+     "metadata": {
+      "labels": {
+       "app": "gemma-serve"
+      }
+     },
+     "spec": {
+      "containers": [
+       {
+        "name": "inference-server",
+        "image": "us-docker.pkg.dev/vertex-ai/vertex-vision-model-garden-dockers/pytorch-vllm-serve:gemma4",
+        "env": [
+         {
+          "name": "MODEL_ID",
+          "value": "google/gemma-4-E2B-it"
+         },
+         {
+          "name": "MAX_NUM_SEQS",
+          "value": "16"
+         },
+         {
+          "name": "HF_HOME",
+          "value": "/model-cache"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "status": {
+    "replicas": 0
+   }
+  },
+  {
+   "apiVersion": "apps/v1",
+   "kind": "ReplicaSet",
+   "metadata": {
+    "name": "gemma-serve-7f5b8c6d94",
+    "namespace": "inference",
+    "labels": {
+     "app": "gemma-serve",
+     "pod-template-hash": "7f5b8c6d94"
+    },
+    "annotations": {
+     "deployment.kubernetes.io/revision": "2",
+     "kubernetes.io/change-cause": "tune batching for lower latency"
+    },
+    "ownerReferences": [
+     {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "name": "gemma-serve",
+      "controller": true
+     }
+    ]
+   },
+   "spec": {
+    "replicas": 1,
+    "template": {
+     "metadata": {
+      "labels": {
+       "app": "gemma-serve"
+      }
+     },
+     "spec": {
+      "containers": [
+       {
+        "name": "inference-server",
+        "image": "us-docker.pkg.dev/vertex-ai/vertex-vision-model-garden-dockers/pytorch-vllm-serve:gemma4",
+        "env": [
+         {
+          "name": "MODEL_ID",
+          "value": "google/gemma-4-E2B-it"
+         },
+         {
+          "name": "MAX_NUM_SEQS",
+          "value": "2"
+         },
+         {
+          "name": "HF_HOME",
+          "value": "/model-cache"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "status": {
+    "replicas": 1
+   }
+  }
+ ]
+}

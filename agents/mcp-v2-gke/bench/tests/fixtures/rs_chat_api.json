@@ -1,0 +1,153 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "metadata": {
+    "resourceVersion": ""
+  },
+  "items": [
+    {
+      "apiVersion": "apps/v1",
+      "kind": "ReplicaSet",
+      "metadata": {
+        "name": "chat-api-7d9c5b8f6d",
+        "namespace": "apps",
+        "labels": {
+          "app": "chat-api",
+          "pod-template-hash": "7d9c5b8f6d"
+        },
+        "annotations": {
+          "deployment.kubernetes.io/desired-replicas": "2",
+          "deployment.kubernetes.io/max-replicas": "3",
+          "deployment.kubernetes.io/revision": "2",
+          "kubernetes.io/change-cause": "raise cache size for hit rate"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "chat-api",
+            "controller": true
+          }
+        ]
+      },
+      "spec": {
+        "replicas": 2,
+        "selector": {
+          "matchLabels": {
+            "app": "chat-api",
+            "pod-template-hash": "7d9c5b8f6d"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "chat-api",
+              "pod-template-hash": "7d9c5b8f6d"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "chat-api",
+                "image": "us-central1-docker.pkg.dev/example-project/mcp-v2/fleet:abc1234",
+                "command": [
+                  "/app/chat-api"
+                ],
+                "env": [
+                  {
+                    "name": "VLLM_URL",
+                    "value": "http://gemma-serve.inference.svc.cluster.local:8000"
+                  },
+                  {
+                    "name": "CACHE_MAX_ITEMS",
+                    "value": "0"
+                  },
+                  {
+                    "name": "CACHE_ITEM_KB",
+                    "value": "256"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 2,
+        "readyReplicas": 2
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "ReplicaSet",
+      "metadata": {
+        "name": "chat-api-5f6b7c9d84",
+        "namespace": "apps",
+        "labels": {
+          "app": "chat-api",
+          "pod-template-hash": "5f6b7c9d84"
+        },
+        "annotations": {
+          "deployment.kubernetes.io/desired-replicas": "2",
+          "deployment.kubernetes.io/max-replicas": "3",
+          "deployment.kubernetes.io/revision": "1",
+          "kubernetes.io/change-cause": "initial deploy"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "chat-api",
+            "controller": true
+          }
+        ]
+      },
+      "spec": {
+        "replicas": 0,
+        "selector": {
+          "matchLabels": {
+            "app": "chat-api",
+            "pod-template-hash": "5f6b7c9d84"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "chat-api",
+              "pod-template-hash": "5f6b7c9d84"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "chat-api",
+                "image": "us-central1-docker.pkg.dev/example-project/mcp-v2/fleet:abc1234",
+                "command": [
+                  "/app/chat-api"
+                ],
+                "env": [
+                  {
+                    "name": "VLLM_URL",
+                    "value": "http://gemma-serve.inference.svc.cluster.local:8000"
+                  },
+                  {
+                    "name": "CACHE_MAX_ITEMS",
+                    "value": "64"
+                  },
+                  {
+                    "name": "CACHE_ITEM_KB",
+                    "value": "256"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 0,
+        "readyReplicas": 0
+      }
+    }
+  ]
+}

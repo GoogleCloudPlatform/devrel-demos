@@ -1,0 +1,41 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# fleet-ops is reachable only through the internal Gateway: Dataplane V2
+# admits traffic to the serving port from the Gateway's proxies (the
+# proxy-only subnet, 10.10.16.0/23 in infra/20-network.sh) and from the Google
+# Cloud health check ranges that probe the Gateway's backends. Pods in the
+# cluster, the sandbox included, can't call the Services directly.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleet-ops-from-gateway
+  namespace: fleet-ops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: fleet-ops
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.10.16.0/23
+        - ipBlock:
+            cidr: 35.191.0.0/16
+        - ipBlock:
+            cidr: 130.211.0.0/22
+      ports:
+        - protocol: TCP
+          port: 8080

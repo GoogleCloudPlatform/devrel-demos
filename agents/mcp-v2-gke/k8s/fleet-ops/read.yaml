@@ -1,0 +1,144 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# fleet-ops read backend: get_service_health, list_rollouts and get_pod_status
+# only. It is stateless (no session, only caches), so the HPA can add and remove
+# replicas at any time. It holds no signing key and no write permissions.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet-ops-read
+  namespace: fleet-ops
+  labels:
+    app: fleet-ops-read
+    app.kubernetes.io/name: fleet-ops
+spec:
+  # No replicas field: the HPA owns the count, so kubectl apply never resets it.
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: fleet-ops-read
+  template:
+    metadata:
+      labels:
+        app: fleet-ops-read
+        app.kubernetes.io/name: fleet-ops
+    spec:
+      serviceAccountName: fleet-ops-read
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: fleet-ops
+          image: fleet
+          command: ["/app/fleet-ops"]
+          args: ["--mode=read", "--addr=:8080"]
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          # The server listens only after its informer caches have synced.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          lifecycle:
+            # Keep answering for a few seconds after deletion starts, while the
+            # Gateway stops sending new requests here.
+            preStop:
+              sleep:
+                seconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleet-ops-read
+  namespace: fleet-ops
+  labels:
+    app: fleet-ops-read
+spec:
+  selector:
+    app: fleet-ops-read
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: fleet-ops-read
+  namespace: fleet-ops
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: fleet-ops-read
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: fleet-ops-read
+  namespace: fleet-ops
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: fleet-ops-read

@@ -1,0 +1,139 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# fleet-ops write backend: the read tools plus create_change_plan and
+# apply_change_plan. Two replicas share the HMAC key in the fleet-ops-hmac
+# Secret, so either one can check a plan or an approval state the other signed;
+# nothing else is shared. Only callers whose projected token (audience
+# fleet-ops-write) passes TokenReview and is on --allowed-subjects get in.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet-ops-write
+  namespace: fleet-ops
+  labels:
+    app: fleet-ops-write
+    app.kubernetes.io/name: fleet-ops
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: fleet-ops-write
+  template:
+    metadata:
+      labels:
+        app: fleet-ops-write
+        app.kubernetes.io/name: fleet-ops
+    spec:
+      serviceAccountName: fleet-ops-write
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # The Secret volume's files belong to this group, so the server can read the key.
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: fleet-ops
+          image: fleet
+          command: ["/app/fleet-ops"]
+          args:
+            - --mode=write
+            - --addr=:8080
+            - --hmac-key-file=/etc/fleet-ops/hmac/hmac-key
+            - --audience=fleet-ops-write
+            - --allowed-subjects=system:serviceaccount:agent:sre-agent,system:serviceaccount:agent:stateless-test
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          volumeMounts:
+            - name: hmac
+              mountPath: /etc/fleet-ops/hmac
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: hmac
+          secret:
+            secretName: fleet-ops-hmac
+            defaultMode: 288 # 0440: owner and group read
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleet-ops-write
+  namespace: fleet-ops
+  labels:
+    app: fleet-ops-write
+spec:
+  selector:
+    app: fleet-ops-write
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: fleet-ops-write
+  namespace: fleet-ops
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: fleet-ops-write

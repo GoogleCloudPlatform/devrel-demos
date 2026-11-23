@@ -1,0 +1,42 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "log-burst-120-20261116-180000-x7k2p",
+        "namespace": "apps",
+        "labels": {
+          "app": "log-burst",
+          "job-name": "log-burst-120-20261116-180000",
+          "batch.kubernetes.io/job-name": "log-burst-120-20261116-180000"
+        }
+      },
+      "status": {
+        "phase": "Succeeded",
+        "containerStatuses": [
+          {
+            "name": "log-burst",
+            "ready": false,
+            "restartCount": 0,
+            "lastState": {},
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed",
+                "message": "{\"severity\":\"INFO\",\"component\":\"log-burst\",\"burst_id\":\"log-burst-120-20261116-180000\",\"summary\":{\"total\":120,\"by_error_type\":{\"rate_limited\":18,\"tokenizer_error\":36,\"upstream_timeout\":66},\"by_tenant\":{\"tenant-a\":73,\"tenant-b\":47},\"by_type_and_tenant\":{\"rate_limited\":{\"tenant-a\":11,\"tenant-b\":7},\"tokenizer_error\":{\"tenant-a\":22,\"tenant-b\":14},\"upstream_timeout\":{\"tenant-a\":40,\"tenant-b\":26}}}}\n",
+                "startedAt": "2026-11-16T18:00:07Z",
+                "finishedAt": "2026-11-16T18:00:10Z"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "resourceVersion": ""
+  }
+}

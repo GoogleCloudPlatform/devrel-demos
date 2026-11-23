@@ -1,0 +1,153 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The internal Gateway in front of fleet-ops and MCP Toolbox (k8s/toolbox). It is a
+# regional internal Application Load Balancer on the reserved address
+# fleet-ops-vip (infra/20-network.sh), with no session affinity.
+#
+# The HTTPRoute routes on the standard Mcp-Name header: calls to the two write
+# tools go to the write backend (one Exact match per tool; matches in a rule
+# are ORed), everything else (tools/list and server/discover carry no
+# Mcp-Name) to the read backend. fleet-ops (through the MCP Go SDK) checks that
+# Mcp-Name matches the tool named in the body, so the header can't be used to
+# reach the write backend with another tool.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: mcp-internal
+  namespace: fleet-ops
+spec:
+  gatewayClassName: gke-l7-rilb
+  addresses:
+    - type: NamedAddress
+      value: fleet-ops-vip
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      # Routes from namespaces labeled mcp-v2/gateway=allowed (fleet-ops and
+      # toolbox, in k8s/namespaces.yaml).
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              mcp-v2/gateway: allowed
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: fleet-ops
+  namespace: fleet-ops
+spec:
+  parentRefs:
+    - name: mcp-internal
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /mcp
+          headers:
+            - name: Mcp-Name
+              type: Exact
+              value: create_change_plan
+        - path:
+            type: PathPrefix
+            value: /mcp
+          headers:
+            - name: Mcp-Name
+              type: Exact
+              value: apply_change_plan
+      backendRefs:
+        - name: fleet-ops-write
+          port: 8080
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /mcp
+      backendRefs:
+        - name: fleet-ops-read
+          port: 8080
+---
+# The load balancer checks /healthz, which answers once the informer caches
+# have synced.
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: fleet-ops-read
+  namespace: fleet-ops
+spec:
+  default:
+    checkIntervalSec: 5
+    timeoutSec: 3
+    healthyThreshold: 1
+    unhealthyThreshold: 2
+    config:
+      type: HTTP
+      httpHealthCheck:
+        port: 8080
+        requestPath: /healthz
+  targetRef:
+    group: ""
+    kind: Service
+    name: fleet-ops-read
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: fleet-ops-write
+  namespace: fleet-ops
+spec:
+  default:
+    checkIntervalSec: 5
+    timeoutSec: 3
+    healthyThreshold: 1
+    unhealthyThreshold: 2
+    config:
+      type: HTTP
+      httpHealthCheck:
+        port: 8080
+        requestPath: /healthz
+  targetRef:
+    group: ""
+    kind: Service
+    name: fleet-ops-write
+---
+# 60 seconds per request: apply_change_plan waits up to 10 seconds for the
+# Deployment controller after a patch.
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: fleet-ops-read
+  namespace: fleet-ops
+spec:
+  default:
+    timeoutSec: 60
+  targetRef:
+    group: ""
+    kind: Service
+    name: fleet-ops-read
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: fleet-ops-write
+  namespace: fleet-ops
+spec:
+  default:
+    timeoutSec: 60
+  targetRef:
+    group: ""
+    kind: Service
+    name: fleet-ops-write

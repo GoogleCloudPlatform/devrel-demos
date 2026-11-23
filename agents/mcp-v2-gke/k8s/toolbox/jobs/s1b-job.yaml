@@ -1,0 +1,81 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Template for proof S1b: search_runbooks through the Gateway once a second for
+# about two minutes, with protocol revision 2026-07-28 pinned and no session.
+# Every call opens a new connection, so no connection ties the calls to one
+# replica. Halfway through, mcpload deletes one of the two Toolbox pods (only
+# pods labeled app=toolbox) and keeps calling until the Deployment's
+# replacement has been ready for 30 seconds. A call that hits a connection
+# error is retried once. One JSON line per call, then a summary; it passes when
+# every call succeeded. bench/stateless/stateless-test.sh fills in the Job
+# name, the image and the Gateway URL (the placeholders in capitals), and
+# counts each pod's requests from its logs; this file is not part of any
+# kustomization.
+# The default service account token lets mcpload list and delete the Toolbox
+# pods (k8s/toolbox/rbac.yaml); Toolbox itself needs no token.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: __NAME__
+  namespace: agent
+  labels:
+    app: stateless-test
+    proof: s1b
+    series: mcp-v2
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: stateless-test
+        proof: s1b
+        series: mcp-v2
+    spec:
+      serviceAccountName: stateless-test
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: s1b
+          image: __IMAGE__
+          command: ["/app/mcpload", "s1b"]
+          args:
+            - --url=__URL__
+            - --namespace=toolbox
+            - --label=app=toolbox
+            - --symptom=latency
+            - --expect=RB-104
+            - --duration=2m
+            - --interval=1s
+            - --after-ready=30s
+            - --max-duration=5m
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

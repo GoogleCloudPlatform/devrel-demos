@@ -1,0 +1,1526 @@
+{
+ "server": "gke",
+ "tools": [
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Retrieves the available API groups and resources from a Kubernetes cluster. This is similar to running `kubectl api-resources`.",
+   "inputSchema": {
+    "description": "Request for retrieving Kubernetes API resources.",
+    "properties": {
+     "parent": {
+      "description": "The cluster, which owns this collection of resource types. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "list_k8s_api_resources",
+   "outputSchema": {
+    "$defs": {
+     "APIGroupDiscovery": {
+      "description": "APIGroupDiscovery is a discovery document for an API group.",
+      "properties": {
+       "name": {
+        "description": "The name of the resource type.",
+        "type": "string"
+       },
+       "preferredVersion": {
+        "description": "The preferred version for this API group, in the form {group}/{version}.",
+        "type": "string"
+       },
+       "versions": {
+        "description": "The list of versions for this API group, in the form {group}/{version}.",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "APIGroupDiscoveryList is a list of API group discovery.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during discovery.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "groups": {
+      "description": "The list of API group discovery.",
+      "items": {
+       "$ref": "#/$defs/APIGroupDiscovery"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Checks whether an action is allowed on a Kubernetes resource. This is similar to running `kubectl auth can-i`.",
+   "inputSchema": {
+    "description": "Request for checking authorization for a Kubernetes resource.",
+    "properties": {
+     "namespace": {
+      "description": "The namespace of the resource. If not specified, \"default\" is used for namespace-scoped resources.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The cluster to check authorization against. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     },
+     "resource": {
+      "description": "The name of the resource to check.",
+      "type": "string"
+     },
+     "resourceType": {
+      "description": "The type of resource to check. e.g. \"pods\", \"deployments\", \"services\".",
+      "type": "string"
+     },
+     "verb": {
+      "description": "The verb to check. e.g. \"get\", \"list\", \"watch\", \"create\", \"update\", \"patch\", \"delete\".",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent",
+     "verb",
+     "resourceType"
+    ],
+    "type": "object"
+   },
+   "name": "check_k8s_auth",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response for checking authorization for a Kubernetes resource.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during auth check.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "result": {
+      "description": "The result of auth can-i check.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Shows the details of a specific Kubernetes resource. This is similar to running `kubectl describe`.",
+   "inputSchema": {
+    "description": "Request message for KubeDescribe.",
+    "properties": {
+     "labelSelector": {
+      "description": "A label selector to filter resources.",
+      "type": "string"
+     },
+     "name": {
+      "description": "The name of the resource.",
+      "type": "string"
+     },
+     "namespace": {
+      "description": "The namespace of the resource.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The parent cluster.",
+      "type": "string"
+     },
+     "resourceType": {
+      "description": "The type of the resource.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent",
+     "resourceType"
+    ],
+    "type": "object"
+   },
+   "name": "describe_k8s_resource",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response message for KubeDescribe.",
+    "properties": {
+     "description": {
+      "description": "The description of the resource.",
+      "type": "string"
+     },
+     "errors": {
+      "description": "Errors encountered during description retrieval.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Retrieves events from a Kubernetes cluster. This is similar to running `kubectl events`.",
+   "inputSchema": {
+    "description": "Request message for KubeEvents.",
+    "properties": {
+     "allNamespaces": {
+      "description": "If true, retrieve events from all namespaces.",
+      "type": "boolean"
+     },
+     "limit": {
+      "description": "The maximum number of events to return. If not specified, 500 is used.",
+      "format": "int64",
+      "type": "string"
+     },
+     "name": {
+      "description": "The name of the resource to retrieve events for.",
+      "type": "string"
+     },
+     "namespace": {
+      "description": "The namespace of the resource. If not specified and all_namespaces is false, \"default\" is used.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The parent cluster. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     },
+     "resourceType": {
+      "description": "The type of the resource to retrieve events for.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "list_k8s_events",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response message for KubeEvents.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during events retrieval.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "events": {
+      "description": "The events in string format.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Gets one or more Kubernetes resources from a cluster. Resources can be filtered by type, name, namespace, and label selectors.",
+   "inputSchema": {
+    "description": "Request for retrieving Kubernetes resources.",
+    "properties": {
+     "customColumns": {
+      "description": "Custom columns to display in table output. Accepts either kubectl custom-columns format (e.g., \"NAME:.metadata.name,IMAGE:.spec.containers[*].image\") or comma-separated field names (e.g., \"metadata.name,spec.replicas\").",
+      "type": "string"
+     },
+     "fieldSelector": {
+      "description": "A field selector to filter resources.",
+      "type": "string"
+     },
+     "labelSelector": {
+      "description": "A label selector to filter resources.",
+      "type": "string"
+     },
+     "name": {
+      "description": "The name of the resource to retrieve. If not specified, all resources of the given type are returned.",
+      "type": "string"
+     },
+     "namespace": {
+      "description": "The namespace of the resource. If not specified, all namespaces are searched.",
+      "type": "string"
+     },
+     "outputFormat": {
+      "description": "The output format. One of: (table, wide, yaml, json).",
+      "enum": [
+       "OUTPUT_FORMAT_UNSPECIFIED",
+       "TABLE",
+       "WIDE",
+       "YAML",
+       "JSON"
+      ],
+      "type": "string",
+      "x-google-enum-descriptions": [
+       "If not specified, defaults to table.",
+       "Output in table format.",
+       "Output in wide table format.",
+       "Output in yaml format.",
+       "Output in json format."
+      ]
+     },
+     "pageSize": {
+      "description": "The maximum number of resources to return. If not specified, 500 is used.",
+      "format": "int32",
+      "type": "integer"
+     },
+     "pageToken": {
+      "description": "A page token, received from a previous `GetK8SResource` call. Provide this to retrieve the subsequent page of resources when listing resources.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The cluster, which owns this collection of resources. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     },
+     "resourceType": {
+      "description": "The type of resource to retrieve. Kubernetes resource/kind name in singular form, lower case.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent",
+     "resourceType"
+    ],
+    "type": "object"
+   },
+   "name": "get_k8s_resource",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response for retrieving Kubernetes resources.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during retrieval.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "description": "A token, which can be sent as `page_token` to retrieve the next page.",
+      "type": "string"
+     },
+     "output": {
+      "description": "The output of the command in the requested format.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Gets cluster endpoint information. This is similar to running `kubectl cluster-info`.",
+   "inputSchema": {
+    "description": "Request message for KubeClusterInfo.",
+    "properties": {
+     "parent": {
+      "description": "The parent cluster. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "get_k8s_cluster_info",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response message for KubeClusterInfo.",
+    "properties": {
+     "clusterInfo": {
+      "description": "The cluster info of the resource.",
+      "type": "string"
+     },
+     "errors": {
+      "description": "Errors encountered during cluster info retrieval.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Retrieves Kubernetes client and server versions for a given cluster. This is similar to running `kubectl version`.",
+   "inputSchema": {
+    "description": "KubeVersionRequest is the request message for retrieving Kubernetes server versions.",
+    "properties": {
+     "parent": {
+      "description": "The cluster to get version information from, in the format `projects/*/locations/*/clusters/*`.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "get_k8s_version",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "KubeVersionResponse is the response message for retrieving Kubernetes server version.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during version retrieval.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "serverVersion": {
+      "description": "The server version.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Checks the current rollout status of a Kubernetes resource. This is similar to running `kubectl rollout status`.",
+   "inputSchema": {
+    "description": "Request for checking rollout status of a Kubernetes resource.",
+    "properties": {
+     "name": {
+      "description": "The name of the resource to check.",
+      "type": "string"
+     },
+     "namespace": {
+      "description": "The namespace of the resource. If not specified, \"default\" is used for namespace-scoped resources.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The cluster to check rollout status in. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     },
+     "resourceType": {
+      "description": "The type of resource to check. e.g. \"deployment\", \"daemonset\", \"statefulset\".",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent",
+     "resourceType",
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "get_k8s_rollout_status",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response for checking rollout status of a Kubernetes resource.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during rollout status check.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "result": {
+      "description": "The result of the rollout status check.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Lists GKE clusters in a given project and location. Location can be a region, zone, or '-' for all locations.",
+   "inputSchema": {
+    "description": "MCPListClustersRequest lists clusters.",
+    "properties": {
+     "parent": {
+      "description": "The parent (project and location) where the clusters will be listed. Specified in the format `projects/*/locations/*`.",
+      "type": "string"
+     },
+     "readMask": {
+      "description": "The field mask to specify the fields to be returned in the response. Use a single \"*\" to get all fields.",
+      "format": "google-fieldmask",
+      "pattern": "^(\\s*[^,\\s.]+(\\s*[,.]\\s*[^,\\s.]+)*)?$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "list_clusters",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response for listing clusters in JSON format.",
+    "properties": {
+     "clusters": {
+      "description": "A string representing the ListClustersResponse object.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "errors": {
+      "description": "Errors encountered during cluster listing.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Gets the details of a specific GKE cluster.",
+   "inputSchema": {
+    "description": "MCPGetClusterRequest gets the settings of a cluster.",
+    "properties": {
+     "name": {
+      "description": "The name (project, location, cluster) of the cluster to retrieve. Specified in the format `projects/*/locations/*/clusters/*`.",
+      "type": "string"
+     },
+     "readMask": {
+      "description": "The field mask to specify the fields to be returned in the response. Use a single \"*\" to get all fields.",
+      "format": "google-fieldmask",
+      "pattern": "^(\\s*[^,\\s.]+(\\s*[,.]\\s*[^,\\s.]+)*)?$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "get_cluster",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response for returned cluster object in JSON format.",
+    "properties": {
+     "cluster": {
+      "description": "A string representing the Cluster object in JSON format.",
+      "type": "string"
+     },
+     "errors": {
+      "description": "Errors encountered during cluster retrieval.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Lists GKE operations in a given project and location. Location can be a region, zone, or '-' for all locations.",
+   "inputSchema": {
+    "description": "MCPListOperationsRequest lists operations.",
+    "properties": {
+     "parent": {
+      "description": "The parent (project and location) where the operations will be listed. Specified in the format `projects/*/locations/*`.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "list_operations",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "MCPListOperationsResponse wraps the list of operations with an errors field.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during operations listing.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "operations": {
+      "description": "A list of JSON strings of GKE Operation objects.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Gets the details of a specific GKE operation.",
+   "inputSchema": {
+    "description": "MCPGetOperationRequest gets a single operation.",
+    "properties": {
+     "name": {
+      "description": "The name (project, location, operation id) of the operation to get. Specified in the format `projects/*/locations/*/operations/*`.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "get_operation",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "MCPOperation wraps the GKE Operation with an errors field.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during the operation.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "operation": {
+      "description": "JSON string of the GKE Operation object.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Lists the node pools for a specific GKE cluster.",
+   "inputSchema": {
+    "description": "MCPListNodePoolsRequest lists the node pool(s) for a cluster.",
+    "properties": {
+     "parent": {
+      "description": "The parent (project, location, cluster name) where the node pools will be listed. Specified in the format `projects/*/locations/*/clusters/*`.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "list_node_pools",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response for listing node pools in JSON format.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during node pool listing.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "nodePools": {
+      "description": "A string representing the ListNodePoolsResponse object.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Gets the details of a specific node pool within a GKE cluster.",
+   "inputSchema": {
+    "description": "MCPGetNodePoolRequest retrieves a node pool for a cluster.",
+    "properties": {
+     "name": {
+      "description": "The name (project, location, cluster, node pool id) of the node pool to get. Specified in the format `projects/*/locations/*/clusters/*/nodePools/*`.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "get_node_pool",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response for returned node pool object in JSON format.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during node pool retrieval.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "nodePool": {
+      "description": "A string representing the NodePool object in JSON format.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Gets logs from a Kubernetes container in a pod. This is similar to running `kubectl logs`.",
+   "inputSchema": {
+    "description": "KubeLogsRequest is the request message for retrieving Kubernetes logs.",
+    "properties": {
+     "allContainers": {
+      "description": "If true, retrieve logs from all containers in the pod.",
+      "type": "boolean"
+     },
+     "container": {
+      "description": "The name of the container to retrieve logs from. If not specified, logs from the first container are returned.",
+      "type": "string"
+     },
+     "name": {
+      "description": "The name of the resource to retrieve logs from. This can be a pod name (e.g. \"my-pod\") or a type/name (e.g. \"deployment/my-deployment\").",
+      "type": "string"
+     },
+     "namespace": {
+      "description": "The namespace of the resource. If not specified, \"default\" is used.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The cluster to retrieve logs from. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     },
+     "previous": {
+      "description": "If true, retrieve logs from the previous instantiation of the container.",
+      "type": "boolean"
+     },
+     "since": {
+      "description": "Retrieve logs since this duration ago (e.g. \"1h\", \"10m\"). Only one of this field or sinceTime should be set.",
+      "format": "google-duration",
+      "type": "string"
+     },
+     "sinceTime": {
+      "description": "Retrieve logs since this time (RFC3339). e.g. \"2024-08-30T06:00:00Z\".",
+      "format": "date-time",
+      "type": "string"
+     },
+     "tail": {
+      "description": "The number of lines from the end of the logs to show.",
+      "format": "int64",
+      "type": "string"
+     },
+     "timestamps": {
+      "description": "If true, include timestamps in the log output.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "parent",
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "get_k8s_logs",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "KubeLogsResponse is the response message for retrieving Kubernetes logs.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during log retrieval.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "logs": {
+      "description": "The logs from the resources.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Collects a correlated incident snapshot for a Kubernetes workload (Deployment, StatefulSet, DaemonSet), verifying referenced ConfigMaps, Secrets, and PVCs, warning events, and automatically deduplicating container error logs.",
+   "inputSchema": {
+    "description": "Request for diagnosing a specific Kubernetes workload.",
+    "properties": {
+     "kind": {
+      "description": "The workload kind (e.g. Deployment, StatefulSet, DaemonSet, Job).",
+      "type": "string"
+     },
+     "name": {
+      "description": "The name of the workload.",
+      "type": "string"
+     },
+     "namespace": {
+      "description": "Optional namespace of the workload. Defaults to \"default\" if omitted.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The cluster that owns the workload. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent",
+     "kind",
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "diagnose_k8s_workload",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response containing the correlated workload diagnostic snapshot in JSON format.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during workload diagnosis.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "result": {
+      "description": "JSON string representing the workload diagnostic snapshot.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Computes a high-level health scorecard across nodes, workloads, system pods, and control-plane components (GKE cluster state, admission webhooks, and API Priority and Fairness).",
+   "inputSchema": {
+    "description": "Request for computing a high-level cluster health scorecard.",
+    "properties": {
+     "parent": {
+      "description": "The cluster to inspect. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "get_k8s_cluster_health",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response containing the cluster health scorecard in JSON format.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during health computation.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "result": {
+      "description": "JSON string representing the cluster health scorecard.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Fetches and deduplicates container logs using pattern fingerprinting to reduce token usage. Prefer this over get_k8s_logs when triaging crashes or noisy logs.",
+   "inputSchema": {
+    "description": "Request for fetching and deduplicating container logs.",
+    "properties": {
+     "container": {
+      "description": "Optional container name. If omitted, uses the first container in the pod.",
+      "type": "string"
+     },
+     "namespace": {
+      "description": "Optional namespace of the pod. Defaults to \"default\" if omitted.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The cluster that owns the pod. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     },
+     "pod": {
+      "description": "The name of the pod.",
+      "type": "string"
+     },
+     "tail": {
+      "description": "Optional number of tail lines to fetch before deduplication (default 500).",
+      "format": "int64",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent",
+     "pod"
+    ],
+    "type": "object"
+   },
+   "name": "get_k8s_log_summary",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response containing deduplicated log patterns in JSON format.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during log retrieval and summarization.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "result": {
+      "description": "JSON string representing the deduplicated log summary.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Scans a cluster or namespace for abnormal pods (CrashLoopBackOff, OOMKilled, ImagePullBackOff), node pressure, stalled rollouts, quota exhaustion, PDB blocks, admission webhook risks, and API Priority and Fairness issues.",
+   "inputSchema": {
+    "description": "Request for scanning a cluster or namespace for abnormal pods, node pressure, stalled rollouts, quota exhaustion, and PDB blocks.",
+    "properties": {
+     "namespace": {
+      "description": "Optional namespace to scope the scan to. If empty, scans across namespaces.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The cluster to scan. Format: projects/{project}/locations/{location}/clusters/{cluster}",
+      "type": "string"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "list_k8s_cluster_issues",
+   "outputSchema": {
+    "$defs": {
+     "Status": {
+      "description": "The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs.",
+      "properties": {
+       "code": {
+        "description": "The status code, which should be an enum value of google.rpc.Code.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "details": {
+        "description": "A list of messages that carry the error details.",
+        "items": {
+         "additionalProperties": {
+          "description": "Properties of the object."
+         },
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "message": {
+        "description": "A developer-facing error message, which should be in English.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Response containing cluster issues in JSON format.",
+    "properties": {
+     "errors": {
+      "description": "Errors encountered during issue scanning.",
+      "items": {
+       "$ref": "#/$defs/Status"
+      },
+      "type": "array"
+     },
+     "result": {
+      "description": "JSON string representing the discovered cluster issues.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ ],
+ "url": "https://container.googleapis.com/mcp/read-only"
+}

@@ -1,0 +1,120 @@
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":1,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":2,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":3,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":4,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":5,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":6,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":7,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":8,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":9,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":10,"error_type":"rate_limited","tenant":"tenant-b","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":11,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":12,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":13,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":14,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":15,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":16,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":17,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":18,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":19,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":20,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":21,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":22,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":23,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":24,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":25,"error_type":"rate_limited","tenant":"tenant-b","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":26,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":27,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":28,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":29,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":30,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":31,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":32,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":33,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":34,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":35,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":36,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":37,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":38,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":39,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":40,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":41,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":42,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":43,"error_type":"rate_limited","tenant":"tenant-b","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":44,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":45,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":46,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":47,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":48,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":49,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":50,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":51,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":52,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":53,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":54,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":55,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":56,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":57,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":58,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":59,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":60,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":61,"error_type":"rate_limited","tenant":"tenant-b","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":62,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":63,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":64,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":65,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":66,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":67,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":68,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":69,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":70,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":71,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":72,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":73,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":74,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":75,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":76,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":77,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":78,"error_type":"rate_limited","tenant":"tenant-b","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":79,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":80,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":81,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":82,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":83,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":84,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":85,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":86,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":87,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":88,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":89,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":90,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":91,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":92,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":93,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":94,"error_type":"rate_limited","tenant":"tenant-b","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":95,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":96,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":97,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":98,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":99,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":100,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":101,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":102,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":103,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":104,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":105,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":106,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":107,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":108,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":109,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":110,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":111,"error_type":"rate_limited","tenant":"tenant-b","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":112,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":113,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":114,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":115,"error_type":"rate_limited","tenant":"tenant-a","message":"request rejected by the tenant rate limit"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":116,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":117,"error_type":"tokenizer_error","tenant":"tenant-b","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":118,"error_type":"tokenizer_error","tenant":"tenant-a","message":"tokenizer could not encode the prompt"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":119,"error_type":"upstream_timeout","tenant":"tenant-b","message":"request to the model server timed out"}
+{"severity":"ERROR","component":"log-burst","burst_id":"log-burst-120-20261116-180000","seq":120,"error_type":"upstream_timeout","tenant":"tenant-a","message":"request to the model server timed out"}

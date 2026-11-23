@@ -1,0 +1,37 @@
+"""Typed stubs for the read tools of MCP Toolbox. Generated from the server's tools/list."""
+
+from __future__ import annotations
+
+from typing import Any, Literal, NotRequired, TypedDict
+
+from ._bridge import call as _call
+
+__all__ = ["get_runbook", "recent_incidents", "search_runbooks"]
+
+
+def get_runbook(*, id: str) -> list[dict[str, Any]]:
+    """Get one runbook by id, including its preconditions, the action it recommends and its numbered steps.
+
+    Args:
+      id: Runbook id, for example "RB-104".
+    """
+    return _call("toolbox", "get_runbook", {"id": id})
+
+
+def recent_incidents(*, service: str, limit: int | None = None) -> list[dict[str, Any]]:
+    """List past incidents of one service, newest first, with when each started and was resolved, a summary, the root cause and the runbook that was used.
+
+    Args:
+      service: Service name, one of "gemma-serve", "chat-api" or "loadgen".
+      limit: Maximum number of incidents to return (1 to 20).
+    """
+    return _call("toolbox", "recent_incidents", {"service": service, "limit": limit})
+
+
+def search_runbooks(*, symptom: str) -> list[dict[str, Any]]:
+    """Find runbooks whose title or symptoms match the given words.
+
+    Args:
+      symptom: One or a few words that describe the symptom, for example "latency", "OOMKilled", "502", "Pending" or "error burst".
+    """
+    return _call("toolbox", "search_runbooks", {"symptom": symptom})

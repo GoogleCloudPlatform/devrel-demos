@@ -1,0 +1,75 @@
+{
+ "note": "tools/list of MCP Toolbox 1.17.0 serving toolbox/tools.yaml (toolset sre)",
+ "server": "toolbox",
+ "tools": [
+  {
+   "annotations": {
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Find runbooks whose title or symptoms match the given words. Every word must appear (case is ignored); runbooks whose title contains the whole text come first. Returns up to 5 runbooks with id, title, symptoms, preconditions and action. Call get_runbook with an id for the step-by-step procedure.",
+   "inputSchema": {
+    "properties": {
+     "symptom": {
+      "description": "One or a few words that describe the symptom, for example \"latency\", \"OOMKilled\", \"502\", \"Pending\" or \"error burst\".",
+      "type": "string"
+     }
+    },
+    "required": [
+     "symptom"
+    ],
+    "type": "object"
+   },
+   "name": "search_runbooks"
+  },
+  {
+   "annotations": {
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Get one runbook by id, including its preconditions, the action it recommends and its numbered steps. Returns no rows when the id is unknown.",
+   "inputSchema": {
+    "properties": {
+     "id": {
+      "description": "Runbook id, for example \"RB-104\".",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "name": "get_runbook"
+  },
+  {
+   "annotations": {
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "List past incidents of one service, newest first, with when each started and was resolved, a summary, the root cause and the runbook that was used. Use it to see what went wrong before; the current state of the service comes from the fleet tools.",
+   "inputSchema": {
+    "properties": {
+     "limit": {
+      "default": 5,
+      "description": "Maximum number of incidents to return (1 to 20).",
+      "type": "integer"
+     },
+     "service": {
+      "description": "Service name, one of \"gemma-serve\", \"chat-api\" or \"loadgen\".",
+      "type": "string"
+     }
+    },
+    "required": [
+     "service"
+    ],
+    "type": "object"
+   },
+   "name": "recent_incidents"
+  }
+ ],
+ "url": ""
+}
