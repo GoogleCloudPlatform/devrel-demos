@@ -1,2 +1,2 @@
 google-cloud-pubsub
-google-ai
+google-genai
