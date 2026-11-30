@@ -38,7 +38,7 @@ export class HolidayService {
       const [y, m, d] = holiday.date.split('-').map(Number);
       const holDate = new Date(y, m - 1, d);
       const diffMs = holDate.getTime() - refMidnight.getTime();
-      const daysRemaining = Math.ceil(diffMs / MILLISECONDS_PER_DAY);
+      const daysRemaining = Math.round(diffMs / MILLISECONDS_PER_DAY);
 
       return {
         ...holiday,
@@ -65,6 +65,16 @@ export class HolidayService {
   }
 
   /**
+   * Formats a local Date as YYYY-MM-DD without UTC timezone shifts.
+   */
+  private formatLocalDate(date: Date): string {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  /**
    * Identifies PTO bridge day opportunities to maximize time off.
    */
   public findBridgeDays(
@@ -83,7 +93,7 @@ export class HolidayService {
         // Thursday holiday -> Bridge Friday for 4-day weekend (1 PTO day)
         const friday = new Date(holDate);
         friday.setDate(holDate.getDate() + 1);
-        const fridayStr = friday.toISOString().split('T')[0];
+        const fridayStr = this.formatLocalDate(friday);
 
         opportunities.push({
           holidayId: holiday.id,
@@ -99,7 +109,7 @@ export class HolidayService {
         // Tuesday holiday -> Bridge Monday for 4-day weekend (1 PTO day)
         const monday = new Date(holDate);
         monday.setDate(holDate.getDate() - 1);
-        const mondayStr = monday.toISOString().split('T')[0];
+        const mondayStr = this.formatLocalDate(monday);
 
         opportunities.push({
           holidayId: holiday.id,
@@ -124,8 +134,8 @@ export class HolidayService {
           holidayDate: holiday.date,
           holidayDayOfWeek: holiday.dayOfWeek,
           recommendedPtoDates: [
-            thursday.toISOString().split('T')[0],
-            friday.toISOString().split('T')[0]
+            this.formatLocalDate(thursday),
+            this.formatLocalDate(friday)
           ],
           totalDaysOff: 5,
           ptoDaysRequired: 2,
