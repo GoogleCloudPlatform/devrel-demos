@@ -58,7 +58,9 @@ BEGIN
             model_provider => 'google',
             model_qualified_name => 'gemini-embedding-001',
             model_type => 'text_embedding',
-            model_auth_type => 'cloudsql_service_agent_iam'
+            model_auth_type => 'cloudsql_service_agent_iam',
+            model_in_transform_fn => 'google_ml.vertexai_text_embedding_input_transform',
+            model_out_transform_fn => 'google_ml.vertexai_text_embedding_output_transform'
         );
     END IF;
 END
