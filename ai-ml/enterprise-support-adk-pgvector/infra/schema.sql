@@ -49,7 +49,7 @@ WITH (m = 16, ef_construction = 64);
 
 -- Register the embedding model so Postgres can generate embeddings natively.
 -- Auth uses the Cloud SQL service account, which needs roles/aiplatform.user (see main.tf).
--- Note: create_model is not idempotent; skip this statement when re-running the schema.
+-- Guard with model_exists so re-running schema.sql is idempotent.
 DO $$
 BEGIN
     IF NOT google_ml.model_exists('gemini-embedding-001') THEN
