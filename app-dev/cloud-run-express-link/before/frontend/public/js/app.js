@@ -2,41 +2,8 @@
  * Corporate Vacation App Application Controller
  */
 
-// Demo Employee Profiles
-const EMPLOYEE_PROFILES = {
-  alex: {
-    name: 'Alex Morgan',
-    role: 'Engineering Lead',
-    avatar: 'AM',
-    country: 'US',
-    email: 'alex.morgan@company.internal'
-  },
-  sarah: {
-    name: 'Sarah Jenkins',
-    role: 'Staff Product Manager',
-    avatar: 'SJ',
-    country: 'GB',
-    email: 'sarah.jenkins@company.internal'
-  },
-  liam: {
-    name: 'Liam O’Connor',
-    role: 'Marketing Director',
-    avatar: 'LO',
-    country: 'CA',
-    email: 'liam.oconnor@company.internal'
-  },
-  hannah: {
-    name: 'Hannah Weber',
-    role: 'Head of Operations',
-    avatar: 'HW',
-    country: 'DE',
-    email: 'hannah.weber@company.internal'
-  }
-};
-
 class VacationApp {
   constructor() {
-    this.currentUser = null;
     this.holidays = [];
     this.summary = null;
     this.bridgeDays = [];
@@ -50,17 +17,6 @@ class VacationApp {
   }
 
   bindDomElements() {
-    // Auth & Navigation
-    this.authScreen = document.getElementById('authScreen');
-    this.mainDashboard = document.getElementById('mainDashboard');
-    this.loginForm = document.getElementById('loginForm');
-    this.employeeSelect = document.getElementById('employeeSelect');
-    this.workEmail = document.getElementById('workEmail');
-    this.userProfileSection = document.getElementById('userProfileSection');
-    this.userAvatar = document.getElementById('userAvatar');
-    this.userName = document.getElementById('userName');
-    this.userRole = document.getElementById('userRole');
-    this.logoutBtn = document.getElementById('logoutBtn');
     this.backendStatusLabel = document.getElementById('backendStatusLabel');
 
     // Controls
@@ -89,28 +45,6 @@ class VacationApp {
   }
 
   attachEventListeners() {
-    // Dynamic email update on profile selection
-    this.employeeSelect?.addEventListener('change', (e) => {
-      const target = e.target;
-      const profile = EMPLOYEE_PROFILES[target.value];
-      if (profile && this.workEmail) {
-        this.workEmail.value = profile.email;
-      }
-    });
-
-    // Login submit
-    this.loginForm?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const profileKey = this.employeeSelect.value;
-      const profile = EMPLOYEE_PROFILES[profileKey];
-      this.login(profile);
-    });
-
-    // Logout
-    this.logoutBtn?.addEventListener('click', () => {
-      this.logout();
-    });
-
     // Controls
     this.countrySelect?.addEventListener('change', (e) => {
       this.currentCountry = e.target.value;
@@ -152,45 +86,7 @@ class VacationApp {
 
   async init() {
     await window.apiClient.init();
-    // Check saved session
-    const savedUser = localStorage.getItem('vacation_app_user');
-    if (savedUser) {
-      try {
-        const user = JSON.parse(savedUser);
-        this.login(user);
-      } catch (e) {
-        console.error('Failed to parse saved user', e);
-      }
-    }
-  }
-
-  login(user) {
-    this.currentUser = user;
-    localStorage.setItem('vacation_app_user', JSON.stringify(user));
-
-    if (this.userName) this.userName.textContent = user.name;
-    if (this.userRole) this.userRole.textContent = user.role;
-    if (this.userAvatar) this.userAvatar.textContent = user.avatar;
-
-    this.currentCountry = user.country || 'US';
-    if (this.countrySelect) {
-      this.countrySelect.value = this.currentCountry;
-    }
-
-    this.authScreen?.classList.add('hidden');
-    this.userProfileSection?.classList.remove('hidden');
-    this.mainDashboard?.classList.remove('hidden');
-
     this.fetchDashboardData();
-  }
-
-  logout() {
-    this.currentUser = null;
-    localStorage.removeItem('vacation_app_user');
-
-    this.authScreen?.classList.remove('hidden');
-    this.userProfileSection?.classList.add('hidden');
-    this.mainDashboard?.classList.add('hidden');
   }
 
   async fetchDashboardData() {

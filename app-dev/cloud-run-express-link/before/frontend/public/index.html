@@ -42,79 +42,12 @@
             <span class="status-dot"></span>
             <span id="backendStatusLabel">Backend Connected</span>
           </div>
-
-          <div id="userProfileSection" class="user-profile hidden">
-            <div class="user-avatar" id="userAvatar">AM</div>
-            <div class="user-info">
-              <span class="user-name" id="userName">Alex Morgan</span>
-              <span class="user-role" id="userRole">Engineering Lead</span>
-            </div>
-            <button id="logoutBtn" class="btn btn-secondary btn-sm"
-              title="Sign Out">Sign Out</button>
-          </div>
         </div>
       </div>
     </header>
 
-    <!-- Authentication Modal / Login Screen (Shown when not logged in) -->
-    <div id="authScreen" class="auth-screen">
-      <div class="auth-card">
-        <div class="auth-header">
-          <div class="auth-icon-wrapper">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-            </svg>
-          </div>
-          <h2>Employee Sign-In</h2>
-          <p class="auth-subtitle">
-            Sign in to view company holiday calendars and plan your vacation.
-          </p>
-        </div>
-
-        <form id="loginForm" class="auth-form">
-          <div class="form-group">
-            <label for="employeeSelect">
-              Select Employee Profile (Demo SSO)
-            </label>
-            <select id="employeeSelect" class="form-control" required>
-              <option value="alex">Alex Morgan — Engineering (US)</option>
-              <option value="sarah">Sarah Jenkins — Product (UK)</option>
-              <option value="liam">Liam O'Connor — Marketing (Canada)</option>
-              <option value="hannah">Hannah Weber — Operations (DE)</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="workEmail">Corporate Email</label>
-            <input
-              type="email"
-              id="workEmail"
-              class="form-control"
-              value="alex.morgan@company.internal"
-              readonly
-            >
-          </div>
-
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary btn-block">
-              Authenticate & Access Portal
-            </button>
-          </div>
-        </form>
-
-        <div class="auth-footer">
-          <span>Enterprise Cloud Run Multi-Service Architecture</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Main Dashboard View (Shown after authentication) -->
-    <main id="mainDashboard" class="main-content hidden">
+    <!-- Main Dashboard View -->
+    <main id="mainDashboard" class="main-content">
       
       <!-- Top Control Bar (Country Selector, Year, Search) -->
       <section class="controls-card">
