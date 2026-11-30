@@ -35,3 +35,6 @@ cd devrel-demos/ai-ml/enterprise-support-adk-pgvector
 cd infra
 terraform init
 terraform apply -var="project_id=YOUR_PROJECT_ID"
+```
+
+> **Note:** `infra/schema.sql` uses `CREATE TABLE IF NOT EXISTS`. If you re-apply it to an existing database that was created with a different embedding type or dimension, run `DROP TABLE kb_chunks;` first so the `halfvec(3072)` column and HNSW index are recreated.
