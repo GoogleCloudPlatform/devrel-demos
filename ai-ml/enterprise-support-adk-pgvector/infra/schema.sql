@@ -32,25 +32,26 @@ CREATE TABLE IF NOT EXISTS kb_documents (
 CREATE TABLE IF NOT EXISTS kb_chunks (
     chunk_id VARCHAR(64) PRIMARY KEY,
     document_id VARCHAR(64) REFERENCES kb_documents(document_id) ON DELETE CASCADE,
-    heading_hierarchy TEXT NOT NULL,       -- Injected breadcrumbs: e.g. "[App: ZTNA] > [OS: Desktop]"
-    chunk_content TEXT NOT NULL,          -- Markdown body strictly bounded by AST headings
-    embedding vector(768) NOT NULL,       -- Sized for Vertex AI text-embedding-005
+    heading_hierarchy TEXT NOT NULL,
+    chunk_content TEXT NOT NULL,
+    embedding halfvec(3072) NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Hierarchical Navigable Small World (HNSW) index for sub-10ms approximate nearest neighbor queries.
 -- We use m=16, ef_construction=64 to prioritize high recall and low update overhead during writes.
-CREATE INDEX IF NOT EXISTS idx_kb_chunks_hnsw 
-ON kb_chunks 
-USING hnsw (embedding vector_cosine_ops) 
+CREATE INDEX IF NOT EXISTS idx_kb_chunks_hnsw
+ON kb_chunks
+USING hnsw (embedding halfvec_cosine_ops)
 WITH (m = 16, ef_construction = 64);
 
--- Register the Vertex AI embedding model so Postgres can generate embeddings natively.
+-- Register the embedding model so Postgres can generate embeddings natively.
 -- Auth uses the Cloud SQL service account, which needs roles/aiplatform.user (see main.tf).
 -- Note: create_model is not idempotent; skip this statement when re-running the schema.
 CALL google_ml.create_model(
-    model_id => 'text-embedding-005',
+    model_id => 'gemini-embedding-001',
     model_provider => 'google',
-    model_qualified_name => 'text-embedding-005',
+    model_qualified_name => 'gemini-embedding-001',
     model_type => 'text_embedding',
-    model_auth_type => 'cloudsql_service_agent_iam');
+    model_auth_type => 'cloudsql_service_agent_iam'
+);
