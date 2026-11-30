@@ -1,0 +1,25 @@
+{
+  "name": "vacation-backend-service",
+  "version": "1.0.0",
+  "description": "Public REST API for Corporate Holidays",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "dev": "ts-node src/server.ts",
+    "test:unit": "ts-node tests/holidayService.test.ts",
+    "test:e2e": "ts-node tests/integration.test.ts",
+    "test": "npm run test:unit && npm run test:e2e"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.14.9",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.2"
+  }
+}

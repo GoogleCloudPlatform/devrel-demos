@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Corporate Vacation & Holiday Tracker</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700"
+    rel="stylesheet"
+  >
+</head>
+<body>
+  <!-- Global Application Wrapper -->
+  <div id="app" class="app-container">
+
+    <!-- Top Corporate Navigation Header -->
+    <header class="app-header">
+      <div class="header-content">
+        <div class="brand-section">
+          <div class="brand-logo">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+          </div>
+          <div class="brand-titles">
+            <span class="brand-company">Enterprise Operations</span>
+            <h1 class="brand-app-name">Vacation & Holiday Portal</h1>
+          </div>
+        </div>
+
+        <!-- Header Actions & Employee Profile -->
+        <div class="header-actions">
+          <div class="status-indicator">
+            <span class="status-dot"></span>
+            <span id="backendStatusLabel">Backend Connected</span>
+          </div>
+
+          <div id="userProfileSection" class="user-profile hidden">
+            <div class="user-avatar" id="userAvatar">AM</div>
+            <div class="user-info">
+              <span class="user-name" id="userName">Alex Morgan</span>
+              <span class="user-role" id="userRole">Engineering Lead</span>
+            </div>
+            <button id="logoutBtn" class="btn btn-secondary btn-sm"
+              title="Sign Out">Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Authentication Modal / Login Screen (Shown when not logged in) -->
+    <div id="authScreen" class="auth-screen">
+      <div class="auth-card">
+        <div class="auth-header">
+          <div class="auth-icon-wrapper">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+          </div>
+          <h2>Employee Sign-In</h2>
+          <p class="auth-subtitle">
+            Sign in to view company holiday calendars and plan your vacation.
+          </p>
+        </div>
+
+        <form id="loginForm" class="auth-form">
+          <div class="form-group">
+            <label for="employeeSelect">
+              Select Employee Profile (Demo SSO)
+            </label>
+            <select id="employeeSelect" class="form-control" required>
+              <option value="alex">Alex Morgan — Engineering (US)</option>
+              <option value="sarah">Sarah Jenkins — Product (UK)</option>
+              <option value="liam">Liam O'Connor — Marketing (Canada)</option>
+              <option value="hannah">Hannah Weber — Operations (DE)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="workEmail">Corporate Email</label>
+            <input
+              type="email"
+              id="workEmail"
+              class="form-control"
+              value="alex.morgan@company.internal"
+              readonly
+            >
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-block">
+              Authenticate & Access Portal
+            </button>
+          </div>
+        </form>
+
+        <div class="auth-footer">
+          <span>Enterprise Cloud Run Multi-Service Architecture</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Dashboard View (Shown after authentication) -->
+    <main id="mainDashboard" class="main-content hidden">
+      
+      <!-- Top Control Bar (Country Selector, Year, Search) -->
+      <section class="controls-card">
+        <div class="controls-row">
+          <div class="control-group">
+            <label for="countrySelect">Region / Country</label>
+            <select id="countrySelect" class="form-control">
+              <option value="US">🇺🇸 United States (Federal & Co.)</option>
+              <option value="GB">🇬🇧 United Kingdom (Bank Holidays)</option>
+              <option value="CA">🇨🇦 Canada (Statutory Holidays)</option>
+              <option value="DE">🇩🇪 Germany (Public Holidays)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="yearSelect">Calendar Year</label>
+            <select id="yearSelect" class="form-control">
+              <option value="2026" selected>2026</option>
+              <option value="2025">2025</option>
+              <option value="2027">2027</option>
+            </select>
+          </div>
+
+          <div class="control-group search-group">
+            <label for="searchHolidays">Filter Holidays</label>
+            <input
+              type="text"
+              id="searchHolidays"
+              class="form-control"
+              placeholder="Search holiday name or month..."
+            >
+          </div>
+
+          <div class="control-group action-group">
+            <label>&nbsp;</label>
+            <button id="exportIcalBtn" class="btn btn-secondary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              Export .ICS
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- KPI Summary Cards -->
+      <section class="kpi-grid">
+        <div class="kpi-card highlight-card">
+          <div class="kpi-label">Next Company Holiday</div>
+          <div class="kpi-value" id="nextHolidayName">Loading...</div>
+          <div class="kpi-subtext" id="nextHolidayDate">--</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Total Days Off in Year</div>
+          <div class="kpi-value" id="totalHolidaysCount">--</div>
+          <div class="kpi-subtext">Statutory & Public Holidays</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Remaining in Year</div>
+          <div class="kpi-value" id="remainingHolidaysCount">--</div>
+          <div class="kpi-subtext">Upcoming paid non-working days</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">PTO Bridge Opportunities</div>
+          <div class="kpi-value" id="bridgeDaysCount">--</div>
+          <div class="kpi-subtext">Long weekend optimizations</div>
+        </div>
+      </section>
+
+      <!-- Tab Navigation -->
+      <nav class="view-tabs" aria-label="View selection">
+        <button class="tab-btn active" data-tab="holidaysTable">
+          All Public Holidays
+        </button>
+        <button class="tab-btn" data-tab="bridgeOptimizer">
+          PTO Bridge Planner (Long Weekends)
+        </button>
+        <button class="tab-btn" data-tab="quarterSummary">
+          Quarterly Distribution
+        </button>
+      </nav>
+
+      <!-- Tab Content 1: Holidays Table & Cards -->
+      <div id="tab-holidaysTable" class="tab-pane active">
+        <div class="content-table-card">
+          <div class="table-header-bar">
+            <h2 class="section-title" id="tableTitle">
+              Company Public Holidays
+            </h2>
+            <div class="table-filters">
+              <button class="filter-chip active" data-filter="all">All</button>
+              <button class="filter-chip" data-filter="upcoming">
+                Upcoming
+              </button>
+              <button class="filter-chip" data-filter="past">Past</button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="corporate-table" id="holidaysTable">
+              <thead>
+                <tr>
+                  <th scope="col" style="width: 22%;">Date</th>
+                  <th scope="col" style="width: 15%;">Day</th>
+                  <th scope="col" style="width: 33%;">Holiday Name</th>
+                  <th scope="col" style="width: 15%;">Type</th>
+                  <th scope="col" style="width: 15%;">Status</th>
+                </tr>
+              </thead>
+              <tbody id="holidaysTableBody">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+
+          <div id="noResultsState" class="empty-state hidden">
+            <p>No holidays match your search criteria.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab Content 2: Bridge Day Optimizer -->
+      <div id="tab-bridgeOptimizer" class="tab-pane hidden">
+        <div class="content-table-card">
+          <div class="section-intro">
+            <h2 class="section-title">Smart PTO Optimizer</h2>
+            <p class="section-desc">
+              Maximize your consecutive days off by strategically taking PTO
+              adjacent to existing public holidays.
+            </p>
+          </div>
+
+          <div id="bridgeCardsContainer" class="bridge-grid">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab Content 3: Quarterly Distribution -->
+      <div id="tab-quarterSummary" class="tab-pane hidden">
+        <div class="content-table-card">
+          <h2 class="section-title">Holiday Distribution by Quarter</h2>
+          <div class="quarter-grid" id="quarterContainer">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <div class="footer-content">
+        <span>Enterprise Vacation Tracking System</span>
+        <span>Cloud Run Dual-Service Architecture (Frontend + Backend)</span>
+      </div>
+    </footer>
+
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
