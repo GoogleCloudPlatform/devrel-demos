@@ -20,11 +20,17 @@ Why this logic:
 - Pings the Content Owner via Enterprise Chat, closing the documentation gap automatically.
 """
 
-from vertexai.generative_models import GenerativeModel
+import os
+from google import genai
 
 class GapClusteringService:
-    def __init__(self):
-        self.model = GenerativeModel("gemini-2.5-flash")
+    def __init__(self, project_id: str | None = None):
+        self.client = genai.Client(
+            vertexai=True,
+            project=project_id or os.environ.get("PROJECT_ID") or None,
+            location="global",
+        )
+        self.model_id = "gemini-3.5-flash"
 
     def synthesize_missing_runbook(self, cluster_topic: str, sample_questions: list[str]) -> str:
         """
@@ -48,7 +54,10 @@ class GapClusteringService:
         1. [Step 1]
            Expected result: [What user sees]
         """
-        response = self.model.generate_content(prompt)
+        response = self.client.models.generate_content(
+            model=self.model_id,
+            contents=prompt,
+        )
         return response.text
 
     def _today_str(self):
