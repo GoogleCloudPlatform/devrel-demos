@@ -78,6 +78,7 @@ resource "google_sql_database_instance" "knowledge_store" {
   deletion_protection = false
   depends_on          = [google_service_networking_connection.private_vpc_connection]
 
+  settings {
     tier                         = "db-custom-4-16384"
     enable_google_ml_integration = true
 
