@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS kb_documents (
 );
 
 -- Chunk storage table: Decouples document metadata from high-density embedding vectors
+-- If migrating an existing database from an older embedding dimension, run DROP TABLE kb_chunks; first.
+
 CREATE TABLE IF NOT EXISTS kb_chunks (
     chunk_id VARCHAR(64) PRIMARY KEY,
     document_id VARCHAR(64) REFERENCES kb_documents(document_id) ON DELETE CASCADE,
@@ -48,10 +50,16 @@ WITH (m = 16, ef_construction = 64);
 -- Register the embedding model so Postgres can generate embeddings natively.
 -- Auth uses the Cloud SQL service account, which needs roles/aiplatform.user (see main.tf).
 -- Note: create_model is not idempotent; skip this statement when re-running the schema.
-CALL google_ml.create_model(
-    model_id => 'gemini-embedding-001',
-    model_provider => 'google',
-    model_qualified_name => 'gemini-embedding-001',
-    model_type => 'text_embedding',
-    model_auth_type => 'cloudsql_service_agent_iam'
-);
+DO $$
+BEGIN
+    IF NOT google_ml.model_exists('gemini-embedding-001') THEN
+        CALL google_ml.create_model(
+            model_id => 'gemini-embedding-001',
+            model_provider => 'google',
+            model_qualified_name => 'gemini-embedding-001',
+            model_type => 'text_embedding',
+            model_auth_type => 'cloudsql_service_agent_iam'
+        );
+    END IF;
+END
+$$;
