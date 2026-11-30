@@ -46,36 +46,55 @@ app.get('/api/config', (_req: Request, res: Response) => {
  * Server-side proxy to backend service.
  */
 app.use('/api/proxy', async (req: Request, res: Response) => {
-  const targetPath = req.originalUrl.replace(/^\/api\/proxy/, '/api/v1');
-  const targetUrl = new URL(targetPath, BACKEND_URL);
-  const client = targetUrl.protocol === 'https:' ? https : http;
-  const headers: Record<string, any> = {
-    ...req.headers,
-    host: targetUrl.host
-  };
-  const isLocal = targetUrl.hostname === 'localhost';
-  if (!isLocal) {
-    const metaUrl =
-      'http://metadata.google.internal/computeMetadata/v1/instance/' +
-      `service-accounts/default/identity?audience=${BACKEND_URL}`;
-    const metaRes = await fetch(metaUrl, {
-      headers: { 'Metadata-Flavor': 'Google' }
-    });
-    headers['authorization'] = `Bearer ${(await metaRes.text()).trim()}`;
-  }
-  const proxyReq = client.request(
-    targetUrl,
-    { method: req.method, headers },
-    (proxyRes) => {
-      res.writeHead(proxyRes.statusCode || 500, proxyRes.headers);
-      proxyRes.pipe(res);
+  try {
+    const targetUrl = new URL(BACKEND_URL);
+    targetUrl.pathname = `/api/v1${req.path}`;
+    const queryIndex = req.originalUrl.indexOf('?');
+    if (queryIndex !== -1) {
+      targetUrl.search = req.originalUrl.slice(queryIndex);
     }
-  );
-  proxyReq.on('error', (err) => {
-    console.error('Proxy error:', err);
-    res.status(502).json({ error: 'Bad Gateway' });
-  });
-  req.pipe(proxyReq);
+
+    const client = targetUrl.protocol === 'https:' ? https : http;
+    const headers: Record<string, any> = {
+      ...req.headers,
+      host: targetUrl.host
+    };
+    const isLocal = targetUrl.hostname === 'localhost';
+    if (!isLocal) {
+      const metaUrl =
+        'http://metadata.google.internal/computeMetadata/v1/instance/' +
+        `service-accounts/default/identity?audience=${BACKEND_URL}`;
+      const metaRes = await fetch(metaUrl, {
+        headers: { 'Metadata-Flavor': 'Google' }
+      });
+      if (!metaRes.ok) {
+        throw new Error(
+          `Failed to fetch metadata token: ${metaRes.statusText}`
+        );
+      }
+      headers['authorization'] = `Bearer ${(await metaRes.text()).trim()}`;
+    }
+    const proxyReq = client.request(
+      targetUrl,
+      { method: req.method, headers },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode || 500, proxyRes.headers);
+        proxyRes.pipe(res);
+      }
+    );
+    proxyReq.on('error', (err) => {
+      console.error('Proxy error:', err);
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Bad Gateway' });
+      }
+    });
+    req.pipe(proxyReq);
+  } catch (err) {
+    console.error('Proxy middleware error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Internal Server Error' });
+    }
+  }
 });
 
 // Fallback to index.html for SPA routing
