@@ -30,8 +30,9 @@ class HeadingAwareChunker:
                 level = token["attrs"]["level"]
                 heading_text = self._extract_text(token)
                 
-                if level <= len(current_ancestors):
-                    current_ancestors = current_ancestors[:level]
+                if level - 1 <= len(current_ancestors):
+                    current_ancestors = current_ancestors[:level - 1]
+
                 current_ancestors.append(heading_text)
             else:
                 raw_text = self._extract_text(token)
