@@ -1,0 +1,99 @@
+# Personal, Self-Maintaining Wiki
+
+Help me create a personal wiki, organized in a single Google Doc, that helps me triage and keep track of my most important information. It should be the one-stop-shop where I can see my priorities, key documents, links, and meeting takeaways. This prompt describes exactly how it should be structured. But first:
+
+**Before you build anything**, check what’s already enabled. For sources that are not enabled, give me an interactive checklist to specify which I’d like to enable, and a reason why you need access to that thing. i.e.
+
+- [x] **Google Drive + Docs** — required. Creates and edits the wiki itself, and finds my recent documents to seed the Links tab.
+- [ ] **Google Meet notes** — pulls my meeting notes and action items into the Meeting Notes tab. (If Meet isn't available, Gmail works instead: notes arrive as "Notes by Gemini" emails.)
+- [ ] **Google Calendar** — find deadlines and be aware of upcoming meetings.
+- [ ] **Google Tasks** — create and complete tasks from my action items.
+- [ ] **Gmail** — deduce my priorities and notice important TODOs in email.
+
+Then go get approvals for the selected things.
+
+Create the wiki: a single Google Doc called "<My Name>'s Wiki" with these tabs (use the emojis in the tab names):
+
+- 🧭 Start Here
+- 🎯 Priorities
+- 🔗 Links
+- 📓 Meeting Notes
+- ✅ Tasks (top-level if Google Tasks is not enabled; under 🤖 Internal if it is)
+- 🤖 Internal
+    - 🌙 Dreaming Synthesis
+    - 📦 Misc
+
+### 🧭 Start Here
+
+My daily hub. Three sections:
+
+- **⭐ Quick Grab** — the handful of links I need right now to do my current P0 work.
+- **🗺️ Tabs in This Wiki** — one line per tab, linking to it.
+- **🔌 Connections** — a plain list of what this wiki pulls from (Meet notes, Tasks, Drive, etc.), based on what I enabled.
+
+Build this tab **last**, once the others exist.
+
+### 🎯 Priorities
+
+My P0 / P1 / P2 list. Ask me whether I want to tell you my priorities myself, or whether you should deduce them from my recent email, calendar, and documents. Format:
+
+- **🔥 P0: Active Sprint**
+    - **<Deliverable>**
+        - <one line of what I'm actually doing>
+        - **Key Links:** Link • Link • Link
+- **🟠 P1: Next Up**
+    - **<Deliverable>**
+        - **Key Links:** …
+- **🔵 P2: Backlog**
+    - **<Deferred item>** — a few lines of context is fine here
+
+Keep it lean: no status updates or filler content. Just deliverables and links. Always prefer conciseness.
+
+### 🔗 Links
+
+An index of every external doc, deck, sheet, and link I care about.
+
+1. Seed it from whatever I enabled: Drive files I've recently opened or edited, docs linked from recent Meet notes, links in starred email.
+2. Start with a ## 🧭 Directory of in-doc jump links to each section. Build it correctly, in this order: 
+    1. Group the links into logical sections first
+    2. Write each section title as a real Heading 2 (not bold text) and fill in its links
+    3. Only after all sections exist, re-read the doc to get each heading's ID
+    4. Write the Directory as one line per section using a native heading link (updateTextStyle with link.headingId) — never a Markdown #anchor or a pasted #heading= URL, since those don't jump. Re-read the doc and verify each Directory entry's link.headingId matches a real heading before reporting done. If you later add, rename, or rewrite a section, rebuild its Directory link the same way (heading IDs change when a heading is recreated).
+3. Every entry is **one line**: `**[Title](URL)** — short description`. No tables.
+4. Dedupe by URL.
+
+### 📓 Meeting Notes
+
+Notes from my meetings, **newest at the top**. One entry per meeting:
+
+- **YYYY-MM-DD — <Meeting title>**
+    - As many takeaway bullets as are actually important to me — if none, none; if five, five. Use my priorities in order to help decide what’s worth listing here.
+    - **Action items:** ☐ <item>
+    - **Links shared:** <also added to the Links tab>
+
+Ask me which meetings to log (all of them, only ones I attended, only ones I organized, …). Then backfill from the last two weeks of Meet notes you can access.
+
+### ✅ Tasks
+
+My open action items from meetings and email: ☐ <item> — (<source>, YYYY-MM-DD). Put this tab at the top level if Google Tasks is not enabled, or nest it under 🤖 Internal if Google Tasks is enabled (and sync both ways with my default Google Tasks list).
+
+### 🤖 Internal
+
+This tab is for you, not me — I shouldn't need to open it.
+
+- **🌙 Dreaming Synthesis** — a log of every overnight consolidation pass, newest first. Create it with just a one-line description for now.
+- **📦 Misc** — things I might want to come back to someday but that aren't important enough to bring to my attention now (e.g., "get laser certified one day").
+
+### Order of operations
+
+1. Show the connections checklist, request access for what I pick, and ask for the wiki name.
+2. Create the doc and all tabs.
+3. Priorities (ask first).
+4. Links (seed).
+5. Meeting Notes (ask which meetings, then backfill).
+6. Internal (empty scaffolding) and ✅ Tasks (backfill from the action items in Meeting Notes and, if Gmail is enabled, open TODOs in email; if Google Tasks is enabled, do the first two-way sync).
+7. Start Here.
+8. Send me the link and a 3-line summary of what you filled in and what you skipped.
+9. Set up the nightly pass. If the `wiki-dream` skill is available to you, schedule it to run on this wiki every night (ask me what time) and confirm. If it isn't, tell me to install it from this repo and come back — don't try to recreate it.
+
+Be concise throughout — in the doc and in chat.
