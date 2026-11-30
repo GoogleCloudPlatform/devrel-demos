@@ -74,7 +74,7 @@ class VectorStoreRepository:
                     SET chunk_content = EXCLUDED.chunk_content,
                         embedding = EXCLUDED.embedding;
                 """, chunk_records,
-                    template="(%s, %s, %s, %s, google_ml.embedding('text-embedding-005', %s)::vector)")
+                    template="(%s, %s, %s, %s, google_ml.embedding('gemini-embedding-001', %s)::halfvec)")
 
     def search_similar_chunks(self, query_text: str, user_audience: str, top_k: int = 3) -> list[dict]:
         """
