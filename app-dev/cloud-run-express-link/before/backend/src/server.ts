@@ -44,7 +44,15 @@ app.get('/api/v1/holidays', (req: Request, res: Response) => {
   const country = (req.query.country as CountryCode) || 'US';
   const year = parseInt(req.query.year as string, 10) || 2027;
   const refDateStr = req.query.refDate as string;
-  const refDate = refDateStr ? new Date(refDateStr) : new Date();
+  let refDate = new Date();
+  if (refDateStr) {
+    const parsedDate = new Date(refDateStr);
+    if (isNaN(parsedDate.getTime())) {
+      res.status(400).json({ error: 'Invalid refDate parameter' });
+      return;
+    }
+    refDate = parsedDate;
+  }
 
   const holidays = holidayService.getHolidays(country, year, refDate);
   res.json({
