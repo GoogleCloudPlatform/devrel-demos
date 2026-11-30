@@ -41,7 +41,7 @@ class VacationApp {
     this.summary = null;
     this.bridgeDays = [];
     this.currentCountry = 'US';
-    this.currentYear = 2026;
+    this.currentYear = 2027;
     this.currentFilter = 'all'; // 'all', 'upcoming', 'past'
     this.searchQuery = '';
 

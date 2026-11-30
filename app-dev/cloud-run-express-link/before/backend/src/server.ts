@@ -42,7 +42,7 @@ app.get('/api/v1/countries', (_req: Request, res: Response) => {
  */
 app.get('/api/v1/holidays', (req: Request, res: Response) => {
   const country = (req.query.country as CountryCode) || 'US';
-  const year = parseInt(req.query.year as string, 10) || 2026;
+  const year = parseInt(req.query.year as string, 10) || 2027;
   const refDateStr = req.query.refDate as string;
   const refDate = refDateStr ? new Date(refDateStr) : new Date();
 
@@ -62,7 +62,7 @@ app.get('/api/v1/holidays', (req: Request, res: Response) => {
  */
 app.get('/api/v1/holidays/upcoming', (req: Request, res: Response) => {
   const country = (req.query.country as CountryCode) || 'US';
-  const year = parseInt(req.query.year as string, 10) || 2026;
+  const year = parseInt(req.query.year as string, 10) || 2027;
   const limit = parseInt(req.query.limit as string, 10) || 5;
 
   const holidays = holidayService.getUpcomingHolidays(
@@ -79,7 +79,7 @@ app.get('/api/v1/holidays/upcoming', (req: Request, res: Response) => {
  */
 app.get('/api/v1/holidays/summary', (req: Request, res: Response) => {
   const country = (req.query.country as CountryCode) || 'US';
-  const year = parseInt(req.query.year as string, 10) || 2026;
+  const year = parseInt(req.query.year as string, 10) || 2027;
 
   const summary = holidayService.getSummary(country, year, new Date());
   res.json({ data: summary });
@@ -90,7 +90,7 @@ app.get('/api/v1/holidays/summary', (req: Request, res: Response) => {
  */
 app.get('/api/v1/pto/bridge-days', (req: Request, res: Response) => {
   const country = (req.query.country as CountryCode) || 'US';
-  const year = parseInt(req.query.year as string, 10) || 2026;
+  const year = parseInt(req.query.year as string, 10) || 2027;
 
   const opportunities = holidayService.findBridgeDays(country, year);
   res.json({ data: opportunities });
@@ -101,7 +101,7 @@ app.get('/api/v1/pto/bridge-days', (req: Request, res: Response) => {
  */
 app.get('/api/v1/holidays/ical', (req: Request, res: Response) => {
   const country = (req.query.country as CountryCode) || 'US';
-  const year = parseInt(req.query.year as string, 10) || 2026;
+  const year = parseInt(req.query.year as string, 10) || 2027;
   const holidays = holidayService.getHolidays(country, year);
 
   const lines = [

@@ -66,7 +66,7 @@ class ApiClient {
   /**
    * Fetches holidays list.
    */
-  async getHolidays(country = 'US', year = 2026) {
+  async getHolidays(country = 'US', year = 2027) {
     const url = this.getEndpointUrl('/api/v1/holidays', { country, year });
     const res = await fetch(url);
     if (!res.ok) {
@@ -79,7 +79,7 @@ class ApiClient {
   /**
    * Fetches holiday summary.
    */
-  async getSummary(country = 'US', year = 2026) {
+  async getSummary(country = 'US', year = 2027) {
     const url = this.getEndpointUrl('/api/v1/holidays/summary', {
       country,
       year
@@ -95,7 +95,7 @@ class ApiClient {
   /**
    * Fetches bridge day opportunities.
    */
-  async getBridgeDays(country = 'US', year = 2026) {
+  async getBridgeDays(country = 'US', year = 2027) {
     const url = this.getEndpointUrl('/api/v1/pto/bridge-days', {
       country,
       year
@@ -111,7 +111,7 @@ class ApiClient {
   /**
    * Gets direct download URL for iCal export.
    */
-  getIcalDownloadUrl(country = 'US', year = 2026) {
+  getIcalDownloadUrl(country = 'US', year = 2027) {
     return this.getEndpointUrl('/api/v1/holidays/ical', { country, year });
   }
 }

@@ -22,7 +22,7 @@ export class HolidayService {
    */
   public getHolidays(
     countryCode: CountryCode = 'US',
-    year: number = 2026,
+    year: number = 2027,
     referenceDate: Date = new Date()
   ): PublicHoliday[] {
     const key = `${countryCode}-${year}`;
@@ -52,7 +52,7 @@ export class HolidayService {
    */
   public getUpcomingHolidays(
     countryCode: CountryCode = 'US',
-    year: number = 2026,
+    year: number = 2027,
     limit: number = 5,
     referenceDate: Date = new Date()
   ): PublicHoliday[] {
@@ -69,7 +69,7 @@ export class HolidayService {
    */
   public findBridgeDays(
     countryCode: CountryCode = 'US',
-    year: number = 2026
+    year: number = 2027
   ): BridgeDayOpportunity[] {
     const holidays = this.getHolidays(countryCode, year);
     const opportunities: BridgeDayOpportunity[] = [];
@@ -142,7 +142,7 @@ export class HolidayService {
    */
   public getSummary(
     countryCode: CountryCode = 'US',
-    year: number = 2026,
+    year: number = 2027,
     referenceDate: Date = new Date()
   ): HolidaySummary {
     const holidays = this.getHolidays(countryCode, year, referenceDate);
