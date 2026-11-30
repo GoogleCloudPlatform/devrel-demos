@@ -59,12 +59,13 @@ class VectorStoreRepository:
                 # 2. Insert semantic chunks; Postgres generates the embeddings natively
                 chunk_records = []
                 for i, chunk in enumerate(chunks):
+                    text_to_embed = f"{chunk['hierarchy']}\n{chunk['content']}"
                     chunk_records.append((
                         f"{doc_meta['document_id']}_chunk_{i}",
                         doc_meta["document_id"],
                         chunk["hierarchy"],
                         chunk["content"],
-                        chunk["content"],  # embedded in SQL by google_ml.embedding
+                        text_to_embed,  # embedded in SQL by google_ml.embedding
                     ))
 
                 execute_values(cur, """
@@ -81,32 +82,33 @@ class VectorStoreRepository:
         Embeds query_text in Postgres and queries top_k chunks using cosine distance (<=>).
         Filters strictly by the parent document's target_audience (RLAC).
         """
-        with self.conn.cursor() as cur:
-            cur.execute("""
-                WITH q AS (
-                    SELECT google_ml.embedding('gemini-embedding-001', %s)::halfvec AS v
-                )
-                SELECT 
-                    c.chunk_id, 
-                    c.document_id, 
-                    c.heading_hierarchy, 
-                    c.chunk_content,
-                    1 - (c.embedding <=> (SELECT v FROM q)) AS cosine_similarity
-                FROM kb_chunks c
-                JOIN kb_documents d ON c.document_id = d.document_id
-                WHERE d.target_audience IN (%s, 'All-Employees')
-                ORDER BY c.embedding <=> (SELECT v FROM q)
-                LIMIT %s;
-            """, (query_text, user_audience, top_k))
-            
-            rows = cur.fetchall()
-            return [
-                {
-                    "chunk_id": r[0],
-                    "document_id": r[1],
-                    "hierarchy": r[2],
-                    "content": r[3],
-                    "similarity": float(r[4])
-                }
-                for r in rows
-            ]
+        with self.conn:
+            with self.conn.cursor() as cur:
+                cur.execute("""
+                    WITH q AS (
+                        SELECT google_ml.embedding('gemini-embedding-001', %s)::halfvec AS v
+                    )
+                    SELECT
+                        c.chunk_id,
+                        c.document_id,
+                        c.heading_hierarchy,
+                        c.chunk_content,
+                        1 - (c.embedding <=> (SELECT v FROM q)) AS cosine_similarity
+                    FROM kb_chunks c
+                    JOIN kb_documents d ON c.document_id = d.document_id
+                    WHERE d.target_audience IN (%s, 'All-Employees')
+                    ORDER BY c.embedding <=> (SELECT v FROM q)
+                    LIMIT %s;
+                """, (query_text, user_audience, top_k))
+
+                rows = cur.fetchall()
+                return [
+                    {
+                        "chunk_id": r[0],
+                        "document_id": r[1],
+                        "hierarchy": r[2],
+                        "content": r[3],
+                        "similarity": float(r[4])
+                    }
+                    for r in rows
+                ]
