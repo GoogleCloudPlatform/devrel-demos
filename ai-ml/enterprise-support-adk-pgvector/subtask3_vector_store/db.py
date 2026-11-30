@@ -84,7 +84,7 @@ class VectorStoreRepository:
         with self.conn.cursor() as cur:
             cur.execute("""
                 WITH q AS (
-                    SELECT google_ml.embedding('text-embedding-005', %s)::vector AS v
+                    SELECT google_ml.embedding('gemini-embedding-001', %s)::halfvec AS v
                 )
                 SELECT 
                     c.chunk_id, 
