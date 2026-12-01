@@ -56,7 +56,7 @@ Skip meetings that are already logged (match on date + title).
 ### 2. Tasks → ✅ Tasks (and Google Tasks, if enabled)
 
 - Add every new ☐ action item from Step 1 (and, if Gmail is enabled, TODOs in email received since the last pass that aren't already in ✅ Tasks) to the ✅ Tasks tab as ☐ <item> — (<source>, YYYY-MM-DD).
-- If Google Tasks is enabled, sync both ways (using the default list — don't create new lists): create new ☐ items in Google Tasks, and mark items ☑ in ✅ Tasks and 📓 Meeting Notes when completed in either place.
+- If Google Tasks is enabled, sync both ways (using the default list — don't create new lists): create new ☐ items in Google Tasks, and mark items ☑ in ✅ Tasks when completed in either place.
 - Move ☑ items older than 7 days to the bottom under Completed, or prune them.
 
 ### 3. Links → 🔗 Links
