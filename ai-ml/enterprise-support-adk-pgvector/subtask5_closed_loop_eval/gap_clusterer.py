@@ -30,7 +30,7 @@ class GapClusteringService:
             project=project_id or os.environ.get("PROJECT_ID") or None,
             location="global",
         )
-        self.model_id = "gemini-3.5-flash"
+        self.model_id = "gemini-3.8-flash"
 
     def synthesize_missing_runbook(self, cluster_topic: str, sample_questions: list[str]) -> str:
         """
