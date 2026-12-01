@@ -71,7 +71,7 @@ resource "google_service_networking_connection" "private_vpc_connection" {
 # Cloud SQL PostgreSQL Instance with pgvector support
 resource "google_sql_database_instance" "knowledge_store" {
   name             = "kb-lowlatency-store"
-  database_version = "POSTGRES_15"
+  database_version = "POSTGRES_18"
   region           = var.region
 
   # TODO(production): Turn deletion_protection back to true in production
