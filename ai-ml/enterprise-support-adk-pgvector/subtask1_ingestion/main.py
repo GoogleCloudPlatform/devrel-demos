@@ -54,7 +54,10 @@ def parse_and_validate_frontmatter(content: str) -> tuple[dict, str]:
         raise ValueError("Document missing mandatory YAML frontmatter block.")
     
     raw_yaml, body = match.group(1), match.group(2)
-    meta = yaml.safe_load(raw_yaml)
+    try:
+        meta = yaml.safe_load(raw_yaml)
+    except yaml.YAMLError as e:
+        raise ValueError(f"Invalid YAML frontmatter: {e}") from e
     
     if not isinstance(meta, dict):
         raise ValueError("YAML frontmatter must be a valid dictionary mapping.")
