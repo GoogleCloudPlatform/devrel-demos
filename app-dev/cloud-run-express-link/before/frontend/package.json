@@ -1,0 +1,21 @@
+{
+  "name": "vacation-frontend-service",
+  "version": "1.0.0",
+  "description": "Corporate Vacation App Static Server and UI",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "start:local": "BACKEND_URL=http://localhost:8081 node dist/server.js",
+    "dev": "BACKEND_URL=http://localhost:8081 ts-node src/server.ts"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.14.9",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.2"
+  }
+}
