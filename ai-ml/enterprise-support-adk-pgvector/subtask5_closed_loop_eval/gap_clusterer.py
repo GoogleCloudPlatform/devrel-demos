@@ -45,7 +45,7 @@ class GapClusteringService:
         ---
         Target_Audience: All-Employees
         Last_Verified_Date: {self._today_str()}
-        Content_Owner: @it-helpdesk
+        Content_Owner: "@it-helpdesk"
         ---
         # [Environment]: [Symptom / Question]
         ## Issue
