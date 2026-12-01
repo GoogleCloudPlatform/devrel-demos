@@ -263,7 +263,7 @@ class ModuleBuilder:
             if len(lines) == 1:
                 lines.append("    pass")
         else:
-            body = ", ".join(f"{json.dumps(p)}: {t}" for p, t, _ in fields)
+            body = ", ".join(f"{json.dumps(p)}: {json.dumps(t)}" for p, t, _ in fields)
             lines = [f"{name} = TypedDict({json.dumps(name)}, {{{body}}}{total})"]
         self._in_progress.discard(name)
         self.classes[name] = _Class(name, "\n".join(lines), own_deps)
