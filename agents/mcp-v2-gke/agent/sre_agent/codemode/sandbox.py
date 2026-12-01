@@ -140,8 +140,8 @@ def run_command(run_id: str, *, timeout_s: int) -> str:
     """
     run_dir = shlex.quote(f"runs/{run_id}")
     return (
-        f"cd {run_dir} && PYTHONPATH=../.. timeout -s KILL {int(timeout_s)} python3 -u main.py; "
-        f"status=$?; cd ../.. && rm -rf {run_dir}; exit $status"
+        f"(cd {run_dir} && PYTHONPATH=../.. timeout -s KILL {int(timeout_s)} python3 -u main.py); "
+        f"status=$?; rm -rf {run_dir}; exit $status"
     )
 
 
