@@ -189,7 +189,7 @@ root_agent = Agent(
     # Current Gemini models are served from the global endpoint, not regional
     # ones. client_kwargs keeps ADK's one-client-per-event-loop behavior.
     model=Gemini(
-        model="gemini-3.5-flash",
+        model="gemini-3.8-flash",
         client_kwargs={
             "vertexai": True,
             "project": PROJECT_ID or None,
