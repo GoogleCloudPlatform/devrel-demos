@@ -12,7 +12,9 @@
 -- See the License for the specific language governing permissions and
 -- limitations under the License.
 
--- Enable the vector extension for low-latency similarity search
+-- Enable the vector and Cloud SQL ML integration extensions for low-latency similarity search.
+-- gemini-embedding-001 is supported out of the box with built-in transforms and requires
+-- roles/aiplatform.user on the Cloud SQL service account (see main.tf).
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS google_ml_integration CASCADE;
 
@@ -46,22 +48,3 @@ CREATE INDEX IF NOT EXISTS idx_kb_chunks_hnsw
 ON kb_chunks
 USING hnsw (embedding halfvec_cosine_ops)
 WITH (m = 16, ef_construction = 64);
-
--- Register the embedding model so Postgres can generate embeddings natively.
--- Auth uses the Cloud SQL service account, which needs roles/aiplatform.user (see main.tf).
--- Guard with model_exists so re-running schema.sql is idempotent.
-DO $$
-BEGIN
-    IF NOT google_ml.model_exists('gemini-embedding-001') THEN
-        CALL google_ml.create_model(
-            model_id => 'gemini-embedding-001',
-            model_provider => 'google',
-            model_qualified_name => 'gemini-embedding-001',
-            model_type => 'text_embedding',
-            model_auth_type => 'cloudsql_service_agent_iam',
-            model_in_transform_fn => 'google_ml.vertexai_text_embedding_input_transform',
-            model_out_transform_fn => 'google_ml.vertexai_text_embedding_output_transform'
-        );
-    END IF;
-END
-$$;
