@@ -1,0 +1,269 @@
+{
+ "server": "trace",
+ "tools": [
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List Traces"
+   },
+   "description": "Use this as the primary tool to retrieve and examine distributed traces from Google Cloud Trace. Traces provide a detailed view of the path of a request as it travels through your application's services.",
+   "inputSchema": {
+    "description": "The request message for the `ListTraces` method.",
+    "properties": {
+     "endTime": {
+      "description": "End of the time interval (inclusive) during which the trace data was collected from the application.",
+      "format": "date-time",
+      "type": "string"
+     },
+     "filter": {
+      "description": "A filter against properties of the trace. See [filter syntax documentation](https://cloud.google.com/trace/docs/trace-filters) for details.",
+      "type": "string"
+     },
+     "orderBy": {
+      "description": "Field used to sort the returned traces. Can be one of the following: * `trace_id` * `name` (`name` field of root span in the trace) * `duration` (difference between `end_time` and `start_time` fields of the root span) * `start` (`start_t...",
+      "type": "string"
+     },
+     "pageSize": {
+      "description": "Maximum number of traces to return. If not specified or <= 0, the implementation selects a reasonable value.",
+      "format": "int32",
+      "type": "integer"
+     },
+     "pageToken": {
+      "description": "Token identifying the page of results to return. If provided, use the value of the `next_page_token` field from a previous request.",
+      "type": "string"
+     },
+     "projectId": {
+      "description": "ID of the Cloud project where the trace data is stored.",
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Start of the time interval (inclusive) during which the trace data was collected from the application.",
+      "format": "date-time",
+      "type": "string"
+     },
+     "view": {
+      "description": "Type of data returned for traces in the list. Default is `MINIMAL`.",
+      "enum": [
+       "VIEW_TYPE_UNSPECIFIED",
+       "MINIMAL",
+       "ROOTSPAN",
+       "COMPLETE"
+      ],
+      "type": "string",
+      "x-google-enum-descriptions": [
+       "Default is `MINIMAL` if unspecified.",
+       "Minimal view of the trace record that contains only the project and trace IDs.",
+       "Root span view of the trace record that returns the root spans along with the minimal trace data.",
+       "Complete view of the trace record that contains the actual trace data. This is equivalent to calling the REST `get` or RPC `GetTrace` method using the ID of each listed trace."
+      ]
+     }
+    },
+    "required": [
+     "projectId",
+     "startTime",
+     "endTime"
+    ],
+    "type": "object"
+   },
+   "name": "list_traces",
+   "outputSchema": {
+    "$defs": {
+     "Trace": {
+      "description": "A trace describes how long it takes for an application to perform an operation.",
+      "properties": {
+       "projectId": {
+        "description": "Project ID of the Cloud project where the trace data is stored.",
+        "type": "string"
+       },
+       "spans": {
+        "description": "Collection of spans in the trace.",
+        "items": {
+         "$ref": "#/$defs/TraceSpan"
+        },
+        "type": "array"
+       },
+       "traceId": {
+        "description": "Globally unique identifier for the trace.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "TraceSpan": {
+      "description": "A span represents a single timed event within a trace.",
+      "properties": {
+       "endTime": {
+        "description": "End time of the span in seconds and nanoseconds from the UNIX epoch.",
+        "format": "date-time",
+        "type": "string"
+       },
+       "kind": {
+        "description": "Distinguishes between spans generated in a particular context.",
+        "enum": [
+         "SPAN_KIND_UNSPECIFIED",
+         "RPC_SERVER",
+         "RPC_CLIENT"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "Unspecified.",
+         "Indicates that the span covers server-side handling of an RPC or other remote network request.",
+         "Indicates that the span covers the client-side wrapper around an RPC or other remote request."
+        ]
+       },
+       "labels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "Collection of labels associated with the span.",
+        "type": "object"
+       },
+       "name": {
+        "description": "Name of the span.",
+        "type": "string"
+       },
+       "parentSpanId": {
+        "description": "ID of the parent span, if any.",
+        "format": "uint64",
+        "type": "string"
+       },
+       "spanId": {
+        "description": "Identifier for the span.",
+        "format": "uint64",
+        "type": "string"
+       },
+       "startTime": {
+        "description": "Start time of the span in seconds and nanoseconds from the UNIX epoch.",
+        "format": "date-time",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "The response message for the `ListTraces` method.",
+    "properties": {
+     "nextPageToken": {
+      "description": "If defined, indicates that there are more traces that match the request and that this value should be passed to the next request to continue retrieving addit...",
+      "type": "string"
+     },
+     "traces": {
+      "description": "List of trace records as specified by the view parameter.",
+      "items": {
+       "$ref": "#/$defs/Trace"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Get Trace"
+   },
+   "description": "Use this as the primary tool to retrieve a single distributed trace from Google Cloud Trace. Traces provide a detailed view of the path of a request as it travels through your application's services.",
+   "inputSchema": {
+    "description": "The request message for the `GetTrace` method.",
+    "properties": {
+     "projectId": {
+      "description": "ID of the Cloud project where the trace data is stored.",
+      "type": "string"
+     },
+     "traceId": {
+      "description": "ID of the trace to return.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "projectId",
+     "traceId"
+    ],
+    "type": "object"
+   },
+   "name": "get_trace",
+   "outputSchema": {
+    "$defs": {
+     "TraceSpan": {
+      "description": "A span represents a single timed event within a trace.",
+      "properties": {
+       "endTime": {
+        "description": "End time of the span in seconds and nanoseconds from the UNIX epoch.",
+        "format": "date-time",
+        "type": "string"
+       },
+       "kind": {
+        "description": "Distinguishes between spans generated in a particular context.",
+        "enum": [
+         "SPAN_KIND_UNSPECIFIED",
+         "RPC_SERVER",
+         "RPC_CLIENT"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "Unspecified.",
+         "Indicates that the span covers server-side handling of an RPC or other remote network request.",
+         "Indicates that the span covers the client-side wrapper around an RPC or other remote request."
+        ]
+       },
+       "labels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "Collection of labels associated with the span.",
+        "type": "object"
+       },
+       "name": {
+        "description": "Name of the span.",
+        "type": "string"
+       },
+       "parentSpanId": {
+        "description": "ID of the parent span, if any.",
+        "format": "uint64",
+        "type": "string"
+       },
+       "spanId": {
+        "description": "Identifier for the span.",
+        "format": "uint64",
+        "type": "string"
+       },
+       "startTime": {
+        "description": "Start time of the span in seconds and nanoseconds from the UNIX epoch.",
+        "format": "date-time",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "A trace describes how long it takes for an application to perform an operation.",
+    "properties": {
+     "projectId": {
+      "description": "Project ID of the Cloud project where the trace data is stored.",
+      "type": "string"
+     },
+     "spans": {
+      "description": "Collection of spans in the trace.",
+      "items": {
+       "$ref": "#/$defs/TraceSpan"
+      },
+      "type": "array"
+     },
+     "traceId": {
+      "description": "Globally unique identifier for the trace.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ ],
+ "url": "https://cloudtrace.googleapis.com/mcp"
+}

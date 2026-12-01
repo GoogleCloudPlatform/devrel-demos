@@ -1,0 +1,101 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# What the agent may do in the cluster:
+#   - in sandbox: claim sandboxes from the warm pool, watch them become ready,
+#     and delete its claims (the k8s-agent-sandbox client's calls), and read
+#     the template, warm pool and sandboxes
+#   - in apps and inference: read pod logs as its Google service account,
+#     which the GKE MCP server's get_k8s_logs uses. roles/container.viewer
+#     grants reading pods, and this Role adds pods/log; make deploy-agent fills in the
+#     service account's email for your project.
+# No other writes: changes to the fleet go through fleet-ops-write.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sre-agent-sandboxes
+  namespace: sandbox
+rules:
+  - apiGroups: ["extensions.agents.x-k8s.io"]
+    resources: ["sandboxclaims"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: ["extensions.agents.x-k8s.io"]
+    resources: ["sandboxtemplates", "sandboxwarmpools"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["agents.x-k8s.io"]
+    resources: ["sandboxes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sre-agent-sandboxes
+  namespace: sandbox
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sre-agent-sandboxes
+subjects:
+  - kind: ServiceAccount
+    name: sre-agent
+    namespace: agent
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sre-agent-pod-logs
+  namespace: apps
+rules:
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sre-agent-pod-logs
+  namespace: inference
+rules:
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sre-agent-pod-logs
+  namespace: apps
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sre-agent-pod-logs
+subjects:
+  # The Google service account, as GKE presents it to RBAC.
+  - kind: User
+    apiGroup: rbac.authorization.k8s.io
+    name: sre-agent@PROJECT_ID.iam.gserviceaccount.com
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sre-agent-pod-logs
+  namespace: inference
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sre-agent-pod-logs
+subjects:
+  - kind: User
+    apiGroup: rbac.authorization.k8s.io
+    name: sre-agent@PROJECT_ID.iam.gserviceaccount.com

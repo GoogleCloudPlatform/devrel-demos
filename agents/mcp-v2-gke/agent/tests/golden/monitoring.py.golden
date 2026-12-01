@@ -1,0 +1,335 @@
+"""Typed stubs for the read tools of Cloud Monitoring. Generated from the server's tools/list."""
+
+from __future__ import annotations
+
+from typing import Any, Literal, NotRequired, TypedDict
+
+from ._bridge import call as _call
+
+__all__ = ["list_alert_policies", "list_alerts", "list_metric_descriptors", "list_timeseries", "query_range"]
+
+
+class Aggregation(TypedDict, total=False):
+    alignmentPeriod: str
+    crossSeriesReducer: Literal["REDUCE_NONE", "REDUCE_MEAN", "REDUCE_MIN", "REDUCE_MAX", "REDUCE_SUM", "REDUCE_STDDEV", "REDUCE_COUNT", "REDUCE_COUNT_TRUE", "REDUCE_COUNT_FALSE", "REDUCE_FRACTION_TRUE", "REDUCE_PERCENTILE_99", "REDUCE_PERCENTILE_95", "REDUCE_PERCENTILE_50", "REDUCE_PERCENTILE_05"]
+    groupByFields: list[str]
+    perSeriesAligner: Literal["ALIGN_NONE", "ALIGN_DELTA", "ALIGN_RATE", "ALIGN_INTERPOLATE", "ALIGN_NEXT_OLDER", "ALIGN_MIN", "ALIGN_MAX", "ALIGN_MEAN", "ALIGN_COUNT", "ALIGN_SUM", "ALIGN_STDDEV", "ALIGN_COUNT_TRUE", "ALIGN_COUNT_FALSE", "ALIGN_FRACTION_TRUE", "ALIGN_PERCENTILE_99", "ALIGN_PERCENTILE_95", "ALIGN_PERCENTILE_50", "ALIGN_PERCENTILE_05", "ALIGN_PERCENT_CHANGE"]
+
+
+class Alert(TypedDict, total=False):
+    closeTime: str
+    log: LogMetadata
+    metadata: MonitoredResourceMetadata
+    metric: Metric
+    name: str
+    openTime: str
+    policy: PolicySnapshot
+    resource: MonitoredResource
+    state: Literal["STATE_UNSPECIFIED", "OPEN", "CLOSED"]
+
+
+class AlertPolicy(TypedDict, total=False):
+    alertStrategy: AlertStrategy
+    combiner: Literal["COMBINE_UNSPECIFIED", "AND", "OR", "AND_WITH_MATCHING_RESOURCE"]
+    conditions: list[Condition]
+    creationRecord: MutationRecord
+    displayName: str
+    documentation: Documentation
+    enabled: bool
+    mutationRecord: MutationRecord
+    name: str
+    notificationChannels: list[str]
+    severity: Literal["SEVERITY_UNSPECIFIED", "CRITICAL", "ERROR", "WARNING"]
+    userLabels: dict[str, str]
+    validity: Status
+
+
+class AlertStrategy(TypedDict, total=False):
+    autoClose: str
+    notificationChannelStrategy: list[NotificationChannelStrategy]
+    notificationPrompts: list[Literal["NOTIFICATION_PROMPT_UNSPECIFIED", "OPENED", "CLOSED"]]
+    notificationRateLimit: NotificationRateLimit
+
+
+class Condition(TypedDict, total=False):
+    conditionAbsent: MetricAbsence
+    conditionMatchedLog: LogMatch
+    conditionMonitoringQueryLanguage: MonitoringQueryLanguageCondition
+    conditionPrometheusQueryLanguage: PrometheusQueryLanguageCondition
+    conditionSql: SqlCondition
+    conditionThreshold: MetricThreshold
+    displayName: str
+    name: str
+
+
+class Documentation(TypedDict, total=False):
+    content: str
+    links: list[Link]
+    mimeType: str
+    subject: str
+
+
+class LabelDescriptor(TypedDict, total=False):
+    description: str
+    key: str
+    valueType: Literal["STRING", "BOOL", "INT64"]
+
+
+class Link(TypedDict, total=False):
+    displayName: str
+    url: str
+
+
+class ListAlertPoliciesResult(TypedDict, total=False):
+    """The protocol for the `ListAlertPolicies` response."""
+    alertPolicies: list[AlertPolicy]  # The returned alert policies.
+    nextPageToken: str  # If there might be more results than were returned, then this field is...
+    totalSize: int  # The total number of alert policies in all pages.
+
+
+class ListAlertsResult(TypedDict, total=False):
+    """The `ListAlerts` response."""
+    alerts: list[Alert]  # The list of alerts.
+    nextPageToken: str  # If not empty, indicates that there may be more results that match the...
+    totalSize: int  # The estimated total number of matching results for this query.
+
+
+class ListMetricDescriptorsResult(TypedDict, total=False):
+    """The `ListMetricDescriptors` response."""
+    metricDescriptors: list[MetricDescriptor]  # The metric descriptors that are available to the project and that mat...
+    nextPageToken: str  # If there are more results than have been returned, then this field is...
+
+
+class ListTimeseriesResult(TypedDict, total=False):
+    """The `ListTimeSeries` response."""
+    executionErrors: list[Status]  # Query execution errors that may have caused the time series data retu...
+    nextPageToken: str  # If there are more results than have been returned, then this field is...
+    timeSeries: list[TimeSeries]  # One or more time series that match the filter included in the request.
+    unit: str  # The unit in which all `time_series` point values are reported.
+    unreachable: list[str]  # Cloud regions that were unreachable which may have caused incomplete...
+
+
+class LogMatch(TypedDict, total=False):
+    filter: str
+    labelExtractors: dict[str, str]
+
+
+class LogMetadata(TypedDict, total=False):
+    extractedLabels: dict[str, str]
+
+
+class Metric(TypedDict, total=False):
+    labels: dict[str, str]
+    type: str
+
+
+class MetricAbsence(TypedDict, total=False):
+    aggregations: list[Aggregation]
+    duration: str
+    filter: str
+    trigger: dict[str, Any]
+
+
+class MetricDescriptor(TypedDict, total=False):
+    description: str
+    displayName: str
+    labels: list[LabelDescriptor]
+    launchStage: Literal["LAUNCH_STAGE_UNSPECIFIED", "UNIMPLEMENTED", "PRELAUNCH", "EARLY_ACCESS", "ALPHA", "BETA", "GA", "DEPRECATED"]
+    metadata: MetricDescriptorMetadata
+    metricKind: Literal["METRIC_KIND_UNSPECIFIED", "GAUGE", "DELTA", "CUMULATIVE"]
+    monitoredResourceTypes: list[str]
+    name: str
+    type: str
+    unit: str
+    valueType: Literal["VALUE_TYPE_UNSPECIFIED", "BOOL", "INT64", "DOUBLE", "STRING", "DISTRIBUTION", "MONEY"]
+
+
+class MetricDescriptorMetadata(TypedDict, total=False):
+    ingestDelay: str
+    launchStage: Literal["LAUNCH_STAGE_UNSPECIFIED", "UNIMPLEMENTED", "PRELAUNCH", "EARLY_ACCESS", "ALPHA", "BETA", "GA", "DEPRECATED"]
+    samplePeriod: str
+    timeSeriesResourceHierarchyLevel: list[Literal["TIME_SERIES_RESOURCE_HIERARCHY_LEVEL_UNSPECIFIED", "PROJECT", "ORGANIZATION", "FOLDER"]]
+
+
+class MetricThreshold(TypedDict, total=False):
+    aggregations: list[Aggregation]
+    comparison: Literal["COMPARISON_UNSPECIFIED", "COMPARISON_GT", "COMPARISON_GE", "COMPARISON_LT", "COMPARISON_LE", "COMPARISON_EQ", "COMPARISON_NE"]
+    denominatorAggregations: list[Aggregation]
+    denominatorFilter: str
+    duration: str
+    evaluationMissingData: Literal["EVALUATION_MISSING_DATA_UNSPECIFIED", "EVALUATION_MISSING_DATA_INACTIVE", "EVALUATION_MISSING_DATA_ACTIVE", "EVALUATION_MISSING_DATA_NO_OP"]
+    filter: str
+    forecastOptions: dict[str, Any]
+    thresholdValue: float
+    trigger: dict[str, Any]
+
+
+class MonitoredResource(TypedDict, total=False):
+    labels: dict[str, str]
+    type: str
+
+
+class MonitoredResourceMetadata(TypedDict, total=False):
+    systemLabels: dict[str, Any]
+    userLabels: dict[str, str]
+
+
+class MonitoringQueryLanguageCondition(TypedDict, total=False):
+    duration: str
+    evaluationMissingData: Literal["EVALUATION_MISSING_DATA_UNSPECIFIED", "EVALUATION_MISSING_DATA_INACTIVE", "EVALUATION_MISSING_DATA_ACTIVE", "EVALUATION_MISSING_DATA_NO_OP"]
+    query: str
+    trigger: dict[str, Any]
+
+
+class MutationRecord(TypedDict, total=False):
+    mutateTime: str
+    mutatedBy: str
+
+
+class NotificationChannelStrategy(TypedDict, total=False):
+    notificationChannelNames: list[str]
+    renotifyInterval: str
+
+
+class NotificationRateLimit(TypedDict, total=False):
+    period: str
+
+
+class Point(TypedDict, total=False):
+    interval: TimeInterval
+    value: TypedValue
+
+
+class PolicySnapshot(TypedDict, total=False):
+    displayName: str
+    name: str
+    severity: Literal["SEVERITY_UNSPECIFIED", "CRITICAL", "ERROR", "WARNING"]
+    userLabels: dict[str, str]
+
+
+class PrometheusQueryLanguageCondition(TypedDict, total=False):
+    alertRule: str
+    disableMetricValidation: bool
+    duration: str
+    evaluationInterval: str
+    labels: dict[str, str]
+    query: str
+    ruleGroup: str
+
+
+class QueryRangeResult(TypedDict):
+    data: NotRequired[dict[str, Any]]  # The Prometheus API response payload.
+    error: NotRequired[str]  # The error message.
+    errorType: NotRequired[str]  # The type of error (e.g., 'bad_data', 'timeout').
+    status: Literal["success", "error"]  # Indicates if the API call was successful or resulted in an error.
+    warnings: NotRequired[list[str]]  # A list of warnings that occurred while processing the request.
+
+
+class SqlCondition(TypedDict, total=False):
+    booleanTest: dict[str, Any]
+    daily: dict[str, Any]
+    hourly: dict[str, Any]
+    minutes: dict[str, Any]
+    query: str
+    rowCountTest: dict[str, Any]
+
+
+class Status(TypedDict, total=False):
+    code: int
+    details: list[dict[str, Any]]
+    message: str
+
+
+class TimeInterval(TypedDict, total=False):
+    endTime: str
+    startTime: str
+
+
+class TimeSeries(TypedDict, total=False):
+    description: str
+    metadata: MonitoredResourceMetadata
+    metric: Metric
+    metricKind: Literal["METRIC_KIND_UNSPECIFIED", "GAUGE", "DELTA", "CUMULATIVE"]
+    points: list[Point]
+    resource: MonitoredResource
+    unit: str
+    valueType: Literal["VALUE_TYPE_UNSPECIFIED", "BOOL", "INT64", "DOUBLE", "STRING", "DISTRIBUTION", "MONEY"]
+
+
+class TypedValue(TypedDict, total=False):
+    boolValue: bool
+    distributionValue: dict[str, Any]
+    doubleValue: float
+    int64Value: str
+    stringValue: str
+
+
+def list_alert_policies(*, name: str, filter: str | None = None, orderBy: str | None = None, pageSize: int | None = None, pageToken: str | None = None) -> ListAlertPoliciesResult:
+    """Use this as the primary tool to list the alerting policies in a Google Cloud project.
+
+    Args:
+      name: The [project](https://cloud.google.com/monitoring/api/v3#project_name) whose alert policies are to be listed. The format is: projects/[PROJECT_ID_OR_NUMBER] Note that this field names the parent co...
+      filter: If provided, this field specifies the criteria that must be met by alert policies to be included in the response. For more details, see [sorting and filtering](https://cloud.google.com/monitoring/a...
+      orderBy: A comma-separated list of fields by which to sort the result. Supports the same set of field references as the `filter` field.
+      pageSize: The maximum number of results to return in a single response.
+      pageToken: If this field is not empty then it must contain the `nextPageToken` value returned by a previous call to this method. Using this field causes the method to return more results from the previous met...
+    """
+    return _call("monitoring", "list_alert_policies", {"name": name, "filter": filter, "orderBy": orderBy, "pageSize": pageSize, "pageToken": pageToken})
+
+
+def list_alerts(*, parent: str, filter: str | None = None, orderBy: str | None = None, pageSize: int | None = None, pageToken: str | None = None) -> ListAlertsResult:
+    """Use this as the primary tool to list the alerts in a Google Cloud project.
+
+    Args:
+      parent: The name of the project to list alerts for.
+      filter: An alert is returned if there is a match on any fields belonging to the alert or its subfields.
+      orderBy: A comma-separated list of fields in `Alert` to use for sorting. The default sort direction is ascending.
+      pageSize: The maximum number of results to return in a single response. If not set to a positive number, at most 50 alerts will be returned.
+      pageToken: If non-empty, `page_token` must contain a value returned as the `next_page_token` in a previous response to request the next set of results.
+    """
+    return _call("monitoring", "list_alerts", {"parent": parent, "filter": filter, "orderBy": orderBy, "pageSize": pageSize, "pageToken": pageToken})
+
+
+def list_metric_descriptors(*, name: str, activeOnly: bool | None = None, filter: str | None = None, pageSize: int | None = None, pageToken: str | None = None) -> ListMetricDescriptorsResult:
+    """Use this as the primary tool to discover the types of metrics available in a Google Cloud project.
+
+    Args:
+      name: The [project](https://cloud.google.com/monitoring/api/v3#project_name) on which to execute the request. The format is: projects/[PROJECT_ID_OR_NUMBER]
+      activeOnly: If true, only metrics and monitored resource types that have recent data (within roughly 25 hours) will be included in the response. - If a metric descriptor enumerates monitored resource types, on...
+      filter: If this field is empty, all custom and system-defined metric descriptors are returned. Otherwise, the [filter](https://cloud.google.com/monitoring/api/v3/filters) specifies which metric descriptors...
+      pageSize: A positive number that is the maximum number of results to return. The default and maximum value is 10,000.
+      pageToken: If this field is not empty then it must contain the `nextPageToken` value returned by a previous call to this method. Using this field causes the method to return additional results from the previo...
+    """
+    return _call("monitoring", "list_metric_descriptors", {"name": name, "activeOnly": activeOnly, "filter": filter, "pageSize": pageSize, "pageToken": pageToken})
+
+
+def list_timeseries(*, filter: str, interval: TimeInterval, name: str, view: Literal["FULL", "HEADERS"], aggregation: Aggregation | None = None, orderBy: str | None = None, pageSize: int | None = None, pageToken: str | None = None, secondaryAggregation: Aggregation | None = None) -> ListTimeseriesResult:
+    """Lists time series data from the Google Cloud Monitoring API
+
+    Args:
+      filter: A [monitoring filter](https://cloud.google.com/monitoring/api/v3/filters) that specifies which time series should be returned. The filter must specify a single metric type, and can additionally spe...
+      interval: The time interval for which results should be returned. Only time series that contain data points in the specified interval are included in the response.
+      name: The [project](https://cloud.google.com/monitoring/api/v3#project_name), organization or folder on which to execute the request. The format is: projects/[PROJECT_ID_OR_NUMBER] organizations/[ORGANIZ...
+      view: Specifies which information is returned about the time series.
+      aggregation: Specifies the alignment of data points in individual time series as well as how to combine the retrieved time series across specified labels. By default (if no `aggregation` is explicitly specified...
+      orderBy: Unsupported: must be left blank. The points in each time series are currently returned in reverse time order (most recent to oldest).
+      pageSize: A positive number that is the maximum number of results to return. If `page_size` is empty or more than 100,000 results, the effective `page_size` is 100,000 results.
+      pageToken: If this field is not empty then it must contain the `nextPageToken` value returned by a previous call to this method. Using this field causes the method to return additional results from the previo...
+      secondaryAggregation: Apply a second aggregation after `aggregation` is applied. May only be specified if `aggregation` is specified.
+    """
+    return _call("monitoring", "list_timeseries", {"filter": filter, "interval": interval, "name": name, "view": view, "aggregation": aggregation, "orderBy": orderBy, "pageSize": pageSize, "pageToken": pageToken, "secondaryAggregation": secondaryAggregation})
+
+
+def query_range(*, name: str, end: str | None = None, location: str | None = None, query: str | None = None, start: str | None = None, step: str | None = None, timeout: str | None = None) -> QueryRangeResult:
+    """Evaluate a PromQL query in a range of time
+
+    Args:
+      name: The project on which to execute the request. Data associcated with the project's workspace stored under the The format is: projects/[PROJECT_ID_OR_NUMBER].
+      end: The end time to evaluate the query for. Either floating point UNIX seconds or RFC3339 formatted timestamp.
+      location: Location of the resource information. Has to be "global" now.
+      query: A PromQL query string. Query language documentation: https://prometheus.io/docs/prometheus/latest/querying/basics/.
+      start: The start time to evaluate the query for. Either floating point UNIX seconds or RFC3339 formatted timestamp.
+      step: The resolution of query result. Either a Prometheus duration string (https://prometheus.io/docs/prometheus/latest/querying/basics/#time-durations) or floating point seconds.
+      timeout: An upper bound timeout for the query. Either a Prometheus duration string (https://prometheus.io/docs/prometheus/latest/querying/basics/#time-durations) or floating point seconds.
+    """
+    return _call("monitoring", "query_range", {"name": name, "end": end, "location": location, "query": query, "start": start, "step": step, "timeout": timeout})

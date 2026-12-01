@@ -1,0 +1,76 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Template for proof S2: get_pod_status through the Gateway while the number of
+# workers ramps from 4 to 64 over 10 minutes. One JSON line per 30 seconds with
+# p50/p95 latency, errors, how many requests each replica answered
+# (X-Served-By) and the HPA's replica count, then a summary line.
+# bench/stateless/stateless-test.sh fills in the Job name, the image and the
+# Gateway URL (the placeholders in capitals); this file is not part of any
+# kustomization. Reads need no fleet-ops token; the default token lets mcpload
+# read the HPA and list the read pods.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: __NAME__
+  namespace: agent
+  labels:
+    app: stateless-test
+    proof: s2
+    series: mcp-v2
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: stateless-test
+        proof: s2
+        series: mcp-v2
+    spec:
+      serviceAccountName: stateless-test
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: s2
+          image: __IMAGE__
+          command: ["/app/mcpload", "s2"]
+          args:
+            - --url=__URL__
+            - --service=chat-api
+            - --duration=10m
+            - --start-workers=4
+            - --max-workers=64
+            - --window=30s
+            - --think=100ms
+            - --namespace=fleet-ops
+            - --hpa=fleet-ops-read
+          resources:
+            requests:
+              cpu: 250m
+              memory: 64Mi
+            limits:
+              cpu: "2"
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

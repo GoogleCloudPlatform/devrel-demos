@@ -1,0 +1,124 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# MCP Toolbox for Databases: the runbook database (Cloud SQL for PostgreSQL)
+# and three read-only tools over it, grouped as the toolset "sre". Toolbox
+# serves the toolset at /mcp/sre; the internal Gateway rewrites /toolbox/mcp to
+# that path (k8s/toolbox/httproute.yaml).
+#
+# Toolbox fills in the PROJECT_ID and REGION environment variables at startup;
+# make deploy-toolbox sets both on the container.
+#
+# Login is IAM database authentication through the Cloud SQL Go connector:
+# there is no password, the connector signs in with the pod's Workload Identity
+# token (the toolbox Google service account). Cloud SQL for PostgreSQL names
+# a service account's database user after its email without the
+# ".gserviceaccount.com" suffix. infra/60-cloudsql.sh creates that user and
+# toolbox/seed.sql grants it SELECT on the two tables, nothing else. Toolbox
+# could also read the user from the token, but naming it here avoids a lookup
+# at startup and matches the user the setup script creates.
+kind: source
+name: runbooks
+type: cloud-sql-postgres
+project: ${PROJECT_ID}
+region: ${REGION}
+instance: runbooks
+database: runbooks
+user: toolbox@${PROJECT_ID}.iam
+ipType: public
+---
+kind: tool
+name: search_runbooks
+type: postgres-sql
+source: runbooks
+description: >-
+  Find runbooks whose title or symptoms match the given words. Every word must
+  appear (case is ignored); runbooks whose title contains the whole text come
+  first. Returns up to 5 runbooks with id, title, symptoms, preconditions and
+  action. Call get_runbook with an id for the step-by-step procedure.
+parameters:
+  - name: symptom
+    type: string
+    description: >-
+      One or a few words that describe the symptom, for example "latency",
+      "OOMKilled", "502", "Pending" or "error burst".
+statement: |
+  SELECT id, title, symptoms, preconditions, action
+  FROM runbooks
+  WHERE title || ' ' || symptoms ILIKE ALL (
+    SELECT '%' || word || '%' FROM regexp_split_to_table(btrim($1), '\s+') AS word
+  )
+  ORDER BY title ILIKE '%' || btrim($1) || '%' DESC, id
+  LIMIT 5
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+  openWorldHint: false
+---
+kind: tool
+name: get_runbook
+type: postgres-sql
+source: runbooks
+description: >-
+  Get one runbook by id, including its preconditions, the action it
+  recommends and its numbered steps. Returns no rows when the id is unknown.
+parameters:
+  - name: id
+    type: string
+    description: Runbook id, for example "RB-104".
+statement: |
+  SELECT id, title, symptoms, preconditions, action, steps
+  FROM runbooks
+  WHERE id = upper(btrim($1))
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+  openWorldHint: false
+---
+kind: tool
+name: recent_incidents
+type: postgres-sql
+source: runbooks
+description: >-
+  List past incidents of one service, newest first, with when each started and
+  was resolved, a summary, the root cause and the runbook that was used. Use it
+  to see what went wrong before; the current state of the service comes from
+  the fleet tools.
+parameters:
+  - name: service
+    type: string
+    description: Service name, one of "gemma-serve", "chat-api" or "loadgen".
+  - name: limit
+    type: integer
+    description: Maximum number of incidents to return (1 to 20).
+    default: 5
+    minValue: 1
+    maxValue: 20
+statement: |
+  SELECT id, service, started_at, resolved_at, summary, root_cause, runbook_id
+  FROM incidents
+  WHERE service = lower(btrim($1))
+  ORDER BY started_at DESC
+  LIMIT $2
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+  openWorldHint: false
+---
+kind: toolset
+name: sre
+tools:
+  - search_runbooks
+  - get_runbook
+  - recent_incidents

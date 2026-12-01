@@ -1,0 +1,15 @@
+# Local settings and secrets
+.env
+.secrets/
+
+# Tooling
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Outputs
+out/
+bench/results/
+bench/state/
+fleet/bin/

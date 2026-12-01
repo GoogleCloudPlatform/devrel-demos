@@ -1,0 +1,93 @@
+"""Typed stubs for the read tools of fleet-ops. Generated from the server's tools/list."""
+
+from __future__ import annotations
+
+from typing import Any, Literal, NotRequired, TypedDict
+
+from ._bridge import call as _call
+
+__all__ = ["get_pod_status", "get_service_health", "list_rollouts"]
+
+
+class GetPodStatusPod(TypedDict):
+    last_termination: GetPodStatusPodLastTermination | None  # the most recent container termination, null if none
+    name: str
+    node: str
+    phase: str
+    ready: bool
+    restarts: int  # container restarts, summed over containers
+    revision: int  # revision of the ReplicaSet the pod belongs to
+
+
+class GetPodStatusPodLastTermination(TypedDict):
+    """the most recent container termination, null if none"""
+    exit_code: int
+    finished_at: str  # RFC 3339
+    reason: str  # for example OOMKilled, Error or Completed
+
+
+class GetPodStatusResult(TypedDict):
+    pods: list[GetPodStatusPod] | None
+
+
+class GetServiceHealthResult(TypedDict):
+    current_revision: int  # the Deployment's current revision
+    desired_replicas: int  # replicas the Deployment asks for
+    error_rate: float | None  # share of failed requests from 0 to 1; for gemma-serve, the share of c...
+    kv_cache_usage: float | None  # model server KV cache usage from 0 to 1 (gemma-serve only)
+    p50_ms: float | None  # median request latency in milliseconds
+    p95_ms: float | None  # 95th percentile request latency in milliseconds
+    queue_depth: float | None  # requests waiting in the model server queue (gemma-serve only)
+    ready_replicas: int  # pods that are ready
+    rps: float | None  # requests per second
+    served_by: str  # the fleet-ops pod that answered
+    slo: GetServiceHealthSlo
+
+
+class GetServiceHealthSlo(TypedDict):
+    status: str  # ok, breach, or unknown when there is no latency data
+    target_p95_ms: float  # p95 latency objective in milliseconds
+
+
+class ListRolloutsResult(TypedDict):
+    rollouts: list[ListRolloutsRollout] | None  # revisions, newest first
+
+
+class ListRolloutsRollout(TypedDict):
+    args: list[str] | None  # container arguments
+    change_cause: str  # the kubernetes.io/change-cause annotation, empty if none
+    created_at: str  # RFC 3339 time the revision was created
+    env: dict[str, str]  # tuning environment variables (allowlisted keys only)
+    image: str
+    ready_replicas: int
+    replicaset: str
+    revision: int
+
+
+def get_pod_status(*, service: Literal["chat-api", "gemma-serve", "loadgen"]) -> GetPodStatusResult:
+    """Pods of one service: node, phase, readiness, restarts, the last container termination (reason such as OOMKilled, exit code, time) and the revision each pod runs.
+
+    Args:
+      service: the service: gemma-serve (model server), chat-api or loadgen
+    """
+    return _call("fleet", "get_pod_status", {"service": service})
+
+
+def get_service_health(*, service: Literal["chat-api", "gemma-serve", "loadgen"], window_minutes: int | None = None) -> GetServiceHealthResult:
+    """Current health of one service: latency percentiles, error rate, request rate, model server queue depth and KV cache usage (gemma-serve), replicas, the current revision and whether p95 meets its objective.
+
+    Args:
+      service: the service: gemma-serve (model server), chat-api or loadgen
+      window_minutes: rate window in minutes for latency, error and request rates
+    """
+    return _call("fleet", "get_service_health", {"service": service, "window_minutes": window_minutes})
+
+
+def list_rollouts(*, service: Literal["chat-api", "gemma-serve", "loadgen"], limit: int | None = None) -> ListRolloutsResult:
+    """Recent revisions of one service, newest first: ReplicaSet, creation time, change cause, image, container args, tuning environment variables and ready replicas.
+
+    Args:
+      service: the service: gemma-serve (model server), chat-api or loadgen
+      limit: how many of the most recent revisions to return
+    """
+    return _call("fleet", "list_rollouts", {"service": service, "limit": limit})

@@ -1,0 +1,527 @@
+{
+ "server": "logging",
+ "tools": [
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Use this as the primary tool to search and retrieve log entries from Google Cloud Logging. It's essential for debugging application behavior, finding specific error messages, or auditing events.",
+   "inputSchema": {
+    "description": "The parameters to `ListLogEntries`.",
+    "properties": {
+     "filter": {
+      "description": "A filter that chooses which log entries to return. For more information, see [Logging query language] (https://docs.cloud.google.com/logging/docs/view/logging-query-language).",
+      "type": "string"
+     },
+     "orderBy": {
+      "description": "How the results should be sorted. Presently, the only permitted values are `\"timestamp asc\"` (default) and `\"timestamp desc\"`.",
+      "type": "string"
+     },
+     "pageSize": {
+      "description": "The maximum number of results to return from this request. Default is 50.",
+      "format": "int32",
+      "type": "integer"
+     },
+     "pageToken": {
+      "description": "If present, then retrieve the next batch of results from the preceding call to this method. `page_token` must be the value of `next_page_token` from the previous response.",
+      "type": "string"
+     },
+     "projectIds": {
+      "deprecated": true,
+      "description": "Use `resource_names` instead. One or more project identifiers or project numbers from which to retrieve log entries.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "resourceNames": {
+      "description": "Names of one or more parent resources from which to retrieve log entries. Resources may either be resource containers or specific `LogViews`.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "resourceNames"
+    ],
+    "type": "object"
+   },
+   "name": "list_log_entries",
+   "outputSchema": {
+    "$defs": {
+     "AppHub": {
+      "description": "Metadata associated with App Hub.",
+      "properties": {
+       "application": {
+        "$ref": "#/$defs/AppHubApplication",
+        "description": "Metadata associated with the application."
+       },
+       "service": {
+        "$ref": "#/$defs/AppHubService",
+        "description": "Metadata associated with the service."
+       },
+       "workload": {
+        "$ref": "#/$defs/AppHubWorkload",
+        "description": "Metadata associated with the workload."
+       }
+      },
+      "type": "object"
+     },
+     "AppHubApplication": {
+      "description": "Resource identifiers associated with an AppHub application AppHub resources are of the form projects//locations//applications/ projects//locations//applicati...",
+      "properties": {
+       "container": {
+        "description": "Resource container that owns the application.",
+        "type": "string"
+       },
+       "id": {
+        "description": "Application Id.",
+        "type": "string"
+       },
+       "location": {
+        "description": "Location associated with the Application.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "AppHubService": {
+      "description": "Metadata associated with an App Hub service.",
+      "properties": {
+       "criticalityType": {
+        "description": "Service criticality type Example: \"CRITICAL\"",
+        "type": "string"
+       },
+       "environmentType": {
+        "description": "Service environment type Example: \"DEV\"",
+        "type": "string"
+       },
+       "id": {
+        "description": "Service Id.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "AppHubWorkload": {
+      "description": "Metadata associated with an App Hub workload.",
+      "properties": {
+       "criticalityType": {
+        "description": "Workload criticality type Example: \"CRITICAL\"",
+        "type": "string"
+       },
+       "environmentType": {
+        "description": "Workload environment type Example: \"DEV\"",
+        "type": "string"
+       },
+       "id": {
+        "description": "Workload Id.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "HttpRequest": {
+      "description": "A common proto for logging HTTP requests.",
+      "properties": {
+       "cacheFillBytes": {
+        "description": "The number of HTTP response bytes inserted into cache.",
+        "format": "int64",
+        "type": "string"
+       },
+       "cacheHit": {
+        "description": "Whether or not an entity was served from cache (with or without validation).",
+        "type": "boolean"
+       },
+       "cacheLookup": {
+        "description": "Whether or not a cache lookup was attempted.",
+        "type": "boolean"
+       },
+       "cacheValidatedWithOriginServer": {
+        "description": "Whether or not the response was validated with the origin server before being served from cache.",
+        "type": "boolean"
+       },
+       "latency": {
+        "description": "The request processing latency on the server, from the time the request was received until the response was sent.",
+        "format": "google-duration",
+        "type": "string"
+       },
+       "protocol": {
+        "description": "Protocol used for the request.",
+        "type": "string"
+       },
+       "referer": {
+        "description": "The referer URL of the request, as defined in [HTTP/1.1 Header Field Definitions](https://datatracker.ietf.org/doc/html/rfc2616#section-14.36).",
+        "type": "string"
+       },
+       "remoteIp": {
+        "description": "The IP address (IPv4 or IPv6) of the client that issued the HTTP request.",
+        "type": "string"
+       },
+       "requestMethod": {
+        "description": "The request method.",
+        "type": "string"
+       },
+       "requestSize": {
+        "description": "The size of the HTTP request message in bytes, including the request headers and the request body.",
+        "format": "int64",
+        "type": "string"
+       },
+       "requestUrl": {
+        "description": "The scheme (http, https), the host name, the path and the query portion of the URL that was requested.",
+        "type": "string"
+       },
+       "responseSize": {
+        "description": "The size of the HTTP response message sent back to the client, in bytes, including the response headers and the response body.",
+        "format": "int64",
+        "type": "string"
+       },
+       "serverIp": {
+        "description": "The IP address (IPv4 or IPv6) of the origin server that the request was sent to.",
+        "type": "string"
+       },
+       "status": {
+        "description": "The response code indicating the status of response.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "userAgent": {
+        "description": "The user agent sent by the client.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "LogEntry": {
+      "description": "An individual entry in a log.",
+      "properties": {
+       "apphub": {
+        "$ref": "#/$defs/AppHub",
+        "description": "AppHub application metadata associated with this LogEntry.",
+        "readOnly": true
+       },
+       "apphubDestination": {
+        "$ref": "#/$defs/AppHub",
+        "description": "AppHub application metadata associated with the destination application.",
+        "readOnly": true
+       },
+       "apphubSource": {
+        "$ref": "#/$defs/AppHub",
+        "description": "AppHub application metadata associated with the source application.",
+        "readOnly": true
+       },
+       "errorGroups": {
+        "description": "The [Error Reporting](https://cloud.google.com/error-reporting) error groups associated with this LogEntry.",
+        "items": {
+         "$ref": "#/$defs/LogErrorGroup"
+        },
+        "readOnly": true,
+        "type": "array"
+       },
+       "httpRequest": {
+        "$ref": "#/$defs/HttpRequest",
+        "description": "Information about the HTTP request associated with this log entry, if applicable."
+       },
+       "insertId": {
+        "description": "A unique identifier for the log entry.",
+        "type": "string"
+       },
+       "jsonPayload": {
+        "additionalProperties": {
+         "description": "Properties of the object."
+        },
+        "description": "The log entry payload, represented as a structure that is expressed as a JSON object.",
+        "type": "object"
+       },
+       "labels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "A map of key, value pairs that provides additional information about the log entry.",
+        "type": "object"
+       },
+       "logName": {
+        "description": "The resource name of the log to which this log entry belongs: \"projects/[PROJECT_ID]/logs/[LOG_ID]\" \"organizations/[ORGANIZATION_ID]/logs/[LOG_ID]\" \"billingA...",
+        "type": "string"
+       },
+       "metadata": {
+        "$ref": "#/$defs/MonitoredResourceMetadata",
+        "deprecated": true,
+        "description": "This field is not used by Logging.",
+        "readOnly": true
+       },
+       "operation": {
+        "$ref": "#/$defs/LogEntryOperation",
+        "description": "Information about an operation associated with the log entry, if applicable."
+       },
+       "otel": {
+        "additionalProperties": {
+         "description": "Properties of the object."
+        },
+        "description": "The structured OpenTelemetry protocol payload.",
+        "type": "object"
+       },
+       "protoPayload": {
+        "additionalProperties": {
+         "description": "Properties of the object."
+        },
+        "description": "The log entry payload, represented as a protocol buffer.",
+        "type": "object"
+       },
+       "receiveTimestamp": {
+        "description": "The time the log entry was received by Logging.",
+        "format": "date-time",
+        "readOnly": true,
+        "type": "string"
+       },
+       "resource": {
+        "$ref": "#/$defs/MonitoredResource",
+        "description": "The monitored resource that produced this log entry."
+       },
+       "severity": {
+        "description": "The severity of the log entry.",
+        "enum": [
+         "DEFAULT",
+         "DEBUG",
+         "INFO",
+         "NOTICE",
+         "WARNING",
+         "ERROR",
+         "CRITICAL",
+         "ALERT",
+         "EMERGENCY"
+        ],
+        "type": "string",
+        "x-google-enum-descriptions": [
+         "(0) The log entry has no assigned severity level.",
+         "(100) Debug or trace information.",
+         "(200) Routine information, such as ongoing status or performance.",
+         "(300) Normal but significant events, such as start up, shut down, or a configuration change.",
+         "(400) Warning events might cause problems.",
+         "(500) Error events are likely to cause problems.",
+         "(600) Critical events cause more severe problems or outages.",
+         "(700) A person must take an action immediately.",
+         "(800) One or more systems are unusable."
+        ]
+       },
+       "sourceLocation": {
+        "$ref": "#/$defs/LogEntrySourceLocation",
+        "description": "Source code location information associated with the log entry, if any."
+       },
+       "spanId": {
+        "description": "The ID of the [Cloud Trace](https://docs.cloud.google.com/trace/docs) span associated with the current operation in which the log is being written.",
+        "type": "string"
+       },
+       "split": {
+        "$ref": "#/$defs/LogSplit",
+        "description": "Information indicating this LogEntry is part of a sequence of multiple log entries split from a single LogEntry."
+       },
+       "textPayload": {
+        "description": "The log entry payload, represented as a Unicode string (UTF-8).",
+        "type": "string"
+       },
+       "timestamp": {
+        "description": "The time the event described by the log entry occurred.",
+        "format": "date-time",
+        "type": "string"
+       },
+       "trace": {
+        "description": "The trace ID being written to [Cloud Trace](https://docs.cloud.google.com/trace/docs) in association with this log entry.",
+        "type": "string"
+       },
+       "traceSampled": {
+        "description": "The sampling decision of the span associated with the log entry at the time the log entry was created.",
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "LogEntryOperation": {
+      "description": "Additional information about a potentially long-running operation with which a log entry is associated.",
+      "properties": {
+       "first": {
+        "description": "Set this to True if this is the first log entry in the operation.",
+        "type": "boolean"
+       },
+       "id": {
+        "description": "An arbitrary operation identifier.",
+        "type": "string"
+       },
+       "last": {
+        "description": "Set this to True if this is the last log entry in the operation.",
+        "type": "boolean"
+       },
+       "producer": {
+        "description": "An arbitrary producer identifier.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "LogEntrySourceLocation": {
+      "description": "Additional information about the source code location that produced the log entry.",
+      "properties": {
+       "file": {
+        "description": "Source file name.",
+        "type": "string"
+       },
+       "function": {
+        "description": "Human-readable name of the function or method being invoked, with optional context such as the class or package name.",
+        "type": "string"
+       },
+       "line": {
+        "description": "Line within the source file.",
+        "format": "int64",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "LogErrorGroup": {
+      "description": "Contains metadata that associates the LogEntry to Error Reporting error groups.",
+      "properties": {
+       "id": {
+        "description": "The id is a unique identifier for a particular error group; it is the last part of the error group resource name: `/project/[PROJECT_ID]/errors/[ERROR_GROUP_...",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "LogSplit": {
+      "description": "Additional information used to correlate multiple log entries.",
+      "properties": {
+       "index": {
+        "description": "The index of this LogEntry in the sequence of split log entries.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "totalSplits": {
+        "description": "The total number of log entries that the original LogEntry was split into.",
+        "format": "int32",
+        "type": "integer"
+       },
+       "uid": {
+        "description": "A globally unique identifier for all log entries in a sequence of split log entries.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "MonitoredResource": {
+      "description": "An object representing a resource that can be used for monitoring, logging, billing, or other purposes.",
+      "properties": {
+       "labels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "Values for all of the labels listed in the associated monitored resource descriptor.",
+        "type": "object"
+       },
+       "type": {
+        "description": "The monitored resource type.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "MonitoredResourceMetadata": {
+      "description": "Auxiliary metadata for a MonitoredResource object.",
+      "properties": {
+       "systemLabels": {
+        "additionalProperties": {
+         "description": "Properties of the object."
+        },
+        "description": "Values for predefined system metadata labels.",
+        "type": "object"
+       },
+       "userLabels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "A map of user-defined metadata labels.",
+        "type": "object"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "description": "Result returned from `ListLogEntries`.",
+    "properties": {
+     "entries": {
+      "description": "A list of log entries.",
+      "items": {
+       "$ref": "#/$defs/LogEntry"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "description": "If there might be more results than those appearing in this response, then `nextPageToken` is included.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "Use this as the primary tool to list the log names in a Google Cloud project. This is useful for discovering what logs are available for a project.",
+   "inputSchema": {
+    "description": "The parameters to ListLogs.",
+    "properties": {
+     "pageSize": {
+      "description": "The maximum number of results to return from this request. Non-positive values are ignored.",
+      "format": "int32",
+      "type": "integer"
+     },
+     "pageToken": {
+      "description": "If present, then retrieve the next batch of results from the preceding call to this method. `pageToken` must be the value of `nextPageToken` from the previous response.",
+      "type": "string"
+     },
+     "parent": {
+      "description": "The resource name to list logs for: * `projects/[PROJECT_ID]` * `organizations/[ORGANIZATION_ID]` * `billingAccounts/[BILLING_ACCOUNT_ID]` * `folders/[FOLDER_ID]`",
+      "type": "string"
+     },
+     "resourceNames": {
+      "description": "List of resource names to list logs for: * `projects/[PROJECT_ID]/locations/[LOCATION_ID]/buckets/[BUCKET_ID]/views/[VIEW_ID]` * `organizations/[ORGANIZATION_ID]/locations/[LOCATION_ID]/buckets/[BUCKET_ID]/views/[VIEW_ID]` * `billingAcco...",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "parent"
+    ],
+    "type": "object"
+   },
+   "name": "list_log_names",
+   "outputSchema": {
+    "description": "Result returned from ListLogs.",
+    "properties": {
+     "logNames": {
+      "description": "A list of log names.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "description": "If there might be more results than those appearing in this response, then `nextPageToken` is included.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ ],
+ "url": "https://logging.googleapis.com/mcp"
+}

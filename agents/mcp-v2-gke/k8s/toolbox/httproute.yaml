@@ -1,0 +1,88 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Toolbox behind the internal Gateway that k8s/fleet-ops creates (mcp-internal
+# in the fleet-ops namespace). The Gateway takes routes from namespaces labeled
+# mcp-v2/gateway=allowed, which includes toolbox (k8s/namespaces.yaml).
+#
+# Clients call http://GATEWAY_ADDRESS/toolbox/mcp. The load balancer rewrites
+# the prefix to /mcp/sre, the path where Toolbox serves the toolset "sre"
+# (toolbox/tools.yaml), and keeps the Host header. fleet-ops keeps /mcp: the
+# longer /toolbox/mcp prefix and the fleet-ops prefix don't overlap.
+#
+# To route without a URL rewrite, deploy with TOOLBOX_ROUTE=prefix:
+# make deploy-toolbox then replaces this rule with a plain PathPrefix match on
+# /mcp/sre and no filter. That prefix is longer than the fleet-ops /mcp prefix,
+# so it takes precedence for Toolbox's own path, and clients call
+# http://GATEWAY_ADDRESS/mcp/sre (make smoke-toolbox, make stateless-test and
+# make deploy-agent read the same setting).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: toolbox
+  namespace: toolbox
+spec:
+  parentRefs:
+    - name: mcp-internal
+      namespace: fleet-ops
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /toolbox/mcp
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /mcp/sre
+      backendRefs:
+        - name: toolbox
+          port: 5000
+---
+# The load balancer checks /healthz, which Toolbox answers once it has
+# connected to the database, whatever the Host header says.
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: toolbox
+  namespace: toolbox
+spec:
+  default:
+    checkIntervalSec: 5
+    timeoutSec: 3
+    healthyThreshold: 1
+    unhealthyThreshold: 2
+    config:
+      type: HTTP
+      httpHealthCheck:
+        port: 5000
+        requestPath: /healthz
+  targetRef:
+    group: ""
+    kind: Service
+    name: toolbox
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: toolbox
+  namespace: toolbox
+spec:
+  default:
+    timeoutSec: 60
+  targetRef:
+    group: ""
+    kind: Service
+    name: toolbox

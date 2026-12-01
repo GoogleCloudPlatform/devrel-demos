@@ -1,0 +1,39 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# MCP Toolbox for Databases: two stateless replicas in front of the runbook
+# database on Cloud SQL, reached only through the internal Gateway that
+# k8s/fleet-ops creates, at the path /toolbox/mcp. Resources set their own
+# namespace, because the RBAC for the stateless proof names a service account
+# in the agent namespace.
+#
+# Not deployable as is: make deploy-toolbox writes an overlay in
+# out/deploy/toolbox that adds toolbox/tools.yaml as the toolbox-config
+# ConfigMap, the project and region Toolbox reads from its environment, the
+# Gateway address for --allowed-hosts, and the Workload Identity annotation.
+# The Job templates in jobs/ are not part of this kustomization; make seed and
+# make stateless-test fill them in.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      series: mcp-v2
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - serviceaccount.yaml
+  - toolbox.yaml
+  - networkpolicy.yaml
+  - httproute.yaml
+  - rbac.yaml

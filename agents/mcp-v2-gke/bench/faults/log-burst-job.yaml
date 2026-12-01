@@ -1,0 +1,68 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Template for fault state D: a Job that writes exactly __N__ structured error log
+# lines. state-d-log-burst.sh fills in __NAME__ (also the burst_id), __IMAGE__ and
+# __N__; this file is not part of any kustomization.
+#
+# backoffLimit 0 and restartPolicy Never mean the lines are written once: a retry
+# would write a second copy and break the exact counts. The summary line with the
+# counts goes to the termination message instead of the logs, so the answer to the
+# log-counting task never reaches Cloud Logging.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: __NAME__
+  namespace: apps
+  labels:
+    app: log-burst
+    series: mcp-v2
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app: log-burst
+        series: mcp-v2
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: log-burst
+          image: __IMAGE__
+          command: ["/app/loadgen"]
+          args:
+            - --burst-logs=__N__
+            - --burst-id=__NAME__
+            - --burst-rate=50
+            - --summary-file=/dev/termination-log
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

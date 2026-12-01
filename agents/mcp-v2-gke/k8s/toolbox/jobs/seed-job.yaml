@@ -1,0 +1,140 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Template for the seed Job (make seed): psql applies toolbox/seed.sql, which
+# make seed puts in the toolbox-seed ConfigMap, to the runbooks database. It
+# logs in as the built-in postgres user with the password from the
+# cloudsql-postgres Secret (infra/60-cloudsql.sh); psql never prints it.
+#
+# The Cloud SQL Auth Proxy runs as a native sidecar (an init container with
+# restartPolicy Always): psql starts once the proxy's startup probe passes, and
+# the proxy stops when psql exits. The proxy listens on 127.0.0.1 only, and
+# authorizes the connection as the pod's Workload Identity (the toolbox Google
+# service account has roles/cloudsql.client); the database login itself is the
+# postgres user's password, so no IAM database user is involved here.
+# tools/seed_toolbox.sh fills in the Job name, the instance connection name
+# and the database user that gets read access (the placeholders in capitals);
+# this file is not part of any kustomization.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: __NAME__
+  namespace: toolbox
+  labels:
+    app: toolbox-seed
+    series: mcp-v2
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: toolbox-seed
+        series: mcp-v2
+    spec:
+      serviceAccountName: toolbox
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.0
+          restartPolicy: Always
+          args:
+            - --port=5432
+            - --health-check
+            # The kubelet probes the pod IP. The database listener stays on
+            # 127.0.0.1 (the default --address).
+            - --http-address=0.0.0.0
+            - --http-port=9090
+            - --structured-logs
+            - --exit-zero-on-sigterm
+            - __INSTANCE__
+          ports:
+            - name: health
+              containerPort: 9090
+          startupProbe:
+            httpGet:
+              path: /startup
+              port: health
+            periodSeconds: 1
+            failureThreshold: 60
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: seed
+          image: postgres:17.12-alpine
+          command: ["psql"]
+          args:
+            - --no-psqlrc
+            - --set=ON_ERROR_STOP=1
+            - --set=iam_user=__IAM_USER__
+            - --file=/seed/seed.sql
+          env:
+            - name: PGHOST
+              value: 127.0.0.1
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: runbooks
+            - name: PGUSER
+              value: postgres
+            # The proxy encrypts the connection to Cloud SQL; this hop stays
+            # inside the pod.
+            - name: PGSSLMODE
+              value: disable
+            - name: PGCONNECT_TIMEOUT
+              value: "15"
+            - name: PGAPPNAME
+              value: toolbox-seed
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cloudsql-postgres
+                  key: password
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          volumeMounts:
+            - name: seed
+              mountPath: /seed
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: seed
+          configMap:
+            name: toolbox-seed

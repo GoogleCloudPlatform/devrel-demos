@@ -1,0 +1,19 @@
+# Pinned tools for local checks and the read-only smoke scripts (make venv).
+pytest==9.1.1
+PyYAML==6.0.3
+shellcheck-py==0.11.0.1
+# Type checks of the generated code-mode stubs (agent/tests/test_stubgen.py).
+mypy==2.4.1
+# PNG charts in the benchmark report (bench/report.py), with their dependencies;
+# packaging, python-dateutil and tzdata come pinned through agent/requirements.txt.
+matplotlib==3.11.2
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.67.0
+kiwisolver==1.5.1
+numpy==2.5.4
+pillow==13.0.0
+pyparsing==3.3.3
+# The agent's pinned dependencies (mcp, httpx2, google-auth, requests, ADK, ...),
+# for the agent tests and the smoke scripts.
+-r ../agent/requirements.txt

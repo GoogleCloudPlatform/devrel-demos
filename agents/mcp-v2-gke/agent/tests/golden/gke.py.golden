@@ -1,0 +1,283 @@
+"""Typed stubs for the read tools of GKE. Generated from the server's tools/list."""
+
+from __future__ import annotations
+
+from typing import Any, Literal, NotRequired, TypedDict
+
+from ._bridge import call as _call
+
+__all__ = ["check_k8s_auth", "describe_k8s_resource", "get_cluster", "get_k8s_cluster_info", "get_k8s_logs", "get_k8s_resource", "get_k8s_rollout_status", "get_k8s_version", "get_node_pool", "get_operation", "list_clusters", "list_k8s_api_resources", "list_k8s_events", "list_node_pools", "list_operations"]
+
+
+class APIGroupDiscovery(TypedDict, total=False):
+    name: str
+    preferredVersion: str
+    versions: list[str]
+
+
+class CheckK8sAuthResult(TypedDict, total=False):
+    """Response for checking authorization for a Kubernetes resource."""
+    errors: list[Status]  # Errors encountered during auth check.
+    result: str  # The result of auth can-i check.
+
+
+class DescribeK8sResourceResult(TypedDict, total=False):
+    """Response message for KubeDescribe."""
+    description: str  # The description of the resource.
+    errors: list[Status]  # Errors encountered during description retrieval.
+
+
+class GetClusterResult(TypedDict, total=False):
+    """Response for returned cluster object in JSON format."""
+    cluster: Any  # Decoded from the JSON string the server returns.
+    errors: list[Status]  # Errors encountered during cluster retrieval.
+
+
+class GetK8sClusterInfoResult(TypedDict, total=False):
+    """Response message for KubeClusterInfo."""
+    clusterInfo: str  # The cluster info of the resource.
+    errors: list[Status]  # Errors encountered during cluster info retrieval.
+
+
+class GetK8sLogsResult(TypedDict, total=False):
+    """KubeLogsResponse is the response message for retrieving Kubernetes logs."""
+    errors: list[Status]  # Errors encountered during log retrieval.
+    logs: str  # The logs from the resources.
+
+
+class GetK8sResourceResult(TypedDict, total=False):
+    """Response for retrieving Kubernetes resources."""
+    errors: list[Status]  # Errors encountered during retrieval.
+    nextPageToken: str  # A token, which can be sent as `page_token` to retrieve the next page.
+    output: Any  # Decoded from the JSON string the server returns.
+
+
+class GetK8sRolloutStatusResult(TypedDict, total=False):
+    """Response for checking rollout status of a Kubernetes resource."""
+    errors: list[Status]  # Errors encountered during rollout status check.
+    result: str  # The result of the rollout status check.
+
+
+class GetK8sVersionResult(TypedDict, total=False):
+    """KubeVersionResponse is the response message for retrieving Kubernetes server version."""
+    errors: list[Status]  # Errors encountered during version retrieval.
+    serverVersion: str  # The server version.
+
+
+class GetNodePoolResult(TypedDict, total=False):
+    """Response for returned node pool object in JSON format."""
+    errors: list[Status]  # Errors encountered during node pool retrieval.
+    nodePool: Any  # Decoded from the JSON string the server returns.
+
+
+class GetOperationResult(TypedDict, total=False):
+    """MCPOperation wraps the GKE Operation with an errors field."""
+    errors: list[Status]  # Errors encountered during the operation.
+    operation: Any  # Decoded from the JSON string the server returns.
+
+
+class ListClustersResult(TypedDict, total=False):
+    """Response for listing clusters in JSON format."""
+    clusters: list[Any]  # Decoded from the JSON string the server returns.
+    errors: list[Status]  # Errors encountered during cluster listing.
+
+
+class ListK8sApiResourcesResult(TypedDict, total=False):
+    """APIGroupDiscoveryList is a list of API group discovery."""
+    errors: list[Status]  # Errors encountered during discovery.
+    groups: list[APIGroupDiscovery]  # The list of API group discovery.
+
+
+class ListK8sEventsResult(TypedDict, total=False):
+    """Response message for KubeEvents."""
+    errors: list[Status]  # Errors encountered during events retrieval.
+    events: str  # The events in string format.
+
+
+class ListNodePoolsResult(TypedDict, total=False):
+    """Response for listing node pools in JSON format."""
+    errors: list[Status]  # Errors encountered during node pool listing.
+    nodePools: list[Any]  # Decoded from the JSON string the server returns.
+
+
+class ListOperationsResult(TypedDict, total=False):
+    """MCPListOperationsResponse wraps the list of operations with an errors field."""
+    errors: list[Status]  # Errors encountered during operations listing.
+    operations: list[Any]  # Decoded from the JSON string the server returns.
+
+
+class Status(TypedDict, total=False):
+    code: int
+    details: list[dict[str, Any]]
+    message: str
+
+
+def check_k8s_auth(*, parent: str, resourceType: str, verb: str, namespace: str | None = None, resource: str | None = None) -> CheckK8sAuthResult:
+    """Checks whether an action is allowed on a Kubernetes resource.
+
+    Args:
+      parent: The cluster to check authorization against. Format: projects/{project}/locations/{location}/clusters/{cluster}
+      resourceType: The type of resource to check. e.g. "pods", "deployments", "services".
+      verb: The verb to check. e.g. "get", "list", "watch", "create", "update", "patch", "delete".
+      namespace: The namespace of the resource. If not specified, "default" is used for namespace-scoped resources.
+      resource: The name of the resource to check.
+    """
+    return _call("gke", "check_k8s_auth", {"parent": parent, "resourceType": resourceType, "verb": verb, "namespace": namespace, "resource": resource})
+
+
+def describe_k8s_resource(*, parent: str, resourceType: str, labelSelector: str | None = None, name: str | None = None, namespace: str | None = None) -> DescribeK8sResourceResult:
+    """Shows the details of a specific Kubernetes resource.
+
+    Args:
+      parent: The parent cluster.
+      resourceType: The type of the resource.
+      labelSelector: A label selector to filter resources.
+      name: The name of the resource.
+      namespace: The namespace of the resource.
+    """
+    return _call("gke", "describe_k8s_resource", {"parent": parent, "resourceType": resourceType, "labelSelector": labelSelector, "name": name, "namespace": namespace})
+
+
+def get_cluster(*, name: str, readMask: str | None = None) -> GetClusterResult:
+    """Gets the details of a specific GKE cluster.
+
+    Args:
+      name: The name (project, location, cluster) of the cluster to retrieve. Specified in the format `projects/*/locations/*/clusters/*`.
+      readMask: The field mask to specify the fields to be returned in the response. Use a single "*" to get all fields.
+    """
+    return _call("gke", "get_cluster", {"name": name, "readMask": readMask})
+
+
+def get_k8s_cluster_info(*, parent: str) -> GetK8sClusterInfoResult:
+    """Gets cluster endpoint information.
+
+    Args:
+      parent: The parent cluster. Format: projects/{project}/locations/{location}/clusters/{cluster}
+    """
+    return _call("gke", "get_k8s_cluster_info", {"parent": parent})
+
+
+def get_k8s_logs(*, name: str, parent: str, allContainers: bool | None = None, container: str | None = None, namespace: str | None = None, previous: bool | None = None, since: str | None = None, sinceTime: str | None = None, tail: str | None = None, timestamps: bool | None = None) -> GetK8sLogsResult:
+    """Gets logs from a Kubernetes container in a pod.
+
+    Args:
+      name: The name of the resource to retrieve logs from. This can be a pod name (e.g. "my-pod") or a type/name (e.g. "deployment/my-deployment").
+      parent: The cluster to retrieve logs from. Format: projects/{project}/locations/{location}/clusters/{cluster}
+      allContainers: If true, retrieve logs from all containers in the pod.
+      container: The name of the container to retrieve logs from. If not specified, logs from the first container are returned.
+      namespace: The namespace of the resource. If not specified, "default" is used.
+      previous: If true, retrieve logs from the previous instantiation of the container.
+      since: Retrieve logs since this duration ago (e.g. "1h", "10m"). Only one of this field or sinceTime should be set.
+      sinceTime: Retrieve logs since this time (RFC3339). e.g. "2024-08-30T06:00:00Z".
+      tail: The number of lines from the end of the logs to show.
+      timestamps: If true, include timestamps in the log output.
+    """
+    return _call("gke", "get_k8s_logs", {"name": name, "parent": parent, "allContainers": allContainers, "container": container, "namespace": namespace, "previous": previous, "since": since, "sinceTime": sinceTime, "tail": tail, "timestamps": timestamps})
+
+
+def get_k8s_resource(*, parent: str, resourceType: str, customColumns: str | None = None, fieldSelector: str | None = None, labelSelector: str | None = None, name: str | None = None, namespace: str | None = None, outputFormat: Literal["OUTPUT_FORMAT_UNSPECIFIED", "TABLE", "WIDE", "YAML", "JSON"] | None = None, pageSize: int | None = None, pageToken: str | None = None) -> GetK8sResourceResult:
+    """Gets one or more Kubernetes resources from a cluster.
+
+    Args:
+      parent: The cluster, which owns this collection of resources. Format: projects/{project}/locations/{location}/clusters/{cluster}
+      resourceType: The type of resource to retrieve. Kubernetes resource/kind name in singular form, lower case.
+      customColumns: Custom columns to display in table output. Accepts either kubectl custom-columns format (e.g., "NAME:.metadata.name,IMAGE:.spec.containers[*].image") or comma-separated field names (e.g., "metadata...
+      fieldSelector: A field selector to filter resources.
+      labelSelector: A label selector to filter resources.
+      name: The name of the resource to retrieve. If not specified, all resources of the given type are returned.
+      namespace: The namespace of the resource. If not specified, all namespaces are searched.
+      outputFormat: The output format. One of: (table, wide, yaml, json).
+      pageSize: The maximum number of resources to return. If not specified, 500 is used.
+      pageToken: A page token, received from a previous `GetK8SResource` call. Provide this to retrieve the subsequent page of resources when listing resources.
+    """
+    return _call("gke", "get_k8s_resource", {"parent": parent, "resourceType": resourceType, "customColumns": customColumns, "fieldSelector": fieldSelector, "labelSelector": labelSelector, "name": name, "namespace": namespace, "outputFormat": outputFormat, "pageSize": pageSize, "pageToken": pageToken})
+
+
+def get_k8s_rollout_status(*, name: str, parent: str, resourceType: str, namespace: str | None = None) -> GetK8sRolloutStatusResult:
+    """Checks the current rollout status of a Kubernetes resource.
+
+    Args:
+      name: The name of the resource to check.
+      parent: The cluster to check rollout status in. Format: projects/{project}/locations/{location}/clusters/{cluster}
+      resourceType: The type of resource to check. e.g. "deployment", "daemonset", "statefulset".
+      namespace: The namespace of the resource. If not specified, "default" is used for namespace-scoped resources.
+    """
+    return _call("gke", "get_k8s_rollout_status", {"name": name, "parent": parent, "resourceType": resourceType, "namespace": namespace})
+
+
+def get_k8s_version(*, parent: str) -> GetK8sVersionResult:
+    """Retrieves Kubernetes client and server versions for a given cluster.
+
+    Args:
+      parent: The cluster to get version information from, in the format `projects/*/locations/*/clusters/*`.
+    """
+    return _call("gke", "get_k8s_version", {"parent": parent})
+
+
+def get_node_pool(*, name: str) -> GetNodePoolResult:
+    """Gets the details of a specific node pool within a GKE cluster.
+
+    Args:
+      name: The name (project, location, cluster, node pool id) of the node pool to get. Specified in the format `projects/*/locations/*/clusters/*/nodePools/*`.
+    """
+    return _call("gke", "get_node_pool", {"name": name})
+
+
+def get_operation(*, name: str) -> GetOperationResult:
+    """Gets the details of a specific GKE operation.
+
+    Args:
+      name: The name (project, location, operation id) of the operation to get. Specified in the format `projects/*/locations/*/operations/*`.
+    """
+    return _call("gke", "get_operation", {"name": name})
+
+
+def list_clusters(*, parent: str, readMask: str | None = None) -> ListClustersResult:
+    """Lists GKE clusters in a given project and location.
+
+    Args:
+      parent: The parent (project and location) where the clusters will be listed. Specified in the format `projects/*/locations/*`.
+      readMask: The field mask to specify the fields to be returned in the response. Use a single "*" to get all fields.
+    """
+    return _call("gke", "list_clusters", {"parent": parent, "readMask": readMask})
+
+
+def list_k8s_api_resources(*, parent: str) -> ListK8sApiResourcesResult:
+    """Retrieves the available API groups and resources from a Kubernetes cluster.
+
+    Args:
+      parent: The cluster, which owns this collection of resource types. Format: projects/{project}/locations/{location}/clusters/{cluster}
+    """
+    return _call("gke", "list_k8s_api_resources", {"parent": parent})
+
+
+def list_k8s_events(*, parent: str, allNamespaces: bool | None = None, limit: str | None = None, name: str | None = None, namespace: str | None = None, resourceType: str | None = None) -> ListK8sEventsResult:
+    """Retrieves events from a Kubernetes cluster.
+
+    Args:
+      parent: The parent cluster. Format: projects/{project}/locations/{location}/clusters/{cluster}
+      allNamespaces: If true, retrieve events from all namespaces.
+      limit: The maximum number of events to return. If not specified, 500 is used.
+      name: The name of the resource to retrieve events for.
+      namespace: The namespace of the resource. If not specified and all_namespaces is false, "default" is used.
+      resourceType: The type of the resource to retrieve events for.
+    """
+    return _call("gke", "list_k8s_events", {"parent": parent, "allNamespaces": allNamespaces, "limit": limit, "name": name, "namespace": namespace, "resourceType": resourceType})
+
+
+def list_node_pools(*, parent: str) -> ListNodePoolsResult:
+    """Lists the node pools for a specific GKE cluster.
+
+    Args:
+      parent: The parent (project, location, cluster name) where the node pools will be listed. Specified in the format `projects/*/locations/*/clusters/*`.
+    """
+    return _call("gke", "list_node_pools", {"parent": parent})
+
+
+def list_operations(*, parent: str) -> ListOperationsResult:
+    """Lists GKE operations in a given project and location.
+
+    Args:
+      parent: The parent (project and location) where the operations will be listed. Specified in the format `projects/*/locations/*`.
+    """
+    return _call("gke", "list_operations", {"parent": parent})

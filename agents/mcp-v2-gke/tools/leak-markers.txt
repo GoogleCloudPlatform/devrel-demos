@@ -1,0 +1,21 @@
+# One regular expression per line. tools/leak_check.py fails if any of them
+# matches a file in the sample. Lines starting with # are comments.
+# Markers you'd rather not publish (your account name, internal names) go in
+# .secrets/leak-markers.txt, which is gitignored; leak_check.py reads it too.
+
+# Internal references
+\[INTERNAL\]
+\bConfidential\b
+(?<![A-Za-z0-9_./~-])go/[A-Za-z0-9][A-Za-z0-9_-]*
+(?<![A-Za-z0-9_./~-])b/[0-9]{5,}
+(?i)corp\.google\.com
+\[\[VERIFY
+
+# Work email addresses
+[A-Za-z0-9._%+-]+@google\.com
+
+# Credentials
+ya29\.[0-9A-Za-z_-]+
+AIza[0-9A-Za-z_-]{30,}
+-----BEGIN [A-Z ]*PRIVATE KEY-----
+"private_key":

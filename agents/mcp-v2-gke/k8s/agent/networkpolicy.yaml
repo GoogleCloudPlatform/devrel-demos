@@ -1,0 +1,40 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Only code-runner sandboxes reach the tool bridge, and nothing in the cluster
+# reaches adk web: it listens on the pod's loopback address, which kubectl
+# port-forward and kubectl exec use. Kubelet probes reach the bridge's
+# /healthz from the node.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sre-agent-bridge-from-sandboxes
+  namespace: agent
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: sre-agent
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: sandbox
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: code-runner
+      ports:
+        - protocol: TCP
+          port: 9000

@@ -1,0 +1,99 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Template for proof S1: an approval asked by one fleet-ops-write replica and
+# applied by another after the first is deleted, plus refusals of missing,
+# wrong-audience, tampered and expired credentials. The plan scales chat-api to
+# the replica count it already has, so nothing in the fleet changes.
+# bench/stateless/stateless-test.sh fills in the Job name, the image, the
+# Gateway URL and the replica count (the placeholders in capitals); this file is
+# not part of any kustomization.
+#
+# Tokens: the projected one with audience fleet-ops-write, which fleet-ops
+# accepts; a projected one for another audience, which fleet-ops must refuse;
+# and the default service account token, which S1 uses only for the Kubernetes
+# API (deleting the pod) and never sends to fleet-ops.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: __NAME__
+  namespace: agent
+  labels:
+    app: stateless-test
+    proof: s1
+    series: mcp-v2
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: stateless-test
+        proof: s1
+        series: mcp-v2
+    spec:
+      serviceAccountName: stateless-test
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: s1
+          image: __IMAGE__
+          command: ["/app/mcpload", "s1"]
+          args:
+            - --url=__URL__
+            - --token-file=/var/run/secrets/fleet-ops/token
+            - --other-audience-token-file=/var/run/secrets/other-audience/token
+            - --service=chat-api
+            - --replicas=__REPLICAS__
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          volumeMounts:
+            - name: fleet-ops-token
+              mountPath: /var/run/secrets/fleet-ops
+              readOnly: true
+            - name: other-audience-token
+              mountPath: /var/run/secrets/other-audience
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: fleet-ops-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: fleet-ops-write
+                  expirationSeconds: 3600
+                  path: token
+        - name: other-audience-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: not-fleet-ops
+                  expirationSeconds: 3600
+                  path: token

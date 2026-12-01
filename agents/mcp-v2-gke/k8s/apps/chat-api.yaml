@@ -1,0 +1,109 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# chat-api: the HTTP API in front of gemma-serve. CACHE_MAX_ITEMS is the fault
+# knob for state C: 0 makes the response cache unbounded, and under load the pods
+# grow past the 128Mi limit and are OOMKilled.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-api
+  labels:
+    app: chat-api
+  annotations:
+    # Copied to each new ReplicaSet, so it shows in kubectl rollout history.
+    kubernetes.io/change-cause: initial deploy
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: chat-api
+  template:
+    metadata:
+      labels:
+        app: chat-api
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: chat-api
+          image: fleet
+          command: ["/app/chat-api"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: VLLM_URL
+              value: http://gemma-serve.inference.svc.cluster.local:8000
+            # The model name vLLM serves (its --model value in k8s/inference/gemma-serve.yaml).
+            - name: MODEL_NAME
+              value: google/gemma-4-E2B-it
+            - name: CACHE_MAX_ITEMS
+              value: "64"
+            - name: CACHE_ITEM_KB
+              value: "256"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          lifecycle:
+            # Keep serving for a few seconds after the pod is marked for deletion,
+            # while the Service stops sending it new connections, so a rollout
+            # doesn't show up as connection errors at loadgen.
+            preStop:
+              sleep:
+                seconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chat-api
+  labels:
+    app: chat-api
+spec:
+  selector:
+    app: chat-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

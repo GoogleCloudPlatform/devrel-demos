@@ -1,0 +1,148 @@
+"""Typed stubs for the read tools of Cloud Logging. Generated from the server's tools/list."""
+
+from __future__ import annotations
+
+from typing import Any, Literal, NotRequired, TypedDict
+
+from ._bridge import call as _call
+
+__all__ = ["list_log_entries", "list_log_names"]
+
+
+class AppHub(TypedDict, total=False):
+    application: AppHubApplication
+    service: AppHubService
+    workload: AppHubWorkload
+
+
+class AppHubApplication(TypedDict, total=False):
+    container: str
+    id: str
+    location: str
+
+
+class AppHubService(TypedDict, total=False):
+    criticalityType: str
+    environmentType: str
+    id: str
+
+
+class AppHubWorkload(TypedDict, total=False):
+    criticalityType: str
+    environmentType: str
+    id: str
+
+
+class HttpRequest(TypedDict, total=False):
+    cacheFillBytes: str
+    cacheHit: bool
+    cacheLookup: bool
+    cacheValidatedWithOriginServer: bool
+    latency: str
+    protocol: str
+    referer: str
+    remoteIp: str
+    requestMethod: str
+    requestSize: str
+    requestUrl: str
+    responseSize: str
+    serverIp: str
+    status: int
+    userAgent: str
+
+
+class ListLogEntriesResult(TypedDict, total=False):
+    """Result returned from `ListLogEntries`."""
+    entries: list[LogEntry]  # A list of log entries.
+    nextPageToken: str  # If there might be more results than those appearing in this response,...
+
+
+class ListLogNamesResult(TypedDict, total=False):
+    """Result returned from ListLogs."""
+    logNames: list[str]  # A list of log names.
+    nextPageToken: str  # If there might be more results than those appearing in this response,...
+
+
+class LogEntry(TypedDict, total=False):
+    apphub: AppHub
+    apphubDestination: AppHub
+    apphubSource: AppHub
+    errorGroups: list[LogErrorGroup]
+    httpRequest: HttpRequest
+    insertId: str
+    jsonPayload: dict[str, Any]
+    labels: dict[str, str]
+    logName: str
+    metadata: MonitoredResourceMetadata
+    operation: LogEntryOperation
+    otel: dict[str, Any]
+    protoPayload: dict[str, Any]
+    receiveTimestamp: str
+    resource: MonitoredResource
+    severity: Literal["DEFAULT", "DEBUG", "INFO", "NOTICE", "WARNING", "ERROR", "CRITICAL", "ALERT", "EMERGENCY"]
+    sourceLocation: LogEntrySourceLocation
+    spanId: str
+    split: LogSplit
+    textPayload: str
+    timestamp: str
+    trace: str
+    traceSampled: bool
+
+
+class LogEntryOperation(TypedDict, total=False):
+    first: bool
+    id: str
+    last: bool
+    producer: str
+
+
+class LogEntrySourceLocation(TypedDict, total=False):
+    file: str
+    function: str
+    line: str
+
+
+class LogErrorGroup(TypedDict, total=False):
+    id: str
+
+
+class LogSplit(TypedDict, total=False):
+    index: int
+    totalSplits: int
+    uid: str
+
+
+class MonitoredResource(TypedDict, total=False):
+    labels: dict[str, str]
+    type: str
+
+
+class MonitoredResourceMetadata(TypedDict, total=False):
+    systemLabels: dict[str, Any]
+    userLabels: dict[str, str]
+
+
+def list_log_entries(*, resourceNames: list[str], filter: str | None = None, orderBy: str | None = None, pageSize: int | None = None, pageToken: str | None = None, projectIds: list[str] | None = None) -> ListLogEntriesResult:
+    """Use this as the primary tool to search and retrieve log entries from Google Cloud Logging.
+
+    Args:
+      resourceNames: Names of one or more parent resources from which to retrieve log entries. Resources may either be resource containers or specific `LogViews`.
+      filter: A filter that chooses which log entries to return. For more information, see [Logging query language] (https://docs.cloud.google.com/logging/docs/view/logging-query-language).
+      orderBy: How the results should be sorted. Presently, the only permitted values are `"timestamp asc"` (default) and `"timestamp desc"`.
+      pageSize: The maximum number of results to return from this request. Default is 50.
+      pageToken: If present, then retrieve the next batch of results from the preceding call to this method. `page_token` must be the value of `next_page_token` from the previous response.
+      projectIds: Use `resource_names` instead. One or more project identifiers or project numbers from which to retrieve log entries.
+    """
+    return _call("logging", "list_log_entries", {"resourceNames": resourceNames, "filter": filter, "orderBy": orderBy, "pageSize": pageSize, "pageToken": pageToken, "projectIds": projectIds})
+
+
+def list_log_names(*, parent: str, pageSize: int | None = None, pageToken: str | None = None, resourceNames: list[str] | None = None) -> ListLogNamesResult:
+    """Use this as the primary tool to list the log names in a Google Cloud project.
+
+    Args:
+      parent: The resource name to list logs for: * `projects/[PROJECT_ID]` * `organizations/[ORGANIZATION_ID]` * `billingAccounts/[BILLING_ACCOUNT_ID]` * `folders/[FOLDER_ID]`
+      pageSize: The maximum number of results to return from this request. Non-positive values are ignored.
+      pageToken: If present, then retrieve the next batch of results from the preceding call to this method. `pageToken` must be the value of `nextPageToken` from the previous response.
+      resourceNames: List of resource names to list logs for: * `projects/[PROJECT_ID]/locations/[LOCATION_ID]/buckets/[BUCKET_ID]/views/[VIEW_ID]` * `organizations/[ORGANIZATION_ID]/locations/[LOCATION_ID]/buckets/[BU...
+    """
+    return _call("logging", "list_log_names", {"parent": parent, "pageSize": pageSize, "pageToken": pageToken, "resourceNames": resourceNames})
