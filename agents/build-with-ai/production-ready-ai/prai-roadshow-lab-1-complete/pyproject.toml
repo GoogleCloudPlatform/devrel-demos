@@ -13,7 +13,7 @@ dependencies = [
     "fastapi>=0.133.0,<1.0.0",
     "uvicorn>=0.40.0,<1.0.0",
     "psycopg2-binary>=2.9.0,<3.0.0",
-    "a2a-sdk==0.3.*",
+    "a2a-sdk[http-server]==0.3.*",
 ]
 
 requires-python = ">=3.11,<3.14"

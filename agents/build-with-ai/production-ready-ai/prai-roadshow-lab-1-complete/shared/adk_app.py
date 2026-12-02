@@ -195,41 +195,6 @@ def main(
     reload = False
     reload_agents = False
 
-    folders_to_delete = []
-    files_to_delete = []
-
-    if a2a:
-        from pathlib import Path
-        from a2a.types import AgentCapabilities
-        from google.adk.a2a.utils.agent_card_builder import AgentCardBuilder
-        from google.adk.cli.utils.agent_loader import AgentLoader
-        from google.adk.apps import App
-
-        loader = AgentLoader(agents_dir)
-        agents = loader.list_agents()
-        if len(agents) == 0:
-            agents = ["agent"]
-        for agent_name in agents:
-            agent_card_dir = Path(agents_dir) / agent_name
-            if not agent_card_dir.exists():
-                agent_card_dir.mkdir(exist_ok=True)
-                folders_to_delete.append(agent_card_dir)
-            card_file = agent_card_dir / "agent.json"
-            if card_file.exists():
-                continue
-            files_to_delete.append(card_file)
-            agent = loader.load_agent(agent_name)
-            if isinstance(agent, App):
-                agent = agent.root_agent
-            card_builder = AgentCardBuilder(
-                agent=agent,
-                rpc_url=f"http://127.0.0.1/a2a/{agent_name}",
-                capabilities=AgentCapabilities(streaming=True)
-            )
-            agent_card = asyncio.run(card_builder.build())
-            card_json = agent_card.model_dump_json(indent=2)
-            card_file.write_text(card_json)
-
     app = fast_api.get_fast_api_app(
         agents_dir=agents_dir,
         session_service_uri=session_service_uri,
@@ -240,7 +205,7 @@ def main(
         web=with_web_ui or False,
         trace_to_cloud=trace_to_cloud,
         otel_to_cloud=otel_to_cloud,
-        a2a=a2a,
+        a2a=False,
         host=host,
         port=port,
         url_prefix=url_prefix,
@@ -248,16 +213,68 @@ def main(
         extra_plugins=extra_plugins,
     )
     if a2a:
+        from a2a.server.tasks import (
+            InMemoryPushNotificationConfigStore,
+            InMemoryTaskStore,
+        )
+        from a2a.types import AgentCapabilities
+        from google.adk.a2a import _compat
+        from google.adk.a2a.executor.a2a_agent_executor import A2aAgentExecutor
+        from google.adk.a2a.utils.agent_card_builder import AgentCardBuilder
+        from google.adk.apps import App
+        from google.adk.artifacts.in_memory_artifact_service import (
+            InMemoryArtifactService,
+        )
+        from google.adk.cli.utils.agent_loader import AgentLoader
+        from google.adk.memory.in_memory_memory_service import (
+            InMemoryMemoryService,
+        )
+        from google.adk.runners import Runner
+        from google.adk.sessions.in_memory_session_service import (
+            InMemorySessionService,
+        )
         from starlette.middleware.base import BaseHTTPMiddleware
         from a2a_utils import a2a_card_dispatch
+
+        loader = AgentLoader(agents_dir)
+        agents = loader.list_agents()
+        app_name = agents[0] if agents else "agent"
+        loaded_agent = loader.load_agent(app_name)
+        root_agent = (
+            loaded_agent.root_agent
+            if isinstance(loaded_agent, App)
+            else loaded_agent
+        )
+        card_builder = AgentCardBuilder(
+            agent=root_agent,
+            rpc_url="http://127.0.0.1/a2a/agent",
+            capabilities=AgentCapabilities(streaming=True),
+        )
+        agent_card = asyncio.run(card_builder.build())
+
+        session_service = InMemorySessionService()
+        artifact_service = InMemoryArtifactService()
+        memory_service = InMemoryMemoryService()
+
+        async def _get_a2a_runner() -> Runner:
+            return Runner(
+                app_name=app_name,
+                agent=root_agent,
+                session_service=session_service,
+                artifact_service=artifact_service,
+                memory_service=memory_service,
+            )
+
+        agent_executor = A2aAgentExecutor(runner=_get_a2a_runner)
+        _compat.attach_a2a_routes_to_app(
+            app,
+            agent_card=agent_card,
+            agent_executor=agent_executor,
+            task_store=InMemoryTaskStore(),
+            push_config_store=InMemoryPushNotificationConfigStore(),
+            prefix="/a2a/agent",
+        )
         app.add_middleware(BaseHTTPMiddleware, dispatch=a2a_card_dispatch)
-    for fd in files_to_delete:
-        fd.unlink()
-    for fd in folders_to_delete:
-        try:
-            fd.rmdir()
-        except OSError:
-            pass
     config = uvicorn.Config(
         app=app,
         host=host,
