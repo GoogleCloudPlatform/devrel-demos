@@ -1,8 +1,10 @@
+
+
 # Enterprise Support Agent Blueprint (Low-Latency RAG)
 
 This repository provides a reference architecture for an event-driven, low-latency Enterprise Support Agent. It demonstrates how to decouple monolithic RAG pipelines into five modular subtasks using the Google Agent Development Kit (ADK), Cloud SQL for PostgreSQL (`pgvector` + `google_ml_integration`), Agent Runtime on Gemini Enterprise Agent Platform, and Model Armor.
 
-**For the full, step-by-step walkthrough, refer to the [DevSite Tutorial](https://cloud.google.com/gemini-enterprise-agent-platform/tutorials/deploy-low-latency-support-agent).**
+**For the full, step-by-step walkthrough, refer to the [Google Cloud tutorial](https://cloud.google.com/gemini-enterprise-agent-platform/tutorials/deploy-low-latency-support-agent).**
 
 ## Architecture & Subtasks
 
@@ -41,8 +43,8 @@ export REGION=us-central1
 # Initialize and apply Terraform
 cd infra
 terraform init
-terraform plan -out=tfplan -var="project_id=${PROJECT_ID}" -var="region=${REGION}"
+terraform plan -out=tfplan -var="project_id=<span class="katex"><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.1389em;">P</span><span class="mord mathnormal" style="margin-right:0.0077em;">R</span><span class="mord mathnormal" style="margin-right:0.0278em;">O</span><span class="mord mathnormal" style="margin-right:0.0962em;">J</span><span class="mord mathnormal" style="margin-right:0.0576em;">E</span><span class="mord mathnormal" style="margin-right:0.0715em;">C</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.1389em;">T</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0785em;">I</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord mathnormal" style="margin-right:0.0278em;">D</span></span><span class="mord">&quot;</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.0359em;">v</span><span class="mord mathnormal">a</span><span class="mord mathnormal" style="margin-right:0.0278em;">r</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord">&quot;</span><span class="mord mathnormal" style="margin-right:0.0278em;">r</span><span class="mord mathnormal">e</span><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="mord mathnormal">i</span><span class="mord mathnormal">o</span><span class="mord mathnormal">n</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span></span></span></span>{REGION}"
 terraform apply tfplan
 ```
 
-Once infrastructure is provisioned, see the [DevSite Tutorial](https://cloud.google.com/gemini-enterprise-agent-platform/tutorials/deploy-low-latency-support-agent) for database/Secret Manager setup, schema import (`gcloud sql import sql`), Cloud Run deployment, Model Armor configuration, hardened PSC/egress networking, and Agent Runtime deployment steps.
+Once infrastructure is provisioned, see the [Google Cloud tutorial](https://cloud.google.com/gemini-enterprise-agent-platform/tutorials/deploy-low-latency-support-agent) for database/Secret Manager setup, schema import (`gcloud sql import sql`), Cloud Run deployment, Model Armor configuration, hardened PSC/egress networking, and Agent Runtime deployment steps.
