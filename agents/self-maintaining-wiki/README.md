@@ -14,7 +14,7 @@ Gemini Agent searches connected surfaces (Gmail, Calendar, Tasks, Drive, Meet) t
 
 ## Setup (≈10 minutes)
 
-You can follow the steps individually, or paste the raw link to [`prompts/setup-wiki.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/prompts/setup-wiki.md) into Gemini Agent (note: `github.com/.../tree/main/...` URLs may be blocked from crawling, so use `raw.githubusercontent.com` links when pointing an agent directly). Step 2 still requires manually uploading the skill file under **Skills**.
+You can follow the steps individually, or paste the raw link to [`prompts/setup-wiki.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/prompts/setup-wiki.md) into Gemini Agent (note: `github.com/.../blob/main/...` URLs may be blocked from crawling, so use `raw.githubusercontent.com` links when pointing an agent directly). Step 2 still requires manually uploading the skill file under **Skills**.
 
 ### 1. Build the wiki from scratch
 
