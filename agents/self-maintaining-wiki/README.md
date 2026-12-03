@@ -51,3 +51,7 @@ Leave a comment anywhere in the Doc that starts with `@gemini`:
 
 The next dreaming pass replies 👀, does it, and replies with the outcome. Comments **without** `@gemini` are ignored — they're your notes.
 
+**Want faster replies than waiting for the nightly pass?** Optionally, set up a scheduled poll (e.g., every 5 or 10 minutes) to check for `@gemini` comments during the day:
+
+> Check my wiki `<paste Doc link>` every 10 minutes for new `@gemini` comments. If there are any, reply 👀, make the requested edit, and reply with the outcome. Ignore comments without `@gemini`.
+
