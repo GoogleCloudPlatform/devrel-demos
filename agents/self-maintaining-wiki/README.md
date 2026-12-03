@@ -14,11 +14,11 @@ Gemini Agent searches connected surfaces (Gmail, Calendar, Tasks, Drive, Meet) t
 
 ## Setup (≈10 minutes)
 
-You can follow the steps individually or just point Gemini Agent to this repository.
+You can follow the steps individually, or paste the raw link to [`prompts/setup-wiki.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/prompts/setup-wiki.md) into Gemini Agent (note: `github.com/.../blob/main/...` URLs may be blocked from crawling, so use `raw.githubusercontent.com` links when pointing an agent directly). Step 2 still requires manually uploading the skill file under **Skills**.
 
 ### 1. Build the wiki from scratch
 
-Open a new Gemini conversation and paste the contents of [`prompts/setup-wiki.md`](prompts/setup-wiki.md).
+Open a new Gemini conversation and paste the contents of [`prompts/setup-wiki.md`](prompts/setup-wiki.md) ([raw](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/prompts/setup-wiki.md)).
 
 Gemini will:
 
@@ -29,7 +29,7 @@ Gemini will:
 
 ### 2. Install the dreaming skill
 
-Upload [`skills/wiki-dream/SKILL.md`](skills/wiki-dream/SKILL.md) under **Skills** in Gemini.
+Upload [`skills/wiki-dream/SKILL.md`](skills/wiki-dream/SKILL.md) ([raw](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/skills/wiki-dream/SKILL.md)) under **Skills** in Gemini.
 
 Then, in a conversation, point it at your Doc once:
 
@@ -50,4 +50,8 @@ Leave a comment anywhere in the Doc that starts with `@gemini`:
 - *"@gemini log the Tuesday design review even though I didn't attend"*
 
 The next dreaming pass replies 👀, does it, and replies with the outcome. Comments **without** `@gemini` are ignored — they're your notes.
+
+**Want faster replies than waiting for the nightly pass?** Optionally, set up a scheduled poll (e.g., every 5 or 10 minutes) to check for `@gemini` comments during the day:
+
+> Check my wiki `<paste Doc link>` every 10 minutes for new `@gemini` comments. If there are any, reply 👀, make the requested edit, and reply with the outcome. Ignore comments without `@gemini`.
 

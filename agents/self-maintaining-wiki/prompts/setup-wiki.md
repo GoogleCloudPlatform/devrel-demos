@@ -94,6 +94,6 @@ This tab is for you, not me — I shouldn't need to open it.
 6. Internal (empty scaffolding) and ✅ Tasks (backfill from the action items in Meeting Notes and, if Gmail is enabled, open TODOs in email; if Google Tasks is enabled, do the first two-way sync).
 7. Start Here.
 8. Send me the link and a 3-line summary of what you filled in and what you skipped.
-9. Set up the nightly pass. If the `wiki-dream` skill is available to you, schedule it to run on this wiki every night (ask me what time) and confirm. If it isn't, tell me to install it from this repo and come back — don't try to recreate it.
+9. Set up the nightly pass. If the `wiki-dream` skill is available to you, schedule it to run on this wiki every night (ask me what time) and confirm. If it isn't, tell me to upload [`skills/wiki-dream/SKILL.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/skills/wiki-dream/SKILL.md) under **Skills** in Gemini and come back to schedule it — don't try to recreate the skill.
 
 Be concise throughout — in the doc and in chat.
