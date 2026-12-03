@@ -94,7 +94,7 @@ This tab is for you, not me — I shouldn't need to open it.
 6. Internal (empty scaffolding) and ✅ Tasks (backfill from the action items in Meeting Notes and, if Gmail is enabled, open TODOs in email; if Google Tasks is enabled, do the first two-way sync).
 7. Start Here.
 8. Send me the link and a 3-line summary of what you filled in and what you skipped.
-9. Set up the nightly pass. If the `wiki-dream` skill isn't installed yet, share [`skills/wiki-dream/SKILL.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/skills/wiki-dream/SKILL.md) and ask me to install it under **Skills** (don't try to recreate it). Once it's installed, ask me when the nightly pass should run (suggest a default of 2 AM) and schedule it. Also ask if I want an optional daytime comment watcher (see **Optional: Near-Real-Time Comment Watcher (Polling)** below).
+9. Set up the nightly pass. If the `wiki-dream` skill isn't installed yet, fetch [`skills/wiki-dream/SKILL.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/skills/wiki-dream/SKILL.md) and create/package it as the `wiki-dream` skill for me to save (don't ask me to download and upload it manually unless your environment can't create skills in chat, and don't try to invent it from memory). Once it's saved, ask me when the nightly pass should run (suggest a default of 2 AM) and schedule it. Also ask if I want an optional daytime comment watcher (see **Optional: Near-Real-Time Comment Watcher (Polling)** below).
 
 ## Optional: Near-Real-Time Comment Watcher (Polling)
 
