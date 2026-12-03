@@ -35,7 +35,7 @@ If the user hasn't told you which doc is the wiki, search Drive for a doc titled
 
 ### 0. Check for instructions
 
-Read open comments on the wiki. Any comment addressed to you (`@gemini`, `@ai`, or your name) is an instruction. Reply `👀`, do it, then reply with a one-line outcome. Comments not addressed to you are the user's own notes — leave them alone.
+Read open comments on the wiki. Any **open** comment addressed to you (`@gemini`, `@ai`, or your name) that you haven't already replied to (skip threads with an existing `👀` or completion reply) is an instruction. Reply `👀`, do it, then reply with a one-line outcome. Comments not addressed to you are the user's own notes — leave them alone.
 
 Also read the most recent entry in 🌙 Dreaming Synthesis to find the timestamp of the last pass. Everything below is "since then".
 

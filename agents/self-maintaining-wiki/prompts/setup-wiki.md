@@ -94,6 +94,21 @@ This tab is for you, not me — I shouldn't need to open it.
 6. Internal (empty scaffolding) and ✅ Tasks (backfill from the action items in Meeting Notes and, if Gmail is enabled, open TODOs in email; if Google Tasks is enabled, do the first two-way sync).
 7. Start Here.
 8. Send me the link and a 3-line summary of what you filled in and what you skipped.
-9. Set up the nightly pass. If the `wiki-dream` skill is available to you, schedule it to run on this wiki every night (ask me what time) and confirm. If it isn't, tell me to upload [`skills/wiki-dream/SKILL.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/skills/wiki-dream/SKILL.md) under **Skills** in Gemini and come back to schedule it — don't try to recreate the skill.
+9. Set up the nightly pass. If the `wiki-dream` skill isn't installed yet, share [`skills/wiki-dream/SKILL.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/skills/wiki-dream/SKILL.md) and ask me to install it under **Skills** (don't try to recreate it). Once it's installed, ask me when the nightly pass should run (suggest a default of 2 AM) and schedule it. Also ask if I want an optional daytime comment watcher (see **Optional: Near-Real-Time Comment Watcher (Polling)** below).
+
+## Optional: Near-Real-Time Comment Watcher (Polling)
+
+If the user wants `@gemini` comments handled faster than the nightly dreaming pass, set up a recurring scheduled check on the wiki Doc (comment additions alone don't reliably fire file-edit triggers, so scheduled polling is the reliable pattern).
+
+1. **Confirm cadence:** Ask the user how often to poll—suggest **every 15 minutes** for everyday use, or **every 1 minute** for short live testing (remind them to stop or slow it down afterward).
+2. **Make the scheduled instruction self-contained:** Each scheduled run starts with a fresh context, so include the wiki's **exact Google Doc URL** directly in the recurring instruction rather than referring to "my wiki."
+3. **Use this exact per-run behavior to avoid loops and double-edits:**
+   - Read open comment threads on the wiki Doc.
+   - Match only **open** threads addressed to `@gemini` (or `@ai`) that do **not** already have a reply from you (skip any thread with an existing `👀` acknowledgment or completion reply so overlapping runs never double-handle it).
+   - Ignore comments not addressed to you. If there are no new unhandled comments, do nothing.
+   - For each unhandled comment:
+     1. Reply `👀` immediately (acts as a lock for overlapping runs).
+     2. Apply the requested edit in the Doc cleanly, preserving tab structure and existing comment anchors.
+     3. Reply in the same thread with a concise one-line summary of what changed.
 
 Be concise throughout — in the doc and in chat.
