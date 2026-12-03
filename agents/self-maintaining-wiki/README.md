@@ -29,7 +29,7 @@ Gemini will:
 
 ### 2. Install the dreaming skill
 
-Save [`skills/wiki-dream/SKILL.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/skills/wiki-dream/SKILL.md) and upload it under **Skills** in Gemini.
+Ask Gemini to create the `wiki-dream` skill from [`skills/wiki-dream/SKILL.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/skills/wiki-dream/SKILL.md) (or upload it manually under **Skills** in Gemini).
 
 Then, in a conversation, point it at your Doc once:
 
