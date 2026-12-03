@@ -14,7 +14,7 @@ Gemini Agent searches connected surfaces (Gmail, Calendar, Tasks, Drive, Meet) t
 
 ## Setup (≈10 minutes)
 
-You can follow the steps individually, or paste the raw link to [`prompts/setup-wiki.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/prompts/setup-wiki.md) into Gemini Agent (note: `github.com/.../blob/main/...` URLs may be blocked from crawling, so use `raw.githubusercontent.com` links when pointing an agent directly). Step 2 still requires manually uploading the skill file under **Skills**.
+You can follow the steps individually, or paste the raw link to [`prompts/setup-wiki.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/prompts/setup-wiki.md) into Gemini Agent (note: `github.com/.../blob/main/...` URLs may be blocked from crawling, so use `raw.githubusercontent.com` links when pointing an agent directly).
 
 ### 1. Build the wiki from scratch
 
@@ -29,7 +29,7 @@ Gemini will:
 
 ### 2. Install the dreaming skill
 
-Upload [`skills/wiki-dream/SKILL.md`](skills/wiki-dream/SKILL.md) ([raw](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/skills/wiki-dream/SKILL.md)) under **Skills** in Gemini.
+Save [`skills/wiki-dream/SKILL.md`](https://raw.githubusercontent.com/GoogleCloudPlatform/devrel-demos/main/agents/self-maintaining-wiki/skills/wiki-dream/SKILL.md) and upload it under **Skills** in Gemini.
 
 Then, in a conversation, point it at your Doc once:
 
