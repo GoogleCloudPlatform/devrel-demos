@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+pydantic
+PyYAML
+requests
+google-auth
