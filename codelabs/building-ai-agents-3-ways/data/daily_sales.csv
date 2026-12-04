@@ -1,0 +1,10 @@
+report_month,category,total_orders,refund_requests,gross_sales_usd,refund_amount_usd
+2026-09,Electronics,420,28,94500,8200
+2026-09,Home,310,12,28400,1450
+2026-09,Apparel,390,22,26100,1680
+2026-10,Electronics,465,34,106200,9850
+2026-10,Home,340,14,31200,1620
+2026-10,Apparel,415,25,27900,1920
+2026-11,Electronics,510,41,118900,12100
+2026-11,Home,360,16,33800,1890
+2026-11,Apparel,440,24,29400,1760

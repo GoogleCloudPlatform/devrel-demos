@@ -1,0 +1,4 @@
+google-adk[a2a,agent-identity,mcp,otel]>=2.15.0
+google-cloud-aiplatform[agent_engines,adk]>=2.10.0
+google-cloud-modelarmor>=0.7.0
+google-auth>=2.62.0
