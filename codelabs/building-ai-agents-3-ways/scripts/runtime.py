@@ -44,10 +44,11 @@ def _save_env(resource_path: str, engine_id: str, principal: str) -> None:
         f'export REFUND_AGENT_ENGINE_ID="{engine_id}"',
         f'export REFUND_AGENT_PRINCIPAL="{principal}"',
     ]
+    drop = tuple(e.split("=")[0] + "=" for e in exports) + ("export REFUND_AGENT_CARD_URL=",)
+    existing = []
     if env_file.exists():
-        drop = tuple(e.split("=")[0] + "=" for e in exports) + ("export REFUND_AGENT_CARD_URL=",)
         existing = [line for line in env_file.read_text().splitlines() if not line.startswith(drop)]
-        env_file.write_text("\n".join(existing + exports) + "\n")
+    env_file.write_text("\n".join(existing + exports) + "\n")
 
 
 def _try_reuse(runtimes, project: str, region: str, engine_id: str):

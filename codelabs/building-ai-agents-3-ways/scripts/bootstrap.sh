@@ -45,7 +45,7 @@ echo " Regions    : Cloud=${REGION}, BigQuery=${BQ_LOCATION}, GE=${GE_LOCATION}"
 echo "============================================================"
 
 echo "[1/6] Enabling required Google Cloud APIs..."
-gcloud services enable \
+for API in \
   aiplatform.googleapis.com \
   agentregistry.googleapis.com \
   run.googleapis.com \
@@ -61,8 +61,10 @@ gcloud services enable \
   iam.googleapis.com \
   cloudtrace.googleapis.com \
   telemetry.googleapis.com \
-  logging.googleapis.com \
-  --project="${PROJECT_ID}"
+  logging.googleapis.com; do
+  echo "Enabling ${API}..."
+  gcloud services enable "${API}" --project="${PROJECT_ID}"
+done
 
 echo "[2/6] Granting workshop user roles..."
 for ROLE in \

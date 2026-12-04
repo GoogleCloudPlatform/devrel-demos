@@ -40,7 +40,7 @@ SELECT
   full_name,
   loyalty_tier,
   region,
-  CONCAT(LEFT(email, 2), '***@', SPLIT(email, '@')[OFFSET(1)]) AS email_masked,
+  CONCAT(LEFT(email, 2), '***@', SPLIT(email, '@')[SAFE_OFFSET(1)]) AS email_masked,
   CONCAT('***-***-', RIGHT(phone_number, 4)) AS phone_masked,
   account_status,
   lifetime_returns
