@@ -17,18 +17,18 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 5.25"
+      version = "~> 5.0"
     }
   }
 }
 
-variable "project_id" { 
-  type = string 
+variable "project_id" {
+  type = string
 }
 
-variable "region" { 
+variable "region" {
   type    = string
-  default = "us-central1" 
+  default = "us-central1"
 }
 
 provider "google" {
@@ -36,76 +36,59 @@ provider "google" {
   region  = var.region
 }
 
-# TODO(production): For production, connect over Private Service Connect instead of a public endpoint.
-# Ensure the following enterprise network components are configured:
-# 1. Serverless VPC Access Connector for Cloud Run outbound traffic.
-# 2. Private Service Connect (PSC) endpoints for Cloud SQL / AlloyDB.
-# 3. Cloud Armor WAF policies attached to internal Application Load Balancer.
-# 4. VPC Service Controls (VPC-SC) perimeter configuration around Vertex AI APIs.
-
-locals {
-  # Placeholder for authorized network parameters
-  vpc_connector_id = "projects/${var.project_id}/locations/${var.region}/connectors/sec-agent-connector"
-}
-
-# --- Private Services Access Networking ---
-resource "google_project_service" "servicenetworking" {
-  service = "servicenetworking.googleapis.com"
-}
-
-resource "google_compute_global_address" "private_ip_range" {
-  name          = "kb-private-ip-range"
-  purpose       = "VPC_PEERING"
-  address_type  = "INTERNAL"
-  prefix_length = 16
-  network       = "projects/${var.project_id}/global/networks/default"
-}
-
-resource "google_service_networking_connection" "private_vpc_connection" {
-  network                 = "projects/${var.project_id}/global/networks/default"
-  service                 = "servicenetworking.googleapis.com"
-  reserved_peering_ranges = [google_compute_global_address.private_ip_range.name]
-  depends_on              = [google_project_service.servicenetworking]
-}
-
-# Cloud SQL PostgreSQL Instance with pgvector support
+# Cloud SQL PostgreSQL Instance with pgvector, google_ml_integration, and PSC
 resource "google_sql_database_instance" "knowledge_store" {
   name             = "kb-lowlatency-store"
   database_version = "POSTGRES_18"
   region           = var.region
 
-  # TODO(production): Turn deletion_protection back to true in production
+  # TODO(production): Set deletion_protection = true in production
   deletion_protection = false
-  depends_on          = [google_service_networking_connection.private_vpc_connection]
 
   settings {
     tier                         = "db-custom-4-16384"
     enable_google_ml_integration = true
 
-    # Lets the instance call Vertex AI through the google_ml_integration extension
     database_flags {
       name  = "cloudsql.enable_google_ml_integration"
       value = "on"
     }
 
-    # Enables model endpoint management (google_ml.create_model)
     database_flags {
       name  = "google_ml_integration.enable_model_support"
       value = "on"
     }
 
     ip_configuration {
-      # In production, require private IP exclusively
-      ipv4_enabled    = false
-      private_network = "projects/${var.project_id}/global/networks/default"
-      
-      # TODO(production): Verify PSC vs VPC Peering allocation
+      ipv4_enabled = false
+
+      psc_config {
+        psc_enabled               = true
+        allowed_consumer_projects = [var.project_id]
+      }
     }
   }
 }
 
-# Lets the Cloud SQL service account call Vertex AI embedding models
-resource "google_project_iam_member" "cloudsql_vertex_ai_user" {
+# Reserve an internal IP on the default subnet and point a PSC endpoint at Cloud SQL
+resource "google_compute_address" "cloudsql_psc_ip" {
+  name         = "kb-sql-psc-ip"
+  region       = var.region
+  address_type = "INTERNAL"
+  subnetwork   = "projects/${var.project_id}/regions/${var.region}/subnetworks/default"
+}
+
+resource "google_compute_forwarding_rule" "cloudsql_psc_endpoint" {
+  name                  = "kb-sql-psc-endpoint"
+  region                = var.region
+  network               = "projects/${var.project_id}/global/networks/default"
+  ip_address            = google_compute_address.cloudsql_psc_ip.self_link
+  load_balancing_scheme = ""
+  target                = google_sql_database_instance.knowledge_store.psc_service_attachment_link
+}
+
+# Grant Cloud SQL's service account Vertex AI access for in-database google_ml.embedding()
+resource "google_project_iam_member" "cloudsql_vertexai" {
   project = var.project_id
   role    = "roles/aiplatform.user"
   member  = "serviceAccount:${google_sql_database_instance.knowledge_store.service_account_email_address}"
@@ -114,4 +97,9 @@ resource "google_project_iam_member" "cloudsql_vertex_ai_user" {
 # Pub/Sub Topic for Subtask 5 Asynchronous Telemetry
 resource "google_pubsub_topic" "agent_telemetry" {
   name = "agent-session-telemetry"
+}
+
+output "cloudsql_psc_ip" {
+  description = "Private Service Connect endpoint IP for Cloud SQL"
+  value       = google_compute_address.cloudsql_psc_ip.address
 }
