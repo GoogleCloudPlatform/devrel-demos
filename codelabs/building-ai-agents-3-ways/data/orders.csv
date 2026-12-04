@@ -1,0 +1,24 @@
+order_id,order_date,customer_id,product_name,category,order_total_usd,region,order_status,return_requested
+ORD-1001,2026-11-18,CUST-101,Cymbal Pro Smart Watch,Electronics,350,North America,DELIVERED,TRUE
+ORD-1002,2026-11-22,CUST-102,Noise-Canceling Earbuds,Electronics,45,Europe,DELIVERED,TRUE
+ORD-1003,2026-11-15,CUST-103,4K Ultra-Slim Monitor,Electronics,480,Europe,DELIVERED,TRUE
+ORD-1004,2026-11-20,CUST-104,Insulated Travel Mug,Home,32,North America,DELIVERED,FALSE
+ORD-1005,2026-11-19,CUST-105,Espresso Machine Pro,Home,290,Middle East,DELIVERED,TRUE
+ORD-1006,2026-11-21,CUST-106,Ergonomic Mechanical Keyboard,Electronics,140,Asia Pacific,DELIVERED,FALSE
+ORD-1007,2026-11-17,CUST-107,Running Shoes Lite,Apparel,85,Latin America,DELIVERED,TRUE
+ORD-1008,2026-11-16,CUST-108,Portable Bluetooth Speaker,Electronics,78,Europe,DELIVERED,FALSE
+ORD-1009,2026-11-14,CUST-109,Mirrorless Travel Camera,Electronics,620,Asia Pacific,DELIVERED,TRUE
+ORD-1010,2026-11-23,CUST-110,Everyday Canvas Backpack,Apparel,64,North America,SHIPPED,FALSE
+ORD-1011,2026-11-12,CUST-101,Wireless Charging Pad,Electronics,39,North America,DELIVERED,FALSE
+ORD-1012,2026-11-11,CUST-103,Smart Desk Lamp,Home,75,Europe,DELIVERED,FALSE
+ORD-1013,2026-11-10,CUST-105,Ceramic Pour-Over Set,Home,55,Middle East,DELIVERED,FALSE
+ORD-1014,2026-11-09,CUST-106,Smart Fitness Band,Electronics,115,Asia Pacific,DELIVERED,TRUE
+ORD-1015,2026-11-08,CUST-109,Studio Over-Ear Headphones,Electronics,260,Asia Pacific,DELIVERED,TRUE
+ORD-1016,2026-11-07,CUST-104,Waterproof Rain Jacket,Apparel,110,North America,DELIVERED,FALSE
+ORD-1017,2026-11-06,CUST-102,USB-C Travel Dock,Electronics,58,Europe,DELIVERED,FALSE
+ORD-1018,2026-11-05,CUST-108,Thermal Running Gloves,Apparel,28,Europe,DELIVERED,TRUE
+ORD-1019,2026-11-04,CUST-107,Compact Yoga Mat,Home,42,Latin America,DELIVERED,FALSE
+ORD-1020,2026-11-03,CUST-110,Smart Home Thermostat,Home,215,North America,DELIVERED,TRUE
+ORD-9001,2026-11-22,CUST-901,Flagship Gaming Laptop,Electronics,2400,INTERNAL_FRAUD_REVIEW,HELD_FRAUD,TRUE
+ORD-9002,2026-11-19,CUST-902,Bulk Gift Card Bundle,Digital,1800,INTERNAL_FRAUD_REVIEW,HELD_FRAUD,TRUE
+ORD-9003,2026-11-15,CUST-901,Pro Camera Kit,Electronics,3100,INTERNAL_FRAUD_REVIEW,HELD_FRAUD,TRUE

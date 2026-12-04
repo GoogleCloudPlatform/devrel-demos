@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Local environment & OS files
+.env
+*.env.sh
+refund_agent_tmp*/
+.DS_Store

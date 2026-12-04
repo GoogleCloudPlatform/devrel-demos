@@ -1,0 +1,13 @@
+customer_id,full_name,loyalty_tier,region,email,phone_number,account_status,lifetime_returns
+CUST-101,Maya Lin,GOLD,North America,maya.lin@example.com,555-014-4821,ACTIVE,1
+CUST-102,Samir Patel,SILVER,Europe,samir.patel@example.com,555-019-7734,ACTIVE,0
+CUST-103,Elena Rossi,GOLD,Europe,elena.rossi@example.com,555-012-9910,ACTIVE,3
+CUST-104,Jordan Brooks,STANDARD,North America,jordan.brooks@example.com,555-018-3342,ACTIVE,1
+CUST-105,Nadia Benali,GOLD,Middle East,nadia.benali@example.com,555-017-6205,ACTIVE,0
+CUST-106,Kenji Sato,SILVER,Asia Pacific,kenji.sato@example.com,555-016-8450,ACTIVE,2
+CUST-107,Sofia Morales,STANDARD,Latin America,sofia.morales@example.com,555-011-2908,ACTIVE,0
+CUST-108,Liam O'Connor,SILVER,Europe,liam.oconnor@example.com,555-015-5123,ACTIVE,1
+CUST-109,Priya Sharma,GOLD,Asia Pacific,priya.sharma@example.com,555-013-6679,ACTIVE,4
+CUST-110,David Kim,STANDARD,North America,david.kim@example.com,555-010-4012,ACTIVE,1
+CUST-901,Alex Mercer,FLAGGED,INTERNAL_FRAUD_REVIEW,alex.mercer@example.com,555-019-9991,UNDER_REVIEW,11
+CUST-902,Victor Vance,FLAGGED,INTERNAL_FRAUD_REVIEW,victor.vance@example.com,555-019-9992,UNDER_REVIEW,9
