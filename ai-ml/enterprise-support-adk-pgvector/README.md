@@ -22,10 +22,10 @@ This repository provides a reference architecture for an event-driven, low-laten
 
 ### Networking Notes
 
-* **Cloud SQL Private Services Access:** `infra/main.tf` disables public IP access (`ipv4_enabled = false`) and provisions a private services access connection on the `default` VPC network.
-* **Cloud Run Direct VPC Egress:** `kb-chunk-embed-service` connects to Cloud SQL's private IP over Direct VPC egress (`--vpc-egress=private-ranges-only`).
-* **Agent Runtime PSC Interface & Egress Proxy:** When deployed to Agent Runtime with a Private Service Connect (PSC) interface (`kb-agent-attachment`), outbound Google API traffic routes into the VPC. Pair the PSC interface with Cloud NAT and a hardened egress proxy (`--no-service-account --no-scopes`, network-tag-scoped firewall rules, and `.googleapis.com`-only ACLs) so the agent can reach Google APIs.
-* **Local Development Only:** For quick local testing against Cloud SQL outside the VPC, you can temporarily enable `ipv4_enabled = true` in `infra/main.tf` or connect via the Cloud SQL Auth Proxy.
+* **Cloud SQL Private Service Connect (PSC):** `infra/main.tf` disables public IP access (`ipv4_enabled = false`), enables PSC on `kb-lowlatency-store` (`psc_config`), and creates a private PSC endpoint (`kb-sql-psc-endpoint`) on the `default` VPC network.
+* **Cloud Run Direct VPC Egress:** `kb-chunk-embed-service` connects to Cloud SQL's PSC endpoint IP over Direct VPC egress (`--vpc-egress=private-ranges-only`).
+* **Agent Runtime PSC Interface (PSC-I) & DNS Peering:** When deployed to Agent Runtime with a PSC interface (`kb-agent-attachment`), configure DNS peering (`dns_peering_configs`) to private Cloud DNS zones backed by a global PSC endpoint for Google APIs (`googleapis.com.`) and a regional PSC endpoint for Model Armor (`modelarmor.<REGION>.rep.googleapis.com.`), avoiding Cloud NAT or a self-managed egress proxy VM.
+* **Local Development Only:** For quick local testing against Cloud SQL outside the VPC, temporarily enable `ipv4_enabled = true` in `infra/main.tf` and connect via the Cloud SQL Auth Proxy (or run `cloud-sql-proxy --psc` from inside a VPC-connected host with PSC DNS configured).
 
 ## Quickstart
 
