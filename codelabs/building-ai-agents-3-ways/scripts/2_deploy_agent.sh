@@ -64,8 +64,10 @@ gcloud run services add-iam-policy-binding cymbal-orders-mcp \
 for ROLE in \
   "roles/agentregistry.viewer" \
   "roles/modelarmor.user" \
+  "roles/browser" \
   "roles/logging.logWriter" \
   "roles/cloudtrace.agent" \
+  "roles/monitoring.metricWriter" \
   "roles/telemetry.writer" \
   "roles/serviceusage.serviceUsageConsumer"; do
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
@@ -109,3 +111,4 @@ echo "  [OK] Auto-registered in       : Agent Registry"
 echo ""
 echo " Next step: Run ./scripts/3_test_agent.sh"
 echo "============================================================"
+

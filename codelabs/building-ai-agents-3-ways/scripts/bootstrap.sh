@@ -19,6 +19,9 @@
 
 set -euo pipefail
 
+# Silence benign urllib3/charset_normalizer mismatch warnings from Cloud Shell's bq CLI
+export PYTHONWARNINGS="${PYTHONWARNINGS:+${PYTHONWARNINGS},}ignore:urllib3"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
@@ -59,7 +62,9 @@ gcloud services enable \
   storage.googleapis.com \
   modelarmor.googleapis.com \
   iam.googleapis.com \
+  cloudresourcemanager.googleapis.com \
   cloudtrace.googleapis.com \
+  observability.googleapis.com \
   telemetry.googleapis.com \
   logging.googleapis.com \
   --project="${PROJECT_ID}"
@@ -194,3 +199,4 @@ echo "  Verified SQL   : ~/verified_query.sql (ready for Way 2)"
 echo ""
 echo " Next step: Run ./scripts/1_deploy_tool.sh"
 echo "============================================================"
+
