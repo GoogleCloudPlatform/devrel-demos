@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 
 import google.auth.transport.requests
 import google.oauth2.id_token
+from google.api_core import exceptions as api_exceptions
 from google.adk.agents import Agent
 from google.adk.apps import App
 from google.adk.integrations.agent_registry.agent_registry import AgentRegistry
@@ -84,7 +85,35 @@ root_agent = Agent(
     tools=[_build_mcp_toolset(_project, _location)],
 )
 
-model_armor = ModelArmorPlugin(
+class _CertRefreshingModelArmorPlugin(ModelArmorPlugin):
+    """Rebuilds the cached gRPC client once on 401 after SPIFFE cert rotation."""
+
+    async def _call_with_cert_refresh(self, fn, *args):
+        stale_client = self.client
+        try:
+            return await fn(*args)
+        except api_exceptions.Unauthenticated:
+            clients = self._clients_on_running_loop()
+            if clients and clients[0] is stale_client:
+                clients.pop(0)
+                try:
+                    await stale_client.transport.close()
+                except Exception:
+                    pass
+            return await fn(*args)
+
+    async def _sanitize_user_prompt(self, text: str, template_name: str):
+        return await self._call_with_cert_refresh(
+            super()._sanitize_user_prompt, text, template_name
+        )
+
+    async def _sanitize_model_response(self, text: str, template_name: str):
+        return await self._call_with_cert_refresh(
+            super()._sanitize_model_response, text, template_name
+        )
+
+
+model_armor = _CertRefreshingModelArmorPlugin(
     config=ModelArmorConfig(
         prompt_template_name=_template,
         response_template_name=_template,

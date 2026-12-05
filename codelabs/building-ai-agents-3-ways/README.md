@@ -6,7 +6,7 @@ Move **Cymbal Shop** from prototype to production across three governed paths un
 
 * **Way 1 — Developer Path:** Private Cloud Run MCP server (`--no-allow-unauthenticated`) + custom Python ADK agent deployed to **Agent Runtime** with **Agent Identity**, **Model Armor**, and **Cloud Trace**.
 * **Way 2 — Data Warehouse Path:** **BigQuery Data Agent** with **Row-Level Security**, masked **Authorized Views**, a **Verified Query**, and a query cost cap.
-* **Way 3 — Low-Code Platform Path:** **Gemini Enterprise Workflow Builder** (plus optional **Agent Studio** fallback) orchestrating Way 1, Way 2, a Cloud Storage Return Policy PDF, and a fail-closed **Human-in-the-Loop Approval** gate.
+* **Way 3 — Low-Code Platform Path:** **Gemini Enterprise Workflow Builder** *(requires a verified Google Workspace or Cloud Identity domain)* orchestrating Way 1, Way 2, a Cloud Storage Return Policy PDF, and a fail-closed **Human-in-the-Loop Approval** gate.
 
 ## Quick Start (Cloud Shell)
 
