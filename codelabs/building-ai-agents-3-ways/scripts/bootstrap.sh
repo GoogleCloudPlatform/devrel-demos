@@ -83,6 +83,7 @@ for ROLE in \
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
     --member="user:${USER_EMAIL}" \
     --role="${ROLE}" \
+    --condition=None \
     --quiet >/dev/null
 done
 
@@ -145,6 +146,7 @@ DE_SA="service-${PROJECT_NUMBER}@gcp-sa-discoveryengine.iam.gserviceaccount.com"
 gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
   --member="serviceAccount:${DE_SA}" \
   --role="roles/aiplatform.user" \
+  --condition=None \
   --quiet >/dev/null 2>&1 || true
 
 echo "[5/6] Creating Cloud Storage bucket & uploading Return Policy PDF..."

@@ -73,6 +73,7 @@ for ROLE in \
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
     --member="${REFUND_AGENT_PRINCIPAL}" \
     --role="${ROLE}" \
+    --condition=None \
     --quiet >/dev/null
 done
 
