@@ -400,6 +400,68 @@ Start with 10 simulated trials in one staging workspace before booking larger GP
         self.assertLess(res_thin.metrics.trust_pillar_hits, 2)
         self.assertIn("MISSING_TRUST_GOVERNANCE_PILLAR", {i.code for i in res_thin.issues})
 
+    def test_pipeless_markdown_tables_detected_and_hr_not_misclassified(self) -> None:
+        from glowworm.analyzer import _parse_markdown_blocks
+
+        pipeless = (
+            "# Benchmark overview\n\n"
+            "Condition | Accuracy\n"
+            "--- | ---\n"
+            "C01 | 50%\n"
+            "C02 | 75%\n\n"
+            "Follow-up paragraph.\n"
+        )
+        blocks, table_lines = _parse_markdown_blocks(pipeless)
+        self.assertEqual(table_lines, [3, 4, 5, 6])
+        paras = [b for b in blocks if b[1] == "paragraph"]
+        self.assertEqual([p[3] for p in paras], ["Follow-up paragraph."])
+
+        res_exec = analyze_markdown(pipeless, voice="executive")
+        self.assertIn("MARKDOWN_TABLE_NOT_ALLOWED", {i.code for i in res_exec.issues})
+
+        # A line containing '|' followed by a bare '---' HR must NOT be treated as a table
+        not_a_table = "# Overview\n\nThroughput | Latency summary\n---\n\nNext paragraph.\n"
+        blocks_hr, table_lines_hr = _parse_markdown_blocks(not_a_table)
+        self.assertEqual(table_lines_hr, [])
+        self.assertEqual(len([b for b in blocks_hr if b[1] == "paragraph"]), 2)
+
+    def test_bullet_continuation_requires_indentation_while_preserving_lone_markers(self) -> None:
+        from glowworm.analyzer import _parse_markdown_blocks
+
+        md = (
+            "# List parsing\n\n"
+            "* First item\n"
+            "  indented continuation line.\n"
+            "* Second item\n"
+            "Unindented paragraph right after bullet.\n"
+            "-\n"
+            "Lone marker bullet body.\n"
+        )
+        blocks, _ = _parse_markdown_blocks(md)
+        bullets = [b for b in blocks if b[1] == "bullet"]
+        paras = [b for b in blocks if b[1] == "paragraph"]
+        self.assertEqual(
+            [b[3] for b in bullets],
+            [
+                "First item indented continuation line.",
+                "Second item",
+                "Lone marker bullet body.",
+            ],
+        )
+        self.assertEqual([p[3] for p in paras], ["Unindented paragraph right after bullet."])
+
+    def test_diminishing_language_exempts_direct_quotes_but_blocks_unquoted_prose(self) -> None:
+        quoted_draft = EXECUTIVE_SAMPLE_ARTICLE.replace(
+            '"Gemini Enterprise has transformed how my engineering teams collaborate across our core systems of record,"',
+            '"We did our homework before choosing Gemini Enterprise across our core systems of record,"',
+        )
+        res_quoted = analyze_markdown(quoted_draft, voice="executive")
+        self.assertNotIn("DIMINISHING_LANGUAGE", {i.code for i in res_quoted.issues})
+
+        unquoted_draft = EXECUTIVE_SAMPLE_ARTICLE + "\nOur engineers did their homework on benchmarks.\n"
+        res_unquoted = analyze_markdown(unquoted_draft, voice="executive")
+        self.assertIn("DIMINISHING_LANGUAGE", {i.code for i in res_unquoted.issues})
+
 
 if __name__ == "__main__":
     unittest.main()

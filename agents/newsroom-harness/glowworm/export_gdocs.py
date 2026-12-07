@@ -271,10 +271,11 @@ def markdown_to_gdocs_batch(
             idx += 1
             continue
 
-        # Markdown table (header + separator + rows)
+        # Markdown table (header + separator + rows); require '|' in separator to avoid Setext '---'
         if (
             "|" in stripped
             and idx + 1 < n
+            and "|" in lines[idx + 1]
             and _TABLE_SEP_RE.match(lines[idx + 1].strip())
         ):
             flush_para()

@@ -126,6 +126,10 @@ def _strip_markdown_formatting(text: str) -> str:
     return s.strip()
 
 
+_TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$")
+_HR_LINE_RE = re.compile(r"^([-*_])(?:\s*\1){2,}$")
+
+
 def _parse_markdown_blocks(text: str) -> Tuple[List[Tuple[int, str, str, str]], List[int]]:
     """
     Parse markdown into blocks outside fenced code blocks.
@@ -156,28 +160,59 @@ def _parse_markdown_blocks(text: str) -> Tuple[List[Tuple[int, str, str, str]], 
         curr_lines = []
         curr_kind = None
 
-    for idx, line in enumerate(lines, start=1):
+    n = len(lines)
+    i = 0
+    while i < n:
+        idx = i + 1
+        line = lines[i]
         stripped = line.strip()
         if stripped.startswith("```"):
             flush()
             in_code_block = not in_code_block
+            i += 1
             continue
         if in_code_block:
+            i += 1
             continue
 
         if not stripped:
             flush()
+            i += 1
             continue
 
         # Ignore horizontal rules (including spaced thematic breaks like '- - -') or pure image lines
-        if re.match(r"^([-*_])(?:\s*\1){2,}$", stripped) or re.match(r"^!\[[^\]]*\]\([^)]*\)$", stripped):
+        if _HR_LINE_RE.match(stripped) or re.match(r"^!\[[^\]]*\]\([^)]*\)$", stripped):
             flush()
+            i += 1
             continue
 
-        # Detect markdown tables
+        # Detect markdown tables (aligned with export_gdocs.py: header + separator + contiguous rows,
+        # including GFM tables without outer pipes). Require '|' in the separator so bare '---' HRs
+        # or Setext headings after a line containing '|' are never misclassified as tables.
+        next_stripped = lines[i + 1].strip() if i + 1 < n else ""
+        if (
+            "|" in stripped
+            and i + 1 < n
+            and "|" in next_stripped
+            and _TABLE_SEP_RE.match(next_stripped)
+        ):
+            flush()
+            table_lines.append(idx)
+            table_lines.append(idx + 1)
+            i += 2
+            while i < n:
+                row_s = lines[i].strip()
+                if not row_s or "|" not in row_s or _HR_LINE_RE.match(row_s):
+                    break
+                table_lines.append(i + 1)
+                i += 1
+            continue
+
+        # Legacy fallback: standalone outer-pipe row without separator
         if stripped.startswith("|") and stripped.endswith("|") and stripped.count("|") >= 2:
             flush()
             table_lines.append(idx)
+            i += 1
             continue
 
         # Detect headings
@@ -188,6 +223,7 @@ def _parse_markdown_blocks(text: str) -> Tuple[List[Tuple[int, str, str, str]], 
             h_clean = _strip_markdown_formatting(h_raw)
             if h_clean:
                 blocks.append((idx, "heading", h_raw, h_clean))
+            i += 1
             continue
 
         # Detect bullet / numbered list items (including CommonMark lone-marker bullets followed by next-line text)
@@ -198,15 +234,23 @@ def _parse_markdown_blocks(text: str) -> Tuple[List[Tuple[int, str, str, str]], 
             curr_kind = "bullet"
             body = (bullet_match.group(1) or "").strip()
             curr_lines = [body] if body else []
+            i += 1
             continue
 
-        # Continuation or start of paragraph/bullet
-        if curr_kind in ("paragraph", "bullet"):
+        # Continuation or start of paragraph/bullet:
+        # Bullet continuations require indentation (matching export_gdocs.py), except for the
+        # first content line immediately after a CommonMark lone-marker bullet (`-`, `*`, `1.`).
+        if curr_kind == "paragraph" or (
+            curr_kind == "bullet"
+            and (not curr_lines or line.startswith(("  ", "\t")))
+        ):
             curr_lines.append(stripped)
         else:
+            flush()
             curr_start = idx
             curr_kind = "paragraph"
             curr_lines = [stripped]
+        i += 1
 
     flush()
     return blocks, table_lines
@@ -383,7 +427,7 @@ def analyze_markdown(
 
         low_b = clean_b.lower()
 
-        # Strip quoted customer/partner/transcript spans before checking slang, first-person singular, and exclamation marks
+        # Strip quoted customer/partner/transcript spans before checking slang, diminishing language, first-person singular, and exclamation marks
         unquoted = _strip_quoted_spans(clean_b)
 
         # 1. Corporate AI Slop
@@ -415,9 +459,9 @@ def analyze_markdown(
                     )
                 )
 
-        # 3. Diminishing / Stereotyped Language (Strict Zero-Tolerance)
+        # 3. Diminishing / Stereotyped Language (outside direct quotes)
         for pat, label in DIMINISHING_STEREOTYPE_PATTERNS:
-            if re.search(pat, clean_b, flags=re.IGNORECASE):
+            if re.search(pat, unquoted, flags=re.IGNORECASE):
                 issues.append(
                     LintIssue(
                         code="DIMINISHING_LANGUAGE",
