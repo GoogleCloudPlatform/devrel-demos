@@ -1,0 +1,15 @@
+{
+  "title": "Loaded Midnight Ribeye Street Tacos",
+  "servings": 2,
+  "ingredients": [
+    {"id": "corn_tortillas", "grams": 160},
+    {"id": "ribeye_steak", "grams": 320},
+    {"id": "cheddar_cheese", "grams": 80},
+    {"id": "sour_cream", "grams": 80},
+    {"id": "pico_de_gallo", "grams": 100}
+  ],
+  "steps": [
+    "Sear the ribeye steak in a cast-iron skillet to medium-rare, rest for 5 minutes, and dice finely.",
+    "Warm the corn tortillas, pile high with steak, sharp cheddar, full-fat sour cream, and fresh pico de gallo."
+  ]
+}

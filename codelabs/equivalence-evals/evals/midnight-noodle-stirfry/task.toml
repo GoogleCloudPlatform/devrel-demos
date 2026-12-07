@@ -1,0 +1,18 @@
+version = "1.0"
+
+[metadata]
+difficulty = "medium"
+category = "equivalence-evals"
+tags = ["macrochef", "macro-math", "multi-constraint", "deterministic"]
+
+[verifier]
+timeout_sec = 60.0
+
+[agent]
+timeout_sec = 180.0
+
+[environment]
+build_timeout_sec = 300.0
+cpus = 1
+memory = "2G"
+storage = "4G"

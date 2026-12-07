@@ -1,0 +1,16 @@
+{
+  "title": "Weeknight Ginger-Soy Chicken & Black Bean Bowls",
+  "servings": 4,
+  "ingredients": [
+    {"id": "chicken_breast", "grams": 420},
+    {"id": "black_beans", "grams": 240},
+    {"id": "brown_rice_cooked", "grams": 600},
+    {"id": "broccoli_florets", "grams": 360},
+    {"id": "soy_ginger_glaze", "grams": 120}
+  ],
+  "steps": [
+    "Slice the chicken breast and toss with half the soy-ginger glaze.",
+    "Sear chicken for 6 minutes, adding broccoli for the last 3 minutes.",
+    "Divide warm brown rice and black beans into 4 bowls and top with glaze."
+  ]
+}
