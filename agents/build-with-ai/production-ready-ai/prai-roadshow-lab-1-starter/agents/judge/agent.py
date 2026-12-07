@@ -1,10 +1,9 @@
 from typing import Literal
 from google.adk.agents import Agent
-from google.adk.apps.app import App
 from pydantic import BaseModel, Field
 
 
-MODEL = "gemini-3-flash-preview"
+MODEL = "gemini-3.8-flash"
 
 # TODO: Define the JudgeFeedback schema
 # It should extend BaseModel and define 'status' ("pass" or "fail") and 'feedback'.

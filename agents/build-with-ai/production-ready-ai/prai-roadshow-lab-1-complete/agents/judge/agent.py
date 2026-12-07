@@ -1,10 +1,9 @@
 from typing import Literal
 from google.adk.agents import Agent
-from google.adk.apps.app import App
 from pydantic import BaseModel, Field
 
 
-MODEL = "gemini-3-flash-preview"
+MODEL = "gemini-3.8-flash"
 
 # --- Data Models ---
 class JudgeFeedback(BaseModel):
