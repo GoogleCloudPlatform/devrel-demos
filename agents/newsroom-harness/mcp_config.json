@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "newsroom": {
+      "command": "python3",
+      "args": [
+        "${PLUGIN_ROOT}/bin/glowworm-mcp",
+        "--data-dir",
+        "${PLUGIN_DATA}"
+      ]
+    }
+  }
+}

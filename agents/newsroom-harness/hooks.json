@@ -1,10 +1,40 @@
 {
-  "newsroom-referee": {
-    "enabled": true,
+  "glowworm-subharness": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./bin/glowworm hook pre-invocation",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./bin/glowworm hook pre-tool-use",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command|swarm|invoke_subagent|.*mcp.*|.*newsroom.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./bin/glowworm hook post-tool-use",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "type": "command",
-        "command": "python3 ./grades/run_all_grades.py --hook-stop",
+        "command": "./bin/glowworm hook stop",
         "timeout": 15
       }
     ]

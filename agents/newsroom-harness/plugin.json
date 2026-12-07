@@ -1,0 +1,12 @@
+{
+  "name": "glowworm",
+  "displayName": "Glowworm Newsroom",
+  "version": "2.0.0",
+  "description": "A newsroom for your AI agents",
+  "logo": "assets/glowworm_newsroom_hq.png",
+  "suggestedPrompts": [
+    "Load the Glowworm Newsroom",
+    "Load the Glowworm Newsroom for my Google Doc in executive voice",
+    "Load the Glowworm Newsroom in technical voice to polish this engineering draft"
+  ]
+}
