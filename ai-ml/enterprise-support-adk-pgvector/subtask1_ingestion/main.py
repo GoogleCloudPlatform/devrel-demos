@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 
 app = FastAPI(title="Subtask 1: Ingestion & Governance Validator")
 
-# Permitted audience boundaries for Role-Level Access Control (RLAC)
+# Permitted audience boundaries for attribute-based access control (ABAC)
 VALID_AUDIENCES = {"All-Employees", "Engineering-Only", "Contractors", "IT-Support"}
 CHUNKER_URL = os.environ.get("CHUNKER_URL", "")
 
