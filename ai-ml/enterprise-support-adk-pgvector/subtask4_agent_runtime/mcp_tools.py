@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 
 class EnterpriseWikiSearchRequest(BaseModel):
     query: str = Field(..., description="User technical search query")
-+    user_audience_level: str = Field(..., description="Caller audience from session state, such as 'All-Employees' or 'Contractors'")
+    user_audience_level: str = Field(..., description="Caller audience from session state, such as 'All-Employees' or 'Contractors'")
 class ITSMTicketRequest(BaseModel):
     user_id: str = Field(..., description="User's Enterprise Chat ID or email")
     issue_summary: str = Field(..., description="Concise error summary")
