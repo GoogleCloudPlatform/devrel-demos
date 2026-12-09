@@ -46,6 +46,9 @@ resource "google_sql_database_instance" "knowledge_store" {
   deletion_protection = false
 
   settings {
+    # db-custom-* tiers need Enterprise edition. PostgreSQL 16 and later
+    # otherwise default to Enterprise Plus, which rejects them.
+    edition                      = "ENTERPRISE"
     tier                         = "db-custom-4-16384"
     enable_google_ml_integration = true
 

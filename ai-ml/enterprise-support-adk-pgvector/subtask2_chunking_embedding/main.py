@@ -41,7 +41,7 @@ def _db() -> VectorStoreRepository:
     return VectorStoreRepository({
         "host": os.environ["DB_HOST"],
         "dbname": os.environ.get("DB_NAME", "knowledge_base"),
-        "user": os.environ.get("DB_USER", "app_agent"),
+        "user": os.environ.get("DB_USER", "kb_writer"),
         "password": os.environ["DB_PASSWORD"],
     })
 

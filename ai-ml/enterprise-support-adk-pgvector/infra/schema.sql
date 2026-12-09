@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS kb_documents (
     document_id VARCHAR(64) PRIMARY KEY,
     title TEXT NOT NULL,
     source_url TEXT NOT NULL,
-    target_audience VARCHAR(64) NOT NULL, -- ACL boundary: 'All-Employees', 'Contractors', 'Engineering'
+    target_audience VARCHAR(64) NOT NULL, -- ACL boundary: 'All-Employees', 'Engineering-Only', 'Contractors', 'IT-Support'
     content_owner VARCHAR(128) NOT NULL,  -- Enterprise Chat handle or team LDAP
     last_verified_date DATE NOT NULL,     -- Enforces freshness; used to filter obsolete SOPs
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,

@@ -17,7 +17,7 @@ Subtask 3: Low-Latency Persistence & Real-Time HNSW Vector Search.
 Why this logic:
 - Cloud SQL generates embeddings in-database (google_ml_integration) and stores them with ACID safety.
 - Changes are searchable within milliseconds, eliminating multi-hour batch indexing delays.
-- Enforces Role-Level Access Control (RLAC) inside the SQL WHERE clause.
+- Enforces attribute-based access control (ABAC) with a JOIN on kb_documents.
 """
 
 from contextlib import contextmanager
@@ -28,10 +28,10 @@ from pgvector.psycopg2 import register_vector
 
 class VectorStoreRepository:
     def __init__(self, db_config: dict):
-        # TODO(production): For production, connect over Private Service Connect instead of a public endpoint.
-        # Connection string to use Cloud SQL Private IP / PSC Endpoint.
-        # Review whether Cloud SQL Auth Proxy sidecar or native direct private IP
-        # is preferred in your GKE/Cloud Run environment.
+        # When deployed, db_config["host"] is the Cloud SQL Private Service Connect
+        # endpoint IP that infra/main.tf provisions (the instance has no public IP).
+        # TODO(production): Use Cloud SQL IAM database authentication instead of
+        # password authentication.
         self._db_config = dict(db_config)
 
     @contextmanager
@@ -98,7 +98,7 @@ class VectorStoreRepository:
     def search_similar_chunks(self, query_text: str, user_audience: str, top_k: int = 3) -> list[dict]:
         """
         Embeds query_text in Postgres and queries top_k chunks using cosine distance (<=>).
-        Filters strictly by the parent document's target_audience (RLAC).
+        Filters strictly by the parent document's target_audience (ABAC).
         """
         with self._connection() as conn:
             with conn.cursor() as cur:
