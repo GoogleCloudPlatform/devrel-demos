@@ -62,7 +62,7 @@ def parse_and_validate_frontmatter(content: str) -> tuple[dict, str]:
     if not isinstance(meta, dict):
         raise ValueError("YAML frontmatter must be a valid dictionary mapping.")
     
-    # 1. Enforce Target_Audience for RLAC
+    # 1. Enforce Target_Audience for ABAC
     audience = meta.get("Target_Audience")
     if not audience or audience not in VALID_AUDIENCES:
         raise ValueError(f"Invalid or missing Target_Audience. Must be one of: {VALID_AUDIENCES}")
@@ -104,10 +104,12 @@ async def ingest_document(payload: DocumentPayload):
     try:
         metadata, clean_body = parse_and_validate_frontmatter(payload.raw_markdown)
         
-        # TODO(production): For production, connect over Private Service Connect instead of a public endpoint.
-        # Forwarding payload to Subtask 2 worker pool:
-        # Confirm internal gRPC service mesh routing or 
-        # Serverless VPC connector configuration for direct Cloud Run-to-Cloud Run calls.
+        # Forward the validated payload to the Subtask 2 chunking service over
+        # authenticated HTTPS (ID token for this service's service account).
+        # TODO(production): Put this service behind an Application Load Balancer
+        # with Cloud Armor, restrict ingress to internal-and-cloud-load-balancing,
+        # and use Direct VPC egress (not Serverless VPC Access connectors) for
+        # private service-to-service calls.
         
         process_payload = {
             "document_id": payload.document_id,
