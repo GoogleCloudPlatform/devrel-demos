@@ -18,7 +18,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Montréal TechGear · ADK + AlloyDB MCP Triage Console</title>
+  <title>TechGear · ADK + AlloyDB MCP Triage Console</title>
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
   <style>
@@ -315,8 +315,8 @@
 <body>
   <header>
     <div class="brand">
-      <small>DEVFEST MONTRÉAL 2026 · GOOGLE ADK + ALLOYDB</small>
-      <h1>Montréal TechGear Support &amp; Order Triage Agent</h1>
+      <small>DEVFEST 2026 · GOOGLE ADK + ALLOYDB</small>
+      <h1>TechGear Support &amp; Order Triage Agent</h1>
     </div>
     <div class="badges">
       <span id="modeBadge" class="badge">Loading MCP mode...</span>
@@ -329,10 +329,10 @@
     <section class="card">
       <div class="card-header">
         <span>AGENT CONVERSATION</span>
-        <span id="modelLabel">gemini-2.5-flash</span>
+        <span id="modelLabel">gemini-4-hydrogen</span>
       </div>
       <div id="messages">
-        <div class="msg agent"><p>Bonjour! Ask me to triage open high-priority tickets, check SLA status for <code>CUST-101</code>, or look up past macOS sleep disconnect fixes in AlloyDB.</p></div>
+        <div class="msg agent"><p>Hello! Ask me to triage open high-priority tickets, check SLA status for <code>CUST-101</code>, or look up past macOS sleep disconnect fixes in AlloyDB.</p></div>
       </div>
       <div class="prompts">
         <button class="chip" type="button" onclick="sendPreset('Triage all open high-priority tickets and tell me which ones breach our SLA.')">1. Triage high-priority tickets</button>
@@ -440,9 +440,8 @@
     }
 
     function renderMarkdown(text) {
-      if (window.marked) {
-        const rawHtml = marked.parse(String(text || ''));
-        return window.DOMPurify ? DOMPurify.sanitize(rawHtml) : rawHtml;
+      if (window.marked && window.DOMPurify) {
+        return DOMPurify.sanitize(marked.parse(String(text || '')));
       }
       return offlineMarkdownFallback(String(text || ''));
     }

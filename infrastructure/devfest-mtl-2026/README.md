@@ -1,4 +1,4 @@
-# DevFest Montréal 2026: From Data to Action with Google ADK, Skills & AlloyDB MCP
+# DevFest 2026: From Data to Action with Google ADK, Skills & AlloyDB MCP
 
 This demo showcases a customer support and order triage agent built with **Google Agent Development Kit (ADK)**, **ADK Skills** (`SkillToolset`), and **AlloyDB for PostgreSQL** using two switchable **Model Context Protocol (MCP)** architectures:
 
@@ -13,7 +13,7 @@ This demo showcases a customer support and order triage agent built with **Googl
 infrastructure/devfest-mtl-2026/
 ├── .env.example                                        # Sample environment configuration
 ├── Dockerfile                                          # Container image for FastAPI + ADK app
-├── requirements.txt                                    # Python dependencies (google-adk, fastapi, etc.)
+├── pyproject.toml                                      # uv project & Python dependencies (google-adk, fastapi, etc.)
 ├── app/
 │   ├── main.py                                         # FastAPI server & streaming trace API
 │   └── static/index.html                               # Interactive Triage Console & Live MCP Trace UI
@@ -35,7 +35,7 @@ infrastructure/devfest-mtl-2026/
 - A Google Cloud project with billing enabled
 - [Google Cloud SDK (`gcloud`)](https://cloud.google.com/sdk/docs/install)
 - **Google Antigravity** with the **AlloyDB MCP server** enabled
-- **Python 3.12+**
+- **Python 3.12+** and **[uv](https://docs.astral.sh/uv/getting-started/installation/)**
 - **Node.js 20+** (`npx`, used to launch `@toolbox-sdk/server`)
 - `curl` and `jq`
 
@@ -152,16 +152,14 @@ Expected tool names:
 - `"search_past_resolutions"`
 - `"update_ticket_status"`
 
-### Initialize Python & configure environment (Terminal 2)
+### Initialize Python with `uv` & configure environment (Terminal 2)
 
-Create a virtual environment, install dependencies, load `.env`, and set `MCP_MODE=toolbox`:
+Sync dependencies with `uv` (creates `.venv` automatically), load `.env`, and set `MCP_MODE=toolbox`:
 
 ```bash
 cd infrastructure/devfest-mtl-2026
 
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+uv sync
 
 cp .env.example .env
 # Edit .env to set GOOGLE_CLOUD_PROJECT and ALLOYDB_PROJECT_ID to your project ID, then load it:
@@ -177,7 +175,7 @@ export MCP_MODE=toolbox
 Launch the ADK Developer UI:
 
 ```bash
-adk web
+uv run adk web
 ```
 
 Open the URL printed in the terminal (typically `http://127.0.0.1:8000`) in your browser, select **`support_agent`**, and ask:
@@ -191,10 +189,10 @@ Triage all open high-priority tickets and tell me which ones breach our SLA.
 Stop `adk web` (`Ctrl+C`) and start the web application:
 
 ```bash
-uvicorn app.main:app --reload --port 8080
+uv run uvicorn app.main:app --reload --port 8080
 ```
 
-Open `http://127.0.0.1:8080` in your browser to interact with the **Montréal TechGear Support & Order Triage Agent** and inspect the live **Skill + Local MCP Toolbox** execution trace.
+Open `http://127.0.0.1:8080` in your browser to interact with the **TechGear Support & Order Triage Agent** and inspect the live **Skill + Local MCP Toolbox** execution trace.
 
 When finished testing Option 1, stop `uvicorn` (`Ctrl+C`) in Terminal 2 (and you can also stop MCP Toolbox in Terminal 1).
 
@@ -209,12 +207,12 @@ export MCP_MODE=remote
 ```
 
 > [!TIP]
-> Ensure your IAM database user has privileges on `support_db` (or set `export ALLOYDB_IAM_USER="${USER_EMAIL}"` if authenticating queries as your IAM principal).
+> AlloyDB Remote MCP executes SQL using your ADC IAM identity — ensure your IAM database user is registered on the cluster and has privileges on `support_db`.
 
 ### Repeat `adk web` test
 
 ```bash
-adk web
+uv run adk web
 ```
 
 Open `http://127.0.0.1:8000`, select **`support_agent`**, and ask the same prompt:
@@ -230,7 +228,7 @@ Watch the trace: in `remote` mode, the agent loads `ticket-triage` (`SKILL.md`),
 Stop `adk web` (`Ctrl+C`) and launch the FastAPI app again:
 
 ```bash
-uvicorn app.main:app --reload --port 8080
+uv run uvicorn app.main:app --reload --port 8080
 ```
 
 Open `http://127.0.0.1:8080`—confirm the top-bar badge now shows **`MCP: Cloud AlloyDB Remote (read/write)`** and test the preset triage and escalation flows.

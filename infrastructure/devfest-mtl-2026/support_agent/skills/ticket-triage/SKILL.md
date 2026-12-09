@@ -1,7 +1,7 @@
 ---
 name: ticket-triage
 description: >-
-  Enforces Montréal TechGear enterprise support SLA policies, refund/credit
+  Enforces TechGear enterprise support SLA policies, refund/credit
   limits, and AlloyDB query verification rules before resolving or escalating
   customer support tickets. Load this skill before triaging any ticket or order.
 ---
