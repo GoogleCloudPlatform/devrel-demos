@@ -1,0 +1,6 @@
+# Local runtime configuration and generated manifests
+.env
+*.rendered.yaml
+__pycache__/
+*.pyc
+.venv/
