@@ -68,7 +68,7 @@ class EnterpriseSupportADKAgent:
 
     def handle_user_query(self, user_id: str, audience_tier: str, raw_query: str, conversation_id: str = "conv_1029") -> dict:
         """
-        Processes multi-turn requests with On-Behalf-Of (OBO) identity propagation.
+        Handles one request with the user ID and audience tier that the calling surface supplies (no OBO token exchange).
         """
         clean_query = self._sanitize_with_model_armor(raw_query)
 
