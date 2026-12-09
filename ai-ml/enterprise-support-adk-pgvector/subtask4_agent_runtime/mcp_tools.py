@@ -13,10 +13,11 @@
 # limitations under the License.
 
 """
-Subtask 4: Deterministic Model Context Protocol (MCP) Tool Specifications.
+Subtask 4: Typed request schemas and deterministic handlers for ADK function tools.
+
 Why this logic:
 - LLMs are prone to hallucinating parameters when interacting directly with enterprise APIs.
-- Wrapping actions in deterministic MCP tools guarantees validated inputs and predictable execution.
+- Wrapping actions in deterministic, typed tool functions guarantees validated inputs and predictable execution.
 """
 
 from typing import Optional
