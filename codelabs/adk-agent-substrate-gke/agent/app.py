@@ -90,8 +90,9 @@ async def chat(req: ChatRequest):
         session_id=DEFAULT_SESSION_ID,
         new_message=user_msg,
     ):
-      if event.content and event.content.parts:
-        for part in event.content.parts:
+      content = getattr(event, "content", None)
+      if content and content.parts:
+        for part in content.parts:
           if getattr(part, "text", None):
             reply_chunks.append(part.text)
   except Exception as exc:
