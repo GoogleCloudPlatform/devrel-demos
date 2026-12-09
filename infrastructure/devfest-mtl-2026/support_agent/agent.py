@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""DevFest Montréal 2026: Google ADK Agent + Skills + Dual AlloyDB MCP Modes.
+"""DevFest 2026: Google ADK Agent + Skills + Dual AlloyDB MCP Modes.
 
 Supports two MCP architectures toggled via `MCP_MODE`:
   1. `MCP_MODE=toolbox` (default): Connects to MCP Toolbox for Databases
@@ -140,16 +140,15 @@ def create_support_agent() -> LlmAgent:
         f"location='{os.getenv('ALLOYDB_REGION', 'us-west1')}', "
         f"cluster='{os.getenv('ALLOYDB_CLUSTER', 'devfest-cluster')}', "
         f"instance='{os.getenv('ALLOYDB_INSTANCE', 'devfest-cluster-pr')}', "
-        f"database='{os.getenv('ALLOYDB_DATABASE', 'support_db')}', "
-        f"user='{os.getenv('ALLOYDB_IAM_USER', 'postgres')}'."
+        f"database='{os.getenv('ALLOYDB_DATABASE', 'support_db')}'."
     )
 
     return LlmAgent(
-        model=os.getenv("ADK_MODEL", "gemini-2.5-flash"),
+        model=os.getenv("ADK_MODEL", "gemini-4-hydrogen"),
         name="support_data_agent",
-        description="Montréal TechGear customer support & order triage agent grounded in AlloyDB.",
+        description="TechGear customer support & order triage agent grounded in AlloyDB.",
         instruction=(
-            "You are the Montréal TechGear Support & Order Triage Agent.\n"
+            "You are the TechGear Support & Order Triage Agent.\n"
             "1. Always load and follow the `ticket-triage` skill before triaging tickets, "
             "evaluating SLAs, or recommending credits.\n"
             "2. Ground every answer strictly in live AlloyDB records via your MCP tools — "

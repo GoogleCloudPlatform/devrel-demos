@@ -12,10 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Lightweight FastAPI Web Application for the DevFest Montréal ADK + AlloyDB MCP Agent.
+"""Lightweight FastAPI Web Application for the DevFest 2026 ADK + AlloyDB MCP Agent.
 
 Run locally:
-    uvicorn app.main:app --reload --port 8080
+    uv run uvicorn app.main:app --reload --port 8080
 """
 
 from __future__ import annotations
@@ -30,7 +30,6 @@ from typing import Any
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
@@ -40,12 +39,11 @@ load_dotenv()
 
 from support_agent.agent import root_agent  # noqa: E402
 
-APP_NAME = "montreal_support_triage"
+APP_NAME = "devfest_support_triage"
 STATIC_DIR = Path(__file__).parent / "static"
 SKILL_TOOL_NAMES = {"load_skill", "load_skill_resource", "list_skills"}
 
 app = FastAPI(title="From Data to Action — ADK + AlloyDB MCP Triage Console")
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 session_service = InMemorySessionService()
 runner = Runner(
@@ -117,7 +115,7 @@ async def status() -> dict[str, Any]:
     mcp_mode = os.getenv("MCP_MODE", "toolbox").lower()
     return {
         "agent": "support_data_agent",
-        "model": os.getenv("ADK_MODEL", "gemini-2.5-flash"),
+        "model": os.getenv("ADK_MODEL", "gemini-4-hydrogen"),
         "mcp_mode": mcp_mode,
         "endpoint": (
             os.getenv("ALLOYDB_MCP_URL", "https://alloydb.googleapis.com/mcp")
