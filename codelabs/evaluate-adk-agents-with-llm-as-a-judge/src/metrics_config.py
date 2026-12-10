@@ -424,6 +424,19 @@ trajectory_metrics = [
 ]
 
 # 2. Tier 2: Managed Vertex AI Model-Based LLM Judges (Context & Trajectory Aware)
+def _extract_template_text(tmpl_obj):
+    """Extracts raw template text from a string or Vertex AI PromptTemplate object."""
+    if tmpl_obj is None:
+        return None
+    if isinstance(tmpl_obj, str):
+        return tmpl_obj
+    for attr in ("prompt_data", "template", "prompt_template"):
+        val = getattr(tmpl_obj, attr, None)
+        if isinstance(val, str) and val:
+            return val
+    return str(tmpl_obj)
+
+
 def _build_context_aware_standard_metric(metric_name: str, fallback_constant=None):
     """Adapts built-in Vertex AI Pointwise templates so {context} and {trajectory} are visible to the Judge.
     
@@ -437,14 +450,16 @@ def _build_context_aware_standard_metric(metric_name: str, fallback_constant=Non
             tmpl = None
             if hasattr(_MetricPromptTemplateExamples, "get_prompt_template"):
                 try:
-                    tmpl = str(_MetricPromptTemplateExamples.get_prompt_template(metric_name))
+                    tmpl = _extract_template_text(
+                        _MetricPromptTemplateExamples.get_prompt_template(metric_name)
+                    )
                 except Exception:
                     tmpl = None
             if not tmpl and fallback_constant is not None:
-                if hasattr(fallback_constant, "metric_prompt_template"):
-                    tmpl = str(fallback_constant.metric_prompt_template)
-                elif isinstance(fallback_constant, str):
-                    tmpl = fallback_constant
+                raw_fallback = getattr(
+                    fallback_constant, "metric_prompt_template", fallback_constant
+                )
+                tmpl = _extract_template_text(raw_fallback)
             if tmpl and "{prompt}" in tmpl and "{context}" not in tmpl:
                 augmented_tmpl = tmpl.replace(
                     "{prompt}",

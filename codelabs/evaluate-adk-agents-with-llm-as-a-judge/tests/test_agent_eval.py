@@ -121,8 +121,8 @@ def test_agent_trajectory_quality_gate():
     exact_score_v2 = exact_matches_v2 / total
 
     print(f"\n[v2 Trajectory Scores] In-Order Match: {in_order_score_v2:.2%}, Exact Match: {exact_score_v2:.2%}")
-    assert in_order_score_v2 >= 0.8, f"❌ Challenger Agent v2 trajectory score below threshold: {in_order_score_v2}"
-    assert exact_score_v2 >= 0.8, f"❌ Challenger Agent v2 exact match below threshold: {exact_score_v2}"
+    assert in_order_score_v2 >= 0.90, f"❌ Challenger Agent v2 trajectory score below threshold: {in_order_score_v2}"
+    assert exact_score_v2 >= 0.90, f"❌ Challenger Agent v2 exact match below threshold: {exact_score_v2}"
 
     # 2. Evaluate Baseline Agent (v1) - should catch the deliberate policy violation in ineligible refund
     agent_v1 = CustomerServiceAgent(model_version="v1")

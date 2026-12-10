@@ -54,9 +54,9 @@ cd ~
 git clone --filter=blob:none --no-checkout https://github.com/GoogleCloudPlatform/devrel-demos.git
 cd ~/devrel-demos
 git sparse-checkout init --cone
-git sparse-checkout set codelabs/evaluating-enterprise-ai-agents-vertex-ai
+git sparse-checkout set codelabs/evaluate-adk-agents-with-llm-as-a-judge
 git checkout main
-cd ~/devrel-demos/codelabs/evaluating-enterprise-ai-agents-vertex-ai
+cd ~/devrel-demos/codelabs/evaluate-adk-agents-with-llm-as-a-judge
 ```
 
 ### 2. Set Up Virtual Environment & Dependencies (with uv)

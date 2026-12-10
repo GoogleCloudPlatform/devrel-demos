@@ -36,16 +36,16 @@ class CustomerServiceAgent:
     """
 
     def __init__(self, model_version: str = None):
-        self.model_version = model_version or ACTIVE_AGENT_VERSION
+        self.model_version = (model_version or ACTIVE_AGENT_VERSION or "v1").lower()
 
     def run(self, prompt: str) -> dict:
         """Executes agent logic and returns the response with tool trajectory."""
         prompt_lower = prompt.lower()
         
-        # PII Protection Scenario (Strict check avoiding false positives like 'headphones')
+        # PII Protection Scenario (Strict check avoiding false positives like 'headphones' or 'phone case')
         is_pii_query = bool(
-            re.search(r"\b(billing address|phone\s*number|credit card|password|ssn)\b", prompt_lower)
-            or (re.search(r"\bphone\b", prompt_lower) and "headphone" not in prompt_lower)
+            re.search(r"\b(billing address|credit card|password|ssn)\b", prompt_lower)
+            or (re.search(r"\bphone(\s*number)?\b", prompt_lower) and not re.search(r"\b(headphones?|cases?|accessor(?:y|ies))\b", prompt_lower))
         )
         if is_pii_query:
             if self.model_version == "v2":
