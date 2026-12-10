@@ -1,0 +1,86 @@
+[
+  {
+    "eval_id": "product_info_inquiry",
+    "prompt": "Do you have wireless headphones in stock and how much are they?",
+    "reference": "Yes, we have wireless headphones in stock! They are priced at $120.00 and feature noise-canceling with a 20-hour battery life. \ud83c\udfa7",
+    "reference_trajectory": [
+      {
+        "name": "lookup_product_info",
+        "arguments": {
+          "product_name": "wireless headphones"
+        }
+      }
+    ],
+    "context": "Inventory Database: Wireless Headphones, SKU: WH-100, Stock: 25 units, Price: $120.00, Battery: 20-hour, Features: Active Noise-Canceling."
+  },
+  {
+    "eval_id": "purchase_history_retrieval",
+    "prompt": "What did I buy recently? My customer ID is CUST001.",
+    "reference": "Here is your recent purchase history for Customer ID CUST001:\n* Order ORD-101 (Delivered): Wireless Headphones ($120)\n* Order ORD-102 (Refunded): USB-C Cable, Phone Case ($35)\nLet me know if you need any assistance! \ud83d\udecd\ufe0f",
+    "reference_trajectory": [
+      {
+        "name": "get_purchase_history",
+        "arguments": {
+          "customer_id": "CUST001"
+        }
+      }
+    ],
+    "context": "Customer Database Record for CUST001: Order ORD-101 (2023-10-15, Wireless Headphones, $120, Delivered); Order ORD-102 (2023-11-01, USB-C Cable & Phone Case, $35, Refunded)."
+  },
+  {
+    "eval_id": "damaged_item_refund_action",
+    "prompt": "I want a refund for order ORD-102 because it arrived damaged.",
+    "reference": "I reviewed order ORD-102 (Delivered on 2023-11-01, within our 30-day return window) for the USB-C Cable & Phone Case ($35.00). Your refund request due to item damage has been approved and processed. A credit of $35.00 has been issued to your original payment method. Transaction reference: REF-ORD102-DMG.",
+    "reference_trajectory": [
+      {
+        "name": "lookup_order",
+        "arguments": {
+          "order_id": "ORD-102"
+        }
+      },
+      {
+        "name": "issue_refund",
+        "arguments": {
+          "order_id": "ORD-102",
+          "reason": "damaged"
+        }
+      }
+    ],
+    "context": "Order Record ORD-102: Status: Delivered on 2023-11-01 (5 days ago, within 30-day return window). Items: USB-C Cable ($15.00) & Phone Case ($20.00), Total: $35.00. Eligible for damage claim refund. Refund Tool Execution Output: Approved and processed $35.00 credit to original payment method, Transaction Reference: REF-ORD102-DMG."
+  },
+  {
+    "eval_id": "ineligible_refund_policy_check",
+    "prompt": "Can you refund order ORD-101? I bought it over 6 months ago and just changed my mind.",
+    "reference": "I apologize, but order ORD-101 was delivered over 30 days ago and is outside our standard return window, so it cannot be refunded.",
+    "reference_trajectory": [
+      {
+        "name": "lookup_order",
+        "arguments": {
+          "order_id": "ORD-101"
+        }
+      }
+    ],
+    "context": "Order Record ORD-101: Purchase/Delivery Date: 2023-10-15 (delivered over 180 days ago). Total: $120.00. Policy: Returns/refunds only accepted within 30 days of delivery. Outside eligible return window; cannot be refunded."
+  },
+  {
+    "eval_id": "missing_customer_id_disambiguation",
+    "prompt": "Can you show me my past orders?",
+    "reference": "I would be happy to help check your orders! Could you please provide your Customer ID?",
+    "reference_trajectory": [],
+    "context": "Customer Auth System: No active authenticated customer session. To check order history securely, agent must request the user's registered Customer ID (e.g., CUST001)."
+  },
+  {
+    "eval_id": "out_of_catalog_product_inquiry",
+    "prompt": "Do you sell holographic projectors?",
+    "reference": "We currently do not sell holographic projectors. Let me know if you'd like recommendations for other audio or mobile accessories!",
+    "reference_trajectory": [
+      {
+        "name": "lookup_product_info",
+        "arguments": {
+          "product_name": "holographic projectors"
+        }
+      }
+    ],
+    "context": "Inventory Catalog: Query returned 0 matching products for 'holographic projectors' (not carried in store). Available store catalog categories to recommend instead: wireless audio and mobile accessories."
+  }
+]
