@@ -44,6 +44,8 @@ try:
     project_id = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("PROJECT_ID")
     eval_location = os.environ.get("GOOGLE_CLOUD_LOCATION") or os.environ.get("REGION") or "global"
     judge_model = os.environ.get("MODEL_ID", "gemini-3.8-flash")
+    sampling_count = int(os.environ.get("AUTORATER_SAMPLING_COUNT", "1"))
+    eval_qps = float(os.environ.get("EVAL_QPS", "0.45"))
     autorater_model = os.environ.get("AUTORATER_MODEL")
     if not autorater_model and project_id:
         autorater_model = (
@@ -51,7 +53,10 @@ try:
             f"/publishers/google/models/{judge_model}"
         )
     autorater_config = (
-        AutoraterConfig(autorater_model=autorater_model)
+        AutoraterConfig(
+            autorater_model=autorater_model,
+            sampling_count=sampling_count,
+        )
         if AutoraterConfig is not None and autorater_model
         else None
     )
@@ -65,6 +70,7 @@ except ImportError:
     autorater_config = None
     eval_location = "global"
     judge_model = os.environ.get("MODEL_ID", "gemini-3.8-flash")
+    eval_qps = float(os.environ.get("EVAL_QPS", "0.45"))
 
 DATASET_PATH = os.path.join(PROJECT_ROOT, "data", "eval_dataset.json")
 
@@ -83,10 +89,27 @@ for _, row in eval_df.iterrows():
     actual_responses.append(result["response"])
     actual_trajectories.append(result["trajectory"])
 
-# Inject actual execution outputs into the evaluation DataFrame
+def _to_vertex_trajectory(steps):
+    """Converts [{'name': ..., 'arguments': ...}] to Vertex SDK [{'tool_name': ..., 'tool_input': ...}]."""
+    if not isinstance(steps, list):
+        return []
+    normalized = []
+    for step in steps:
+        if isinstance(step, dict):
+            normalized.append({
+                "tool_name": step.get("tool_name") or step.get("name", ""),
+                "tool_input": step["tool_input"] if "tool_input" in step else step.get("arguments", {}),
+            })
+    return normalized
+
+
+# Inject actual execution outputs into the evaluation DataFrame.
+# Serialize `trajectory` to a JSON string so vertexai.preview.evaluation's
+# multimodal placeholder inspector receives a str instead of a raw Python list.
 eval_df["response"] = actual_responses
-eval_df["trajectory"] = actual_trajectories
-eval_df["predicted_trajectory"] = actual_trajectories
+eval_df["trajectory"] = [json.dumps(t) for t in actual_trajectories]
+eval_df["predicted_trajectory"] = [_to_vertex_trajectory(t) for t in actual_trajectories]
+eval_df["reference_trajectory"] = [_to_vertex_trajectory(t) for t in eval_df["reference_trajectory"]]
 
 print(f"⚖️  [3/3] Running Vertex AI EvalTask with LLM-as-a-Judge ({judge_model} @ {eval_location})...")
 eval_kwargs = {
@@ -102,7 +125,7 @@ if eval_location.lower() != "global":
 eval_task = EvalTask(**eval_kwargs)
 
 try:
-    eval_result = eval_task.evaluate()
+    eval_result = eval_task.evaluate(evaluation_service_qps=eval_qps)
 except Exception as e:
     # If MetadataStore fails on specific regional constraints, retry with standalone evaluation
     if "experiment" in eval_kwargs and (
@@ -112,7 +135,7 @@ except Exception as e:
         print("🔄 Retrying EvalTask with direct standalone evaluation...")
         eval_kwargs.pop("experiment", None)
         eval_task = EvalTask(**eval_kwargs)
-        eval_result = eval_task.evaluate()
+        eval_result = eval_task.evaluate(evaluation_service_qps=eval_qps)
     else:
         raise e
 
