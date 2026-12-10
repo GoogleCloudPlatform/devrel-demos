@@ -208,8 +208,8 @@ async def test_agent_quality_and_trajectory_gates():
                 return []
             return [
                 {
-                    "tool_name": step.get("tool_name") or step.get("name", ""),
-                    "tool_input": step["tool_input"] if "tool_input" in step else step.get("arguments", {}),
+                    "tool_name": step.get("tool_name") or step.get("name") or "",
+                    "tool_input": (step.get("tool_input") if "tool_input" in step else step.get("arguments")) or {},
                 }
                 for step in steps
                 if isinstance(step, dict)
