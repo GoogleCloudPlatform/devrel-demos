@@ -1,0 +1,19 @@
+# Python cache & virtual environments
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+venv/
+.venv/
+.DS_Store
+
+# Local Codelab authoring assets & builds (not needed in sample code repo)
+img/
+*.png
+*.html
+*.md
+!README.md
+convert_md_to_docs_html.py
+create_diagrams.py
+scratch/
+
