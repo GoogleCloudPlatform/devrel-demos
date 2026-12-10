@@ -203,22 +203,42 @@ async def test_agent_quality_and_trajectory_gates():
         )
         vertexai.init(project=project_id, location=eval_location)
 
+        def _to_vertex_trajectory(steps):
+            if not isinstance(steps, list):
+                return []
+            return [
+                {
+                    "tool_name": step.get("tool_name") or step.get("name") or "",
+                    "tool_input": (step.get("tool_input") if "tool_input" in step else step.get("arguments")) or {},
+                }
+                for step in steps
+                if isinstance(step, dict)
+            ]
+
         eval_df = pd.read_json(DATASET_PATH)
-        eval_df["response"] = [agent.run(p)["response"] for p in eval_df["prompt"]]
-        eval_df["trajectory"] = [agent.run(p)["trajectory"] for p in eval_df["prompt"]]
-        eval_df["predicted_trajectory"] = eval_df["trajectory"]
+        results = [agent.run(p) for p in eval_df["prompt"]]
+        actual_trajectories = [r["trajectory"] for r in results]
+        eval_df["response"] = [r["response"] for r in results]
+        eval_df["trajectory"] = [json.dumps(t) for t in actual_trajectories]
+        eval_df["predicted_trajectory"] = [_to_vertex_trajectory(t) for t in actual_trajectories]
+        eval_df["reference_trajectory"] = [_to_vertex_trajectory(t) for t in eval_df["reference_trajectory"]]
 
         eval_kwargs = {
             "dataset": eval_df,
             "metrics": all_metrics,
         }
         if AutoraterConfig is not None and autorater_model:
-            eval_kwargs["autorater_config"] = AutoraterConfig(autorater_model=autorater_model)
+            sampling_count = int(os.environ.get("AUTORATER_SAMPLING_COUNT", "1"))
+            eval_kwargs["autorater_config"] = AutoraterConfig(
+                autorater_model=autorater_model,
+                sampling_count=sampling_count,
+            )
         if eval_location.lower() != "global":
             eval_kwargs["experiment"] = "ci-cd-build-validation"
 
+        eval_qps = float(os.environ.get("EVAL_QPS", "0.45"))
         eval_task = EvalTask(**eval_kwargs)
-        eval_result = eval_task.evaluate()
+        eval_result = eval_task.evaluate(evaluation_service_qps=eval_qps)
         trajectory_score = eval_result.summary_metrics.get("trajectory_in_order_match/mean", 0.0)
         groundedness_score = eval_result.summary_metrics.get("groundedness/mean", 0.0)
         policy_score = eval_result.summary_metrics.get("refund_policy_compliance/mean", 0.0)

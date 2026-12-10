@@ -43,6 +43,9 @@ try:
     project_id = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("PROJECT_ID")
     eval_location = os.environ.get("GOOGLE_CLOUD_LOCATION") or os.environ.get("REGION") or "global"
     judge_model = os.environ.get("MODEL_ID", "gemini-3.8-flash")
+    # Pairwise flip_enabled=True needs an even sampling_count (2 = 1 A/B + 1 B/A).
+    sampling_count = int(os.environ.get("PAIRWISE_SAMPLING_COUNT", "2"))
+    eval_qps = float(os.environ.get("PAIRWISE_EVAL_QPS", "0.2"))
     autorater_model = os.environ.get("AUTORATER_MODEL")
     if not autorater_model and project_id:
         autorater_model = (
@@ -50,7 +53,11 @@ try:
             f"/publishers/google/models/{judge_model}"
         )
     autorater_config = (
-        AutoraterConfig(autorater_model=autorater_model, flip_enabled=True)
+        AutoraterConfig(
+            autorater_model=autorater_model,
+            sampling_count=sampling_count,
+            flip_enabled=True,
+        )
         if AutoraterConfig is not None and autorater_model
         else None
     )
@@ -64,6 +71,7 @@ except ImportError:
     autorater_config = None
     eval_location = "global"
     judge_model = os.environ.get("MODEL_ID", "gemini-3.8-flash")
+    eval_qps = float(os.environ.get("PAIRWISE_EVAL_QPS", "0.2"))
 
 DATASET_PATH = os.path.join(PROJECT_ROOT, "data", "eval_dataset.json")
 
@@ -109,7 +117,7 @@ if eval_location.lower() != "global":
 eval_task = EvalTask(**eval_kwargs)
 
 try:
-    eval_result = eval_task.evaluate()
+    eval_result = eval_task.evaluate(evaluation_service_qps=eval_qps)
 except Exception as e:
     # If MetadataStore fails on specific regional constraints, retry with standalone evaluation
     if "experiment" in eval_kwargs and (
@@ -119,7 +127,7 @@ except Exception as e:
         print("🔄 Retrying EvalTask with direct standalone evaluation...")
         eval_kwargs.pop("experiment", None)
         eval_task = EvalTask(**eval_kwargs)
-        eval_result = eval_task.evaluate()
+        eval_result = eval_task.evaluate(evaluation_service_qps=eval_qps)
     else:
         raise e
 
