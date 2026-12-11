@@ -2123,19 +2123,32 @@
     }
 
     if (tagged.length > 0 && KEEP_INTENT_RE.test(msg)) {
-      const keep = tagged.slice();
+      let keep = tagged.slice();
+      let explicitTargets = [];
+      const splitMatch = /\b(?:regenerate|replace|update|redo|change|for)\b/i.exec(msg);
+      if (splitMatch) {
+        const beforeKeys = extractOrderedTaggedKeys(msg.slice(0, splitMatch.index));
+        const afterKeys = extractOrderedTaggedKeys(msg.slice(splitMatch.index + splitMatch[0].length));
+        if (beforeKeys.length > 0) {
+          keep = beforeKeys.slice();
+          const tmpKeep = new Set(keep);
+          explicitTargets = afterKeys.filter((k) => !tmpKeep.has(k));
+        }
+      }
       const keepSet = new Set(keep);
       let targetGen = explicitNextGen !== null ? explicitNextGen : (Number(g.gen) || 1);
-      let targets = [];
-      for (let i = 0; i < slotCount; i++) {
-        const slot = String(targetGen) + letters[i];
-        if (!keepSet.has(slot)) targets.push(slot);
-      }
-      if (!targets.length && targetGen < 9) {
-        targetGen += 1;
+      let targets = explicitTargets.slice();
+      if (!targets.length) {
         for (let i = 0; i < slotCount; i++) {
           const slot = String(targetGen) + letters[i];
           if (!keepSet.has(slot)) targets.push(slot);
+        }
+        if (!targets.length && targetGen < 9) {
+          targetGen += 1;
+          for (let i = 0; i < slotCount; i++) {
+            const slot = String(targetGen) + letters[i];
+            if (!keepSet.has(slot)) targets.push(slot);
+          }
         }
       }
       return { mode: "keep_and_regenerate", keep, targets, targetGen };

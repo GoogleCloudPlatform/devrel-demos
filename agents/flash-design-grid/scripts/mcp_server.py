@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import shutil
 import sys
@@ -95,6 +96,7 @@ class FlashDesignGridMcpServer:
         port: int = 8970,
         default_count: int = 16,
         enable_live_runner: bool = False,
+        public_host: str = "",
     ) -> None:
         self.workspace_dir = pathlib.Path(workspace_dir).expanduser().resolve()
         self.workspace_dir.mkdir(parents=True, exist_ok=True)
@@ -102,6 +104,7 @@ class FlashDesignGridMcpServer:
         self.preferred_port = int(port)
         self.default_count = max(1, min(16, int(default_count)))
         self.enable_live_runner = bool(enable_live_runner)
+        self.public_host = str(public_host or "").strip()
         self._server: grid_server.StudioSheetServer | None = None
         self._server_lock = threading.Lock()
         self._ack_reply_count = 0
@@ -115,6 +118,7 @@ class FlashDesignGridMcpServer:
                     port=self.preferred_port,
                     default_count=self.default_count,
                     enable_live_runner=self.enable_live_runner,
+                    public_host=self.public_host,
                 )
                 srv.start()
                 self._server = srv
@@ -745,10 +749,14 @@ class FlashDesignGridMcpServer:
 
 
 def main(argv: list[str] | None = None) -> int:
+    default_host = os.environ.get("FLASH_GRID_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    default_port = int(os.environ.get("FLASH_GRID_PORT", "8970") or 8970)
+    default_public_host = os.environ.get("FLASH_GRID_PUBLIC_HOST", "").strip()
     parser = argparse.ArgumentParser(description="Flash Design Grid stdio MCP server")
     parser.add_argument("--workspace", default="./workspace", help="Workspace directory for generated designs")
-    parser.add_argument("--host", default="127.0.0.1", help="Bind host for local Studio Sheet server")
-    parser.add_argument("--port", type=int, default=8970, help="Preferred port for local Studio Sheet server")
+    parser.add_argument("--host", default=default_host, help="Bind host for local Studio Sheet server")
+    parser.add_argument("--port", type=int, default=default_port, help="Preferred port for local Studio Sheet server")
+    parser.add_argument("--public-host", default=default_public_host, help="Optional public hostname for displayed URLs")
     parser.add_argument("--count", type=int, default=16, help="Default grid slot count (1..16)")
     parser.add_argument("--live-runner", action="store_true", help="Enable live Gemini API runner inside embedded server")
     args = parser.parse_args(argv)
@@ -759,6 +767,7 @@ def main(argv: list[str] | None = None) -> int:
         port=args.port,
         default_count=args.count,
         enable_live_runner=args.live_runner,
+        public_host=args.public_host,
     )
     return srv.serve_stdio()
 

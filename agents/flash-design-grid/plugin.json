@@ -7,6 +7,7 @@
     "name": "Google"
   },
   "license": "Apache-2.0",
+  "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Generate 16 landing page directions for a specialty coffee bar",
     "Keep 1A and 1B and regenerate the rest with warmer editorial typography",

@@ -918,14 +918,41 @@ def resolve_reply_plan(
     # Mode 2: User mentioned/tagged >= 1 cell AND expressed keep/more-like intent.
     explicit_keep_mode = str(payload.get("mode") or "").strip().lower() == "keep_and_regenerate"
     if tagged and (explicit_keep_mode or bool(explicit_keep) or has_keep_intent(message)):
-        keep = list(tagged)
+        explicit_targets: list[str] = []
+        if explicit_keep:
+            keep = list(explicit_keep)
+        else:
+            split_m = re.search(
+                r"\b(?:regenerate|replace|update|redo|change|for)\b",
+                message,
+                flags=re.IGNORECASE,
+            )
+            if split_m is not None:
+                before_tags = extract_reply_cell_tags(message[: split_m.start()], gen=active_gen, count=slot_count)
+                after_tags = extract_reply_cell_tags(message[split_m.end() :], gen=active_gen, count=slot_count)
+                if before_tags:
+                    keep = list(before_tags)
+                    keep_set_tmp = set(keep)
+                    explicit_targets = [k for k in after_tags if k not in keep_set_tmp]
+                else:
+                    keep = list(tagged)
+            else:
+                keep = list(tagged)
+
         keep_set = set(keep)
         target_gen = explicit_next_gen if explicit_next_gen is not None else active_gen
-        active_slots = [f"{target_gen}{ALL_LETTERS[i]}" for i in range(slot_count)]
-        targets = [slot for slot in active_slots if slot not in keep_set]
-        if not targets and target_gen < 9:
-            target_gen = target_gen + 1
-            targets = [f"{target_gen}{ALL_LETTERS[i]}" for i in range(slot_count) if f"{target_gen}{ALL_LETTERS[i]}" not in keep_set]
+        if explicit_targets:
+            targets = explicit_targets
+        else:
+            active_slots = [f"{target_gen}{ALL_LETTERS[i]}" for i in range(slot_count)]
+            targets = [slot for slot in active_slots if slot not in keep_set]
+            if not targets and target_gen < 9:
+                target_gen = target_gen + 1
+                targets = [
+                    f"{target_gen}{ALL_LETTERS[i]}"
+                    for i in range(slot_count)
+                    if f"{target_gen}{ALL_LETTERS[i]}" not in keep_set
+                ]
         return {
             "mode": "keep_and_regenerate",
             "keep": keep,

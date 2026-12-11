@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "flash-design-grid": {
+    "studio": {
       "command": "python3",
       "args": [
         "${PLUGIN_ROOT}/scripts/mcp_server.py",

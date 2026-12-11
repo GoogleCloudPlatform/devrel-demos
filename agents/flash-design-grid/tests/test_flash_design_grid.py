@@ -220,10 +220,11 @@ class PackagingAndComplianceTests(unittest.TestCase):
         self.assertEqual(len(plugin_meta["suggestedPrompts"]), 3)
 
         mcp_cfg = json.loads((ROOT / "mcp_config.json").read_text(encoding="utf-8"))
-        srv_cfg = mcp_cfg["mcpServers"]["flash-design-grid"]
+        srv_cfg = mcp_cfg["mcpServers"]["studio"]
         self.assertEqual(srv_cfg["command"], "python3")
         self.assertIn("${PLUGIN_ROOT}/scripts/mcp_server.py", srv_cfg["args"])
         self.assertIn("${PLUGIN_DATA}/workspace", srv_cfg["args"])
+        self.assertTrue((ROOT / "assets" / "logo.svg").is_file())
 
         root_skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         nested_skill = (ROOT / "skills" / "flash-design-grid" / "SKILL.md").read_text(encoding="utf-8")
@@ -331,6 +332,38 @@ class KeepAndRegenerateUnitTests(unittest.TestCase):
         self.assertEqual(plan_revise["mode"], "revise")
         self.assertEqual(plan_revise["keep"], [])
         self.assertEqual(plan_revise["targets"], ["1B"])
+
+        # 6. Explicit keep_keys must NOT be polluted by target cells mentioned in instruction
+        ready_4 = self._make_state({1: 4}, ready=True)
+        plan_explicit_keep = grid_server.resolve_reply_plan(
+            {
+                "keep_keys": ["1A", "1B"],
+                "mode": "keep_and_regenerate",
+                "message": "Keep 1A and 1B and give me more like them for 1C and 1D",
+                "gen": 1,
+                "count": 4,
+            },
+            ready_4,
+            default_count=4,
+        )
+        self.assertEqual(plan_explicit_keep["mode"], "keep_and_regenerate")
+        self.assertEqual(plan_explicit_keep["keep"], ["1A", "1B"])
+        self.assertEqual(plan_explicit_keep["targets"], ["1C", "1D"])
+        self.assertEqual(plan_explicit_keep["target_gen"], 1)
+
+        # 7. Natural language keep-vs-target clause split
+        plan_clause_split = grid_server.resolve_reply_plan(
+            {
+                "message": "Keep 1A and 1B and regenerate 1C and 1D",
+                "gen": 1,
+                "count": 4,
+            },
+            ready_4,
+            default_count=4,
+        )
+        self.assertEqual(plan_clause_split["mode"], "keep_and_regenerate")
+        self.assertEqual(plan_clause_split["keep"], ["1A", "1B"])
+        self.assertEqual(plan_clause_split["targets"], ["1C", "1D"])
 
     def test_regenerate_around_keepers_preserves_cross_gen_bytes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
