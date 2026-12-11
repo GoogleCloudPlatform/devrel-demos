@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import httpx
+
 import main
 
 
@@ -23,3 +25,16 @@ def test_rollback_rejects_invalid_token():
 def test_health_unconfigured_url():
     result = main._probe_target_service("")
     assert result["status"] == "UNCONFIGURED"
+
+
+def test_probe_handles_request_error(monkeypatch):
+    def _raise(*args, **kwargs):
+        raise httpx.ConnectError("connection refused")
+
+    monkeypatch.setattr(httpx.Client, "get", _raise)
+    result = main._probe_target_service("https://example.invalid", samples=2)
+    assert result["error_rate_pct"] == 100.0
+    assert result["status_counts"] == {"error": 2}
+    assert result["p50_latency_ms"] == 0.0
+    assert result["p99_latency_ms"] == 0.0
+    assert result["slo_status"] == "FAIL_DEGRADED"

@@ -48,22 +48,29 @@ def _probe_target_service(service_url: str, samples: int = 8) -> dict[str, Any]:
     with httpx.Client(timeout=5.0) as client:
         for _ in range(samples):
             t0 = time.perf_counter()
-            resp = client.get(f"{service_url.rstrip('/')}/health")
-            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-            latencies.append(elapsed_ms)
-            code = str(resp.status_code)
-            status_counts[code] = status_counts.get(code, 0) + 1
-            rev = (
-                resp.json().get("revision", "unknown")
-                if resp.headers.get("content-type", "").startswith("application/json")
-                else "unknown"
-            )
-            revisions_hit[rev] = revisions_hit.get(rev, 0) + 1
+            try:
+                resp = client.get(f"{service_url.rstrip('/')}/health")
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+                latencies.append(elapsed_ms)
+                code = str(resp.status_code)
+                status_counts[code] = status_counts.get(code, 0) + 1
+                rev = "unknown"
+                if resp.headers.get("content-type", "").startswith("application/json"):
+                    try:
+                        payload = resp.json()
+                        if isinstance(payload, dict):
+                            rev = str(payload.get("revision", "unknown"))
+                    except ValueError:
+                        pass
+                revisions_hit[rev] = revisions_hit.get(rev, 0) + 1
+            except httpx.RequestError:
+                status_counts["error"] = status_counts.get("error", 0) + 1
+                revisions_hit["unknown"] = revisions_hit.get("unknown", 0) + 1
 
     errors = sum(v for k, v in status_counts.items() if not k.startswith("2"))
     error_rate_pct = round((errors / samples) * 100.0, 1)
-    p50 = round(statistics.median(latencies), 1)
-    p99 = round(max(latencies), 1)
+    p50 = round(statistics.median(latencies), 1) if latencies else 0.0
+    p99 = round(max(latencies), 1) if latencies else 0.0
     return {
         "service": SERVICE_NAME,
         "region": REGION,

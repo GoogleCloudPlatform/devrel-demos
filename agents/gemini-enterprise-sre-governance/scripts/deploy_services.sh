@@ -45,7 +45,6 @@ fi
 gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
 	--member="serviceAccount:${PAYMENT_OPS_SA}" \
 	--role="roles/run.developer" \
-	--condition=None \
 	--quiet >/dev/null
 
 if [ "${SA_CREATED}" = "true" ]; then
@@ -75,10 +74,14 @@ if gcloud run revisions describe pay-gw-prod-canary-fail \
 	--region="${REGION}" >/dev/null 2>&1; then
 	echo "    Revision pay-gw-prod-canary-fail already exists; skipping re-creation."
 else
+	IMAGE_URL=$(gcloud run revisions describe pay-gw-prod-healthy \
+		--project="${PROJECT_ID}" \
+		--region="${REGION}" \
+		--format="value(spec.containers[0].image)")
 	gcloud run deploy pay-gw-prod \
 		--project="${PROJECT_ID}" \
 		--region="${REGION}" \
-		--source="${DEMO_DIR}/src/pay-gw-prod" \
+		--image="${IMAGE_URL}" \
 		--revision-suffix="canary-fail" \
 		--set-env-vars="SIMULATE_FAILURE=true" \
 		--no-traffic \
