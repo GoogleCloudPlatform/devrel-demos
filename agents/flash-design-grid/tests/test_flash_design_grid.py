@@ -1,0 +1,736 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""Unit, MCP stdio lifecycle, and Playwright E2E tests for Flash Design Grid."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+from typing import Any, Callable
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import grid_server  # noqa: E402
+import run_grid  # noqa: E402
+
+
+class DeterministicFakeBackend(run_grid.GridBackendAdapter):
+    """Deterministic zero-network backend with configurable delay for live spinner testing."""
+
+    backend_label = "Fake Flash"
+
+    def __init__(self, plan_delay_s: float = 0.05, cell_delay_s: float = 0.05) -> None:
+        self.plan_delay_s = float(plan_delay_s)
+        self.cell_delay_s = float(cell_delay_s)
+        self.calls: list[dict[str, Any]] = []
+        self._lock = threading.Lock()
+        self._seq = 0
+
+    def _next_seq(self) -> int:
+        with self._lock:
+            self._seq += 1
+            return self._seq
+
+    def plan_briefs(
+        self,
+        topic: str,
+        expected_ids: list[str],
+        artifact_type: str,
+        effort: str = "low",
+        workspace_dir: pathlib.Path | None = None,
+        on_brief: Callable[[int, dict[str, str], float], None] | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            self.calls.append({"fn": "plan_briefs", "topic": topic, "expected_ids": list(expected_ids)})
+        if self.plan_delay_s > 0:
+            time.sleep(self.plan_delay_s)
+        t0 = time.perf_counter()
+        briefs: list[dict[str, str]] = []
+        brief_times: dict[str, float] = {}
+        emitted: set[str] = set()
+        palettes = [
+            ("#090d16", "#38bdf8", "Midnight Telemetry"),
+            ("#0c1812", "#3fb950", "Emerald Grid"),
+            ("#f8f5ef", "#dc2626", "Swiss Paper"),
+            ("#141022", "#a855f7", "Violet Studio"),
+            ("#101725", "#f59e0b", "Amber Craft"),
+            ("#08151f", "#14b8a6", "Teal Horizon"),
+            ("#171312", "#fb7185", "Coral Atelier"),
+            ("#12161e", "#60a5fa", "Cobalt Split"),
+        ]
+        for idx, cid in enumerate(expected_ids):
+            bg, acc, style_base = palettes[idx % len(palettes)]
+            b = {
+                "id": cid,
+                "name": f"{style_base} {cid}",
+                "bg": bg,
+                "accent": acc,
+                "font": "Inter",
+                "widget": f"Hero card for {topic[:36]}",
+                "spec": f"bg {bg}, accent {acc}, font Inter",
+            }
+            tb = round(time.perf_counter() - t0, 3)
+            emitted.add(cid)
+            brief_times[cid] = tb
+            briefs.append(b)
+            if on_brief is not None:
+                on_brief(idx, b, tb)
+        return run_grid._complete_planner_briefs(briefs, emitted, brief_times, expected_ids, t0, on_brief)
+
+    def generate_batch(
+        self,
+        topic: str,
+        out_dir: pathlib.Path,
+        batch: list[dict[str, str]],
+        artifact_type: str,
+        t0: float,
+        cell_times_s: dict[str, float],
+        on_cell_written: Callable[[str, float], None],
+        effort: str = "low",
+        workspace_dir: pathlib.Path | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            self.calls.append({"fn": "generate_batch", "topic": topic, "ids": [b["id"] for b in batch]})
+        ext = "svg" if artifact_type == "svg" else "html"
+        written: list[str] = []
+        for item in batch:
+            if self.cell_delay_s > 0:
+                time.sleep(self.cell_delay_s)
+            cid = item["id"]
+            seq = self._next_seq()
+            bg = item.get("bg") or "#0d1117"
+            acc = item.get("accent") or "#58a6ff"
+            fg = "#111827" if bg.lower().startswith("#f") else "#f0f6fc"
+            short_topic = re.sub(r"[<>]", "", topic)[:96]
+            if ext == "svg":
+                doc = (
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">'
+                    f'<rect width="240" height="240" rx="28" fill="{bg}"/>'
+                    f'<circle cx="120" cy="100" r="46" fill="{acc}"/>'
+                    f'<text x="120" y="188" text-anchor="middle" fill="{fg}" font-family="sans-serif" font-size="18">{cid} #{seq}</text>'
+                    "</svg>"
+                )
+            else:
+                doc = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>{cid} · {item['name']}</title>
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    min-height: 100vh;
+    background: {bg};
+    color: {fg};
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    padding: 48px 56px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }}
+  .nav {{ display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 18px; }}
+  .pill {{ display: inline-block; padding: 6px 14px; border-radius: 999px; background: {acc}22; border: 1px solid {acc}; color: {acc}; font-size: 14px; font-weight: 700; }}
+  h1 {{ font-size: 56px; line-height: 1.08; margin: 22px 0 16px; letter-spacing: -0.02em; }}
+  p {{ font-size: 20px; opacity: 0.82; max-width: 720px; }}
+  .cta-row {{ display: flex; gap: 14px; margin-top: 28px; }}
+  .btn {{ padding: 14px 26px; border-radius: 10px; font-weight: 700; font-size: 16px; border: 1px solid {acc}; background: {acc}; color: #0b0f17; }}
+  .btn.alt {{ background: transparent; color: {fg}; }}
+  .card {{ margin-top: 32px; padding: 24px; border-radius: 16px; border: 1px solid {acc}55; background: rgba(255,255,255,0.04); display: flex; justify-content: space-between; font-size: 16px; }}
+</style>
+</head>
+<body>
+  <div class="nav"><span>{item['name']}</span><span class="pill">{cid} · Build #{seq}</span></div>
+  <main>
+    <h1>{short_topic}</h1>
+    <p>Distinct design variation {cid} crafted in {item['name']} with accent {acc}.</p>
+    <div class="cta-row">
+      <span class="btn">Launch {cid}</span>
+      <span class="btn alt">Inspect Specs</span>
+    </div>
+    <div class="card"><span>Direction: {item['name']}</span><span>Accent: {acc}</span><span>Build #{seq}</span></div>
+  </main>
+</body>
+</html>
+"""
+            run_grid._atomic_write_text(out_dir / f"{cid}.{ext}", doc)
+            tw = round(time.perf_counter() - t0, 3)
+            on_cell_written(cid, tw)
+            written.append(cid)
+        return {"cells": [b["id"] for b in batch], "written": written, "errors_429": 0}
+
+    def revise_cell(
+        self,
+        cell_meta: dict[str, Any],
+        instruction: str,
+        artifact_type: str = "html",
+        effort: str = "low",
+        workspace_dir: pathlib.Path | None = None,
+        on_progress: Callable[[str], None] | None = None,
+        model_override: str = "",
+        attachments: list[dict[str, Any]] | None = None,
+    ) -> str:
+        if self.cell_delay_s > 0:
+            time.sleep(self.cell_delay_s)
+        dst_key = str(cell_meta["dst_key"])
+        seq = self._next_seq()
+        safe_instr = re.sub(r"[<>]", "", instruction)[:96]
+        return f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>{dst_key} Revised</title></head>
+<body style="background:#091512;color:#f0f6fc;font-family:sans-serif;padding:48px;">
+  <h1>Revised {dst_key} (#{seq})</h1>
+  <p>{safe_instr}</p>
+</body>
+</html>
+"""
+
+
+class PackagingAndComplianceTests(unittest.TestCase):
+    """Verify Apache 2.0 headers, plugin manifests, and zero forbidden internal strings."""
+
+    def test_plugin_manifest_and_synced_skills(self) -> None:
+        plugin_meta = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(plugin_meta["name"], "flash-design-grid")
+        self.assertEqual(plugin_meta["displayName"], "Flash Design Grid")
+        self.assertEqual(plugin_meta["license"], "Apache-2.0")
+        self.assertEqual(len(plugin_meta["suggestedPrompts"]), 3)
+
+        mcp_cfg = json.loads((ROOT / "mcp_config.json").read_text(encoding="utf-8"))
+        srv_cfg = mcp_cfg["mcpServers"]["flash-design-grid"]
+        self.assertEqual(srv_cfg["command"], "python3")
+        self.assertIn("${PLUGIN_ROOT}/scripts/mcp_server.py", srv_cfg["args"])
+        self.assertIn("${PLUGIN_DATA}/workspace", srv_cfg["args"])
+
+        root_skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        nested_skill = (ROOT / "skills" / "flash-design-grid" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(root_skill, nested_skill)
+        self.assertTrue((ROOT / "LICENSE").is_file())
+        self.assertTrue((ROOT / ".gitignore").is_file())
+
+    def test_apache_headers_and_no_dotenv_reading(self) -> None:
+        for ext in ("*.py", "*.js", "*.css", "*.html"):
+            for path in ROOT.rglob(ext):
+                if "__pycache__" in path.parts or "workspace" in path.parts:
+                    continue
+                head = path.read_text(encoding="utf-8")[:600]
+                self.assertIn("Copyright 2026 Google LLC", head, f"Missing Apache header in {path}")
+                self.assertIn("Apache License", head, f"Missing Apache license notice in {path}")
+
+        grid_src = (SCRIPTS_DIR / "grid_server.py").read_text(encoding="utf-8")
+        run_src = (SCRIPTS_DIR / "run_grid.py").read_text(encoding="utf-8")
+        self.assertNotIn("load_dotenv", grid_src)
+        self.assertNotIn("load_dotenv", run_src)
+        self.assertEqual(grid_server.DEFAULT_DOCK_MODEL, "Gemini 3.8 Flash")
+        self.assertEqual(run_grid.DEFAULT_GEMINI_MODEL, "gemini-3.8-flash")
+        css_src = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+        self.assertNotIn("FlashPillMono", css_src)
+        self.assertNotIn("woff2", css_src.lower())
+        self.assertNotIn("d09GMg", css_src)
+
+
+class KeepAndRegenerateUnitTests(unittest.TestCase):
+    """Fail-to-pass tests for resolve_reply_plan and regenerate_around_keepers."""
+
+    def _make_state(self, gens: dict[int, int], ready: bool = True) -> dict[str, Any]:
+        generations = []
+        total_ready = 0
+        for gen_num, cnt in sorted(gens.items()):
+            cells = []
+            for i in range(cnt):
+                k = f"{gen_num}{grid_server.ALL_LETTERS[i]}"
+                st = "ready" if ready else "pending"
+                if st == "ready":
+                    total_ready += 1
+                cells.append({"key": k, "gen": gen_num, "letter": grid_server.ALL_LETTERS[i], "status": st})
+            generations.append({"gen": gen_num, "count": cnt, "ready_count": cnt if ready else 0, "cells": cells})
+        return {
+            "topic": "Test Topic",
+            "existing_ready_count": total_ready,
+            "generations": generations,
+        }
+
+    def test_resolve_reply_plan_all_four_modes(self) -> None:
+        # 1. Initial empty grid prompt -> generate all slots
+        empty_state = self._make_state({1: 8}, ready=False)
+        plan_init = grid_server.resolve_reply_plan(
+            {"message": "Design 8 coffee bar landing pages", "gen": 1, "count": 8},
+            empty_state,
+            default_count=8,
+        )
+        self.assertEqual(plan_init["mode"], "generate")
+        self.assertEqual(plan_init["keep"], [])
+        self.assertEqual(plan_init["targets"], [f"1{c}" for c in "ABCDEFGH"])
+
+        # 2. Follow-up prompt with no tags -> regenerate_all
+        ready_state = self._make_state({1: 8}, ready=True)
+        plan_followup = grid_server.resolve_reply_plan(
+            {"message": "Now try a retro synthwave music studio", "gen": 1, "count": 8},
+            ready_state,
+            default_count=8,
+        )
+        self.assertEqual(plan_followup["mode"], "regenerate_all")
+        self.assertEqual(plan_followup["keep"], [])
+        self.assertEqual(plan_followup["targets"], [f"1{c}" for c in "ABCDEFGH"])
+
+        # 3. Same-gen auto-filled keep prompt -> keep 1A, 1B; target 1C..1P
+        ready_16 = self._make_state({1: 16}, ready=True)
+        plan_keep_same = grid_server.resolve_reply_plan(
+            {"message": "@1A @1B Keep these and give me more like them", "gen": 1, "count": 16},
+            ready_16,
+            default_count=16,
+        )
+        self.assertEqual(plan_keep_same["mode"], "keep_and_regenerate")
+        self.assertEqual(plan_keep_same["keep"], ["1A", "1B"])
+        self.assertNotIn("1A", plan_keep_same["targets"])
+        self.assertNotIn("1B", plan_keep_same["targets"])
+        self.assertEqual(plan_keep_same["targets"], [f"1{c}" for c in "CDEFGHIJKLMNOP"])
+
+        # 4. Cross-gen natural language without @ prefix -> keep 1A and 2B
+        multi_gen = self._make_state({1: 8, 2: 8}, ready=True)
+        plan_keep_cross = grid_server.resolve_reply_plan(
+            {"message": "keep 1A and 2B", "gen": 2, "count": 8},
+            multi_gen,
+            default_count=8,
+        )
+        self.assertEqual(plan_keep_cross["mode"], "keep_and_regenerate")
+        self.assertEqual(plan_keep_cross["keep"], ["1A", "2B"])
+        self.assertNotIn("1A", plan_keep_cross["targets"])
+        self.assertNotIn("2B", plan_keep_cross["targets"])
+        self.assertEqual(plan_keep_cross["targets"], ["2A", "2C", "2D", "2E", "2F", "2G", "2H"])
+
+        # 5. Targeted edit without keep intent -> revise ONLY 1B
+        plan_revise = grid_server.resolve_reply_plan(
+            {"message": "@1B make button emerald", "gen": 1, "count": 8},
+            ready_state,
+            default_count=8,
+        )
+        self.assertEqual(plan_revise["mode"], "revise")
+        self.assertEqual(plan_revise["keep"], [])
+        self.assertEqual(plan_revise["targets"], ["1B"])
+
+    def test_regenerate_around_keepers_preserves_cross_gen_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = pathlib.Path(tmp)
+            backend = DeterministicFakeBackend(plan_delay_s=0.01, cell_delay_s=0.01)
+
+            run_grid.run_design_grid(
+                topic="Coffee bar",
+                out_dir=out_dir,
+                count=8,
+                gen=1,
+                backend=backend,
+            )
+            run_grid.run_design_grid(
+                topic="Coffee bar gen 2",
+                out_dir=out_dir,
+                count=8,
+                gen=2,
+                backend=backend,
+            )
+
+            pre_1a = (out_dir / "1A.html").read_bytes()
+            pre_2b = (out_dir / "2B.html").read_bytes()
+            pre_2a = (out_dir / "2A.html").read_bytes()
+            pre_1a_sha = hashlib.sha256(pre_1a).hexdigest()
+            pre_2b_sha = hashlib.sha256(pre_2b).hexdigest()
+
+            res = run_grid.regenerate_around_keepers(
+                out_dir=out_dir,
+                keep_keys=["1A", "2B"],
+                target_keys=["2A", "2C", "2D", "2E", "2F", "2G", "2H"],
+                instruction="keep 1A and 2B and explore warmer espresso tones",
+                backend=backend,
+            )
+            self.assertEqual(res["kept_keys"], ["1A", "2B"])
+            self.assertEqual(res["regenerated_cells"], ["2A", "2C", "2D", "2E", "2F", "2G", "2H"])
+
+            # Kept files must be 100% byte-identical.
+            self.assertEqual(hashlib.sha256((out_dir / "1A.html").read_bytes()).hexdigest(), pre_1a_sha)
+            self.assertEqual(hashlib.sha256((out_dir / "2B.html").read_bytes()).hexdigest(), pre_2b_sha)
+            # Non-kept targets must be updated.
+            post_2a = (out_dir / "2A.html").read_bytes()
+            self.assertNotEqual(post_2a, pre_2a)
+            self.assertIn(b"warmer espresso tones", post_2a)
+
+
+class McpServerSubprocessTests(unittest.TestCase):
+    """Real subprocess stdio JSON-RPC 2.0 MCP server protocol and lifecycle test."""
+
+    def test_mcp_stdio_lifecycle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "mcp_server.py"),
+                    "--workspace",
+                    tmp,
+                    "--port",
+                    "0",
+                ],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                bufsize=1,
+            )
+            assert proc.stdin is not None and proc.stdout is not None
+
+            def send_rpc(req: dict[str, Any]) -> dict[str, Any]:
+                proc.stdin.write(json.dumps(req) + "\n")
+                proc.stdin.flush()
+                line = proc.stdout.readline()
+                self.assertTrue(line, "Expected JSON-RPC response line from MCP server")
+                return json.loads(line)
+
+            try:
+                # 1. initialize
+                init_resp = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "initialize",
+                        "params": {
+                            "protocolVersion": "2025-03-26",
+                            "clientInfo": {"name": "test-client", "version": "1.0.0"},
+                            "capabilities": {},
+                        },
+                    }
+                )
+                self.assertEqual(init_resp["result"]["protocolVersion"], "2025-03-26")
+                self.assertIn("tools", init_resp["result"]["capabilities"])
+                self.assertIn("resources", init_resp["result"]["capabilities"])
+
+                # Notification (no reply) + ping
+                proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+                proc.stdin.flush()
+                ping_resp = send_rpc({"jsonrpc": "2.0", "id": 2, "method": "ping"})
+                self.assertEqual(ping_resp["result"], {})
+
+                # 2. tools/list
+                tools_resp = send_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
+                tools = {t["name"]: t for t in tools_resp["result"]["tools"]}
+                for req_tool in (
+                    "open_design_grid",
+                    "get_grid_state",
+                    "stage_generation",
+                    "stage_keep_and_regenerate",
+                    "write_design_cell",
+                    "get_pending_replies",
+                    "wait_for_grid_feedback",
+                    "reset_grid",
+                    "app_submit_reply",
+                ):
+                    self.assertIn(req_tool, tools)
+                open_meta = tools["open_design_grid"]["_meta"]
+                self.assertEqual(open_meta["ui"]["resourceUri"], "ui://flash-design-grid/studio.html")
+                self.assertEqual(open_meta["com.google.antigravity/ui"]["entrypoints"][0]["type"], "aux_pane")
+                self.assertEqual(tools["app_submit_reply"]["_meta"]["ui"]["visibility"], ["app"])
+
+                # 3. resources/list and resources/read
+                res_list = send_rpc({"jsonrpc": "2.0", "id": 4, "method": "resources/list"})
+                self.assertEqual(res_list["result"]["resources"][0]["uri"], "ui://flash-design-grid/studio.html")
+                self.assertEqual(res_list["result"]["resources"][0]["mimeType"], "text/html;profile=mcp-app")
+
+                res_read = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 5,
+                        "method": "resources/read",
+                        "params": {"uri": "ui://flash-design-grid/studio.html"},
+                    }
+                )
+                app_html = res_read["result"]["contents"][0]["text"]
+                self.assertEqual(res_read["result"]["contents"][0]["mimeType"], "text/html;profile=mcp-app")
+                self.assertNotIn("<form", app_html.lower())
+                self.assertNotIn("localStorage", app_html)
+                self.assertIn("ui/message", app_html)
+                self.assertIn("ui/initialize", app_html)
+
+                # 4. open_design_grid -> live HTTP 200
+                open_resp = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 6,
+                        "method": "tools/call",
+                        "params": {"name": "open_design_grid", "arguments": {"topic": "Coffee Studio", "count": 4}},
+                    }
+                )
+                live_url = open_resp["result"]["structuredContent"]["live_url"]
+                with urllib.request.urlopen(live_url, timeout=5) as http_resp:
+                    self.assertEqual(http_resp.status, 200)
+
+                # 5. stage_generation + write_design_cell
+                stage_resp = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 7,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "stage_generation",
+                            "arguments": {"topic": "Coffee Studio", "count": 4, "gen": 1},
+                        },
+                    }
+                )
+                self.assertEqual(stage_resp["result"]["structuredContent"]["targets"], ["1A", "1B", "1C", "1D"])
+
+                for cid in ("1A", "1B", "1C", "1D"):
+                    w_resp = send_rpc(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": 10 + ord(cid[1]),
+                            "method": "tools/call",
+                            "params": {
+                                "name": "write_design_cell",
+                                "arguments": {
+                                    "cell_key": cid,
+                                    "name": f"Style {cid}",
+                                    "content": f"<!DOCTYPE html><html><body><h1>Card {cid}</h1></body></html>",
+                                },
+                            },
+                        }
+                    )
+                    self.assertFalse(w_resp["result"].get("isError", False))
+
+                # 6. stage_keep_and_regenerate
+                keep_resp = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 90,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "stage_keep_and_regenerate",
+                            "arguments": {
+                                "keep_keys": ["1A", "1B"],
+                                "instruction": "Keep 1A and 1B and explore darker themes",
+                                "gen": 1,
+                                "count": 4,
+                            },
+                        },
+                    }
+                )
+                keep_sc = keep_resp["result"]["structuredContent"]
+                self.assertEqual(keep_sc["keep_keys"], ["1A", "1B"])
+                self.assertEqual(keep_sc["targets"], ["1C", "1D"])
+                self.assertEqual([c["key"] for c in keep_sc["kept_cells"]], ["1A", "1B"])
+                self.assertIn("Card 1A", keep_sc["kept_cells"][0]["excerpt"])
+
+                # 7. get_grid_state
+                state_resp = send_rpc(
+                    {"jsonrpc": "2.0", "id": 91, "method": "tools/call", "params": {"name": "get_grid_state", "arguments": {}}}
+                )
+                self.assertEqual(state_resp["result"]["structuredContent"]["kept_keys"], ["1A", "1B"])
+
+                # 8. reset_grid
+                reset_resp = send_rpc(
+                    {"jsonrpc": "2.0", "id": 92, "method": "tools/call", "params": {"name": "reset_grid", "arguments": {}}}
+                )
+                self.assertEqual(reset_resp["result"]["structuredContent"]["existing_ready_count"], 0)
+            finally:
+                if proc.stdin is not None:
+                    proc.stdin.close()
+                proc.wait(timeout=5)
+                if proc.stdout is not None:
+                    proc.stdout.close()
+                if proc.stderr is not None:
+                    proc.stderr.close()
+
+
+class PlaywrightBrowserE2ETests(unittest.TestCase):
+    """Real Chromium Playwright tests at 1440x900 and 390x844 (2x DPR) verifying live spinners and keep flows."""
+
+    def test_full_browser_flows_and_live_spinners(self) -> None:
+        from playwright.sync_api import sync_playwright
+
+        screenshot_dir_env = os.environ.get("FDG_SCREENSHOT_DIR", "").strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            watch_dir = pathlib.Path(tmp) / "workspace"
+            shot_dir = pathlib.Path(screenshot_dir_env) if screenshot_dir_env else (pathlib.Path(tmp) / "shots")
+            shot_dir.mkdir(parents=True, exist_ok=True)
+
+            backend = DeterministicFakeBackend(plan_delay_s=0.35, cell_delay_s=0.35)
+            srv = grid_server.StudioSheetServer(
+                watch_dir=watch_dir,
+                host="127.0.0.1",
+                port=0,
+                default_count=8,
+                enable_live_runner=True,
+                backend=backend,
+            )
+            port = srv.start()
+            base_url = f"http://127.0.0.1:{port}"
+            console_errors: list[str] = []
+            page_errors: list[str] = []
+
+            try:
+                with sync_playwright() as p:
+                    browser = p.chromium.launch()
+                    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+                    page = ctx.new_page()
+                    page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+                    page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+                    page.goto(base_url, wait_until="networkidle")
+                    page.wait_for_selector("#bottomPromptInput")
+
+                    # Check zero horizontal overflow on desktop
+                    overflow_desk = page.evaluate("() => document.documentElement.scrollWidth > document.documentElement.clientWidth")
+                    self.assertFalse(overflow_desk, "Desktop viewport has horizontal overflow")
+
+                    # --- Flow A: Start empty -> generate 8 coffee bar landing pages ---
+                    page.click("#bottomPromptInput")
+                    page.keyboard.type("Design 8 coffee bar landing pages")
+                    page.click("#sendReplyBtn")
+
+                    # Verify instant spinners appear while runner is in flight
+                    page.wait_for_selector('.tile[data-regenerating="true"] .tile-regen-overlay .tile-spinner', timeout=3000)
+                    spin_count_a = page.locator('.tile[data-regenerating="true"] .tile-spinner').count()
+                    self.assertGreaterEqual(spin_count_a, 1)
+
+                    # Wait for all 8 Gen 1 cards to become ready with zero overlays
+                    page.wait_for_function(
+                        "() => document.querySelectorAll('#designGrid iframe.cell-iframe').length === 8 && "
+                        "document.querySelectorAll('#designGrid .tile-regen-overlay').length === 0",
+                        timeout=15000,
+                    )
+                    self.assertIn("coffee bar", (watch_dir / "1A.html").read_text(encoding="utf-8").lower())
+
+                    # --- Flow B: Untagged follow-up -> regenerate all 8 cards ---
+                    page.click("#bottomPromptInput")
+                    page.keyboard.type("Now try a retro synthwave music studio")
+                    page.click("#sendReplyBtn")
+
+                    page.wait_for_selector('.tile[data-regenerating="true"] .tile-regen-overlay .tile-spinner', timeout=3000)
+                    page.wait_for_function(
+                        "() => document.querySelectorAll('#designGrid .tile-regen-overlay').length === 0 && "
+                        "document.getElementById('agentStatusBar').dataset.phase === 'done'",
+                        timeout=15000,
+                    )
+                    self.assertIn("synthwave", (watch_dir / "1A.html").read_text(encoding="utf-8").lower())
+                    self.assertIn("synthwave", (watch_dir / "1H.html").read_text(encoding="utf-8").lower())
+
+                    # --- Flow C: Click 2 cards to verify auto-fill, then cross-gen Keep 1A and 2B ---
+                    page.click('.tile[data-tile-key="1A"]')
+                    page.click('.tile[data-tile-key="1B"]')
+                    auto_text = page.evaluate("() => document.getElementById('bottomPromptInput').value")
+                    self.assertEqual(auto_text, "@1A @1B Keep these and give me more like them")
+                    # Clear selection before switching to multi-gen test
+                    page.click("#clearScopeBtn")
+
+                    # Generate Gen 2 (2A..2H) so both 1A and 2B exist on disk
+                    run_grid.run_design_grid(
+                        topic="Synthwave studio gen 2",
+                        out_dir=watch_dir,
+                        count=8,
+                        gen=2,
+                        backend=DeterministicFakeBackend(plan_delay_s=0.01, cell_delay_s=0.01),
+                    )
+                    page.wait_for_selector('.gen-tab[data-gen-idx="1"]', timeout=5000)
+                    page.click('.gen-tab[data-gen-idx="1"]')
+                    page.wait_for_selector('.tile[data-tile-key="2B"]', timeout=5000)
+
+                    pre_1a_sha = hashlib.sha256((watch_dir / "1A.html").read_bytes()).hexdigest()
+                    pre_2b_sha = hashlib.sha256((watch_dir / "2B.html").read_bytes()).hexdigest()
+                    pre_2a_sha = hashlib.sha256((watch_dir / "2A.html").read_bytes()).hexdigest()
+
+                    # Type natural language without @ prefix: "keep 1A and 2B and give me more like them"
+                    page.click("#bottomPromptInput")
+                    page.keyboard.type("keep 1A and 2B and give me more like them")
+                    page.click("#sendReplyBtn")
+
+                    # Verify IMMEDIATELY while runner is in flight:
+                    # 2B is kept (is-kept, ZERO spinner), while 2A and 2C..2H have visible spinner overlays!
+                    page.wait_for_selector('.tile[data-tile-key="2B"][data-kept="true"]', timeout=3000)
+                    page.wait_for_selector('.tile[data-tile-key="2A"][data-regenerating="true"] .tile-spinner', timeout=3000)
+
+                    kept_2b_spinners = page.locator('.tile[data-tile-key="2B"] .tile-regen-overlay').count()
+                    self.assertEqual(kept_2b_spinners, 0, "Kept card 2B must NOT show a spinner overlay")
+                    kept_2b_badge_visible = page.locator('.tile[data-tile-key="2B"] .kept-pill').is_visible()
+                    self.assertTrue(kept_2b_badge_visible, "Kept card 2B must show visible Kept badge")
+
+                    for other_key in ("2A", "2C", "2D", "2E", "2F", "2G", "2H"):
+                        self.assertGreaterEqual(
+                            page.locator(f'.tile[data-tile-key="{other_key}"] .tile-regen-overlay .tile-spinner').count(),
+                            1,
+                            f"Non-kept card {other_key} should be spinning",
+                        )
+
+                    # Header timing badge must reflect live in-flight progress (not stale previous timing)
+                    timing_badge_running = page.locator("#splitTimingBadge").evaluate("el => el.classList.contains('running')")
+                    timing_badge_txt = page.locator("#splitTimingBadge").inner_text()
+                    self.assertTrue(timing_badge_running, "Header timing badge should show .running during live build")
+                    self.assertIn("done", timing_badge_txt.lower(), f"Expected live progress in header badge, got: {timing_badge_txt}")
+
+                    # Capture 2x PNG desktop screenshot during live spinning state
+                    page.screenshot(path=str(shot_dir / "fdg-public-desktop-spinning.png"), full_page=False)
+
+                    # Wait for keep-and-regenerate run to finish
+                    page.wait_for_function(
+                        "() => document.querySelectorAll('#designGrid .tile-regen-overlay').length === 0 && "
+                        "document.getElementById('agentStatusBar').dataset.phase === 'done'",
+                        timeout=15000,
+                    )
+                    timing_badge_done = page.locator("#splitTimingBadge").inner_text()
+                    self.assertIn("Total:", timing_badge_done)
+
+                    # Verify kept files on disk are 100% unchanged and other cards updated
+                    self.assertEqual(hashlib.sha256((watch_dir / "1A.html").read_bytes()).hexdigest(), pre_1a_sha)
+                    self.assertEqual(hashlib.sha256((watch_dir / "2B.html").read_bytes()).hexdigest(), pre_2b_sha)
+                    self.assertNotEqual(hashlib.sha256((watch_dir / "2A.html").read_bytes()).hexdigest(), pre_2a_sha)
+
+                    # Capture 2x PNG desktop screenshot after completion
+                    page.screenshot(path=str(shot_dir / "fdg-public-desktop-done.png"), full_page=False)
+                    ctx.close()
+
+                    # --- Mobile 390x844 (2x DPR) Verification ---
+                    mctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+                    mpage = mctx.new_page()
+                    mpage.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+                    mpage.on("pageerror", lambda err: page_errors.append(str(err)))
+                    mpage.goto(base_url, wait_until="networkidle")
+                    mpage.wait_for_selector('.gen-tab[data-gen-idx="1"]', timeout=5000)
+                    mpage.click('.gen-tab[data-gen-idx="1"]')
+                    mpage.wait_for_selector('.tile[data-tile-key="2B"]', timeout=5000)
+
+                    # Initial hydration must not flash completed cards with .is-just-done
+                    just_done_on_load = mpage.locator("#designGrid .tile.is-just-done").count()
+                    self.assertEqual(just_done_on_load, 0, "Fresh page hydration must not flash .is-just-done")
+
+                    overflow_mob = mpage.evaluate("() => document.documentElement.scrollWidth > document.documentElement.clientWidth")
+                    self.assertFalse(overflow_mob, "Mobile 390x844 viewport has horizontal overflow")
+
+                    mpage.screenshot(path=str(shot_dir / "fdg-public-mobile-done.png"), full_page=False)
+                    mctx.close()
+                    browser.close()
+            finally:
+                srv.stop()
+
+            self.assertEqual(console_errors, [], f"Browser console errors: {console_errors}")
+            self.assertEqual(page_errors, [], f"Browser page errors: {page_errors}")
+
+
+if __name__ == "__main__":
+    unittest.main()

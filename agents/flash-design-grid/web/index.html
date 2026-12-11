@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<!--
+ Copyright 2026 Google LLC
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flash Design Grid · Studio Sheet</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="layout-studio">
+<div class="app-shell" id="appShell">
+
+  <header class="topbar">
+    <div class="brand-cluster">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span class="brand-title">Flash Design Grid</span>
+      <span class="brand-project" id="brandTopicLabel" hidden>Studio Sheet</span>
+    </div>
+
+    <div class="seg-group layout-tabs" role="tablist" aria-label="Studio Layout Modes">
+      <button class="seg-btn active" data-layout="studio" type="button">
+        <span class="seg-num">1</span> Studio Sheet
+      </button>
+      <button class="seg-btn" data-layout="split" type="button">
+        <span class="seg-num">2</span> Split Rail
+      </button>
+      <button class="seg-btn" data-layout="keepers" type="button">
+        <span class="seg-num">3</span> Pinned Keepers
+      </button>
+    </div>
+
+    <div class="ctrl-cluster">
+      <div class="seg-group grid-size-group" role="group" aria-label="Grid Size Presets">
+        <button class="seg-btn" data-grid="1x1" type="button">1</button>
+        <button class="seg-btn" data-grid="2x2" type="button">4<span class="grid-cnt-sub"> (2x2)</span></button>
+        <button class="seg-btn" data-grid="3x2" type="button">6<span class="grid-cnt-sub"> (3x2)</span></button>
+        <button class="seg-btn" data-grid="8" type="button">8<span class="grid-cnt-sub"> (Auto)</span></button>
+        <button class="seg-btn" data-grid="3x3" type="button">9<span class="grid-cnt-sub"> (3x3)</span></button>
+        <button class="seg-btn" data-grid="4x3" type="button">12<span class="grid-cnt-sub"> (4x3)</span></button>
+        <button class="seg-btn active" data-grid="4x4" type="button">16<span class="grid-cnt-sub"> (4x4)</span></button>
+      </div>
+      <button class="autofit-btn" id="autoFitToggleBtn" type="button" title="Toggle responsive auto-fit grid columns">
+        ⇄ Auto-Fit
+      </button>
+      <div class="seg-group density-group" role="group" aria-label="Card Density">
+        <button class="seg-btn" data-density="S" type="button" title="Small card minimum width">S</button>
+        <button class="seg-btn active" data-density="M" type="button" title="Medium card minimum width">M</button>
+        <button class="seg-btn" data-density="L" type="button" title="Large card minimum width">L</button>
+      </div>
+    </div>
+
+    <div class="timing-cluster">
+      <span class="timing-badge" id="splitTimingBadge">Studio Sheet Ready</span>
+    </div>
+  </header>
+
+  <div class="subbar" id="studioSubbar">
+    <div class="gen-tabs" id="topGenTabs"></div>
+    <div class="subbar-meta" id="topMetaSummary"></div>
+  </div>
+
+  <section class="keepers-shelf" id="keepersShelf" aria-label="Pinned Keepers Shelf">
+    <div class="keepers-label-box">
+      <div class="keepers-title">📌 Pinned Keepers <span id="keeperCountBadge">(0)</span></div>
+      <div class="keepers-sub">Cross-generation picks docked above the grid</div>
+    </div>
+    <div class="keepers-strip" id="keepersStrip"></div>
+    <button class="keepers-compare-btn" id="openCompareModalBtn" type="button">⤢ Side-by-Side Zoom</button>
+  </section>
+
+  <main class="workspace">
+    <section class="canvas-pane">
+      <div class="design-grid" id="designGrid"></div>
+    </section>
+
+    <aside class="live-rail" aria-label="Lineage and Main Thread Replies">
+      <div class="rail-section">
+        <div class="rail-heading">
+          <span>Generation Tree</span>
+          <span id="railActiveGenBadge" class="mono-blue">Gen 1</span>
+        </div>
+        <div class="gen-tree" id="railGenTree"></div>
+      </div>
+
+      <div class="rail-section">
+        <div class="rail-heading">
+          <span>Main Thread Replies</span>
+          <span id="railSelectedLabel" class="mono-text">Click cards</span>
+        </div>
+        <div class="rail-note-list" id="railNoteList"></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="bottom-feedback-bar" id="generalReplyDock">
+    <button
+      class="orch-status-strip agent-status-bar"
+      id="agentStatusBar"
+      data-phase="idle"
+      type="button"
+      aria-expanded="false"
+      aria-controls="agentWorkerDrawer"
+      title="Toggle live Planner and Flash Worker telemetry"
+    >
+      <span class="orch-left">
+        <span class="orch-dot" id="agentStatusDot" aria-hidden="true"></span>
+        <span class="orch-text" id="agentStatusText">Idle · Gemini API (16 variations ready)</span>
+      </span>
+      <span class="orch-ctx" id="agentStatusCtx"></span>
+      <span class="orch-right" id="agentStatusRight">
+        <span class="orch-timer" id="agentStatusTimer"></span>
+        <span class="orch-caret" id="agentStatusCaret" aria-hidden="true">▾</span>
+      </span>
+    </button>
+    <div
+      class="last-sent-bar"
+      id="lastSentBar"
+      role="button"
+      tabindex="0"
+      aria-expanded="false"
+      hidden
+      style="display:none"
+      title="Toggle last sent prompt details"
+    ></div>
+    <div class="mic-fallback-tooltip" id="micFallbackTooltip" role="status" aria-live="polite" hidden style="display:none"></div>
+    <div class="dock-attachment-strip" id="dockAttachmentStrip" hidden style="display:none"></div>
+    <div class="queued-pills" id="bottomQueuedPills" hidden style="display:none"></div>
+    <form class="direction-input-wrap" id="generalReplyForm">
+      <div class="dock-left-actions" id="dockLeftActions">
+        <button
+          class="dock-icon-btn mic-btn"
+          id="micBtn"
+          type="button"
+          aria-label="Toggle voice dictation"
+          aria-pressed="false"
+          title="Voice dictation (HTTPS or localhost)"
+        ><span class="mic-glyph" aria-hidden="true">🎤</span></button>
+        <button
+          class="dock-icon-btn attach-btn"
+          id="attachBtn"
+          type="button"
+          aria-label="Attach screenshot or file"
+          title="Attach screenshot, image, or audio file"
+        ><span class="attach-glyph" aria-hidden="true">📎</span></button>
+        <input
+          type="file"
+          id="dockFileInput"
+          multiple
+          accept="image/*,audio/*,.png,.jpg,.jpeg,.gif,.webp,.svg,.wav,.webm,.mp3,.m4a,.ogg"
+          hidden
+          style="display:none"
+        >
+        <input
+          type="file"
+          id="voiceAudioInput"
+          accept="audio/*,.wav,.webm,.mp3,.m4a,.ogg"
+          hidden
+          style="display:none"
+        >
+      </div>
+      <div
+        class="direction-input"
+        id="bottomPromptInput"
+        contenteditable="true"
+        role="textbox"
+        aria-multiline="false"
+        enterkeyhint="send"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        data-empty="true"
+        placeholder="Describe designs to generate, or click cards to keep and regenerate the rest..."
+        aria-label="Message main thread across the whole grid"
+      ></div>
+      <span id="generalScopeWrap"></span>
+      <span class="dock-row-break" aria-hidden="true"></span>
+      <div class="dock-right-actions" id="dockRightActions">
+        <select
+          class="dock-model-select"
+          id="dockModelSelect"
+          aria-label="Select model"
+          title="Select model for reply"
+        >
+          <option value="Gemini 3.8 Flash" selected>Gemini 3.8 Flash</option>
+          <option value="Gemini 4 Hydrogen">Gemini 4 Hydrogen</option>
+          <option value="Gemini 4 Neon">Gemini 4 Neon</option>
+          <option value="Gemini 4 Carbon">Gemini 4 Carbon</option>
+          <option value="Gemini 2.5 Flash">Gemini 2.5 Flash</option>
+          <option value="Gemini 3.5 Flash-Lite">Gemini 3.5 Flash-Lite</option>
+        </select>
+        <button
+          class="dock-queue-btn"
+          id="queueReplyBtn"
+          type="button"
+          data-dispatch-mode="queue"
+          title="Queue reply for next turn (Cmd/Ctrl+Enter)"
+        >Queue</button>
+        <button
+          class="send-ag-btn dock-send-btn"
+          id="sendReplyBtn"
+          type="submit"
+          data-dispatch-mode="now"
+          title="Send reply immediately (Enter)"
+        ><span id="bottomSendBtn" style="display:contents">Send ↵</span></button>
+      </div>
+    </form>
+  </footer>
+</div>
+
+<div class="mention-popover" id="mentionPopover" role="listbox" aria-label="Tag variation"></div>
+<div class="worker-status-drawer agent-worker-drawer" id="agentWorkerDrawer" role="dialog" aria-label="Planner and worker telemetry"></div>
+<div class="sent-toast-chip" id="sentToastChip" role="status" aria-live="polite"></div>
+
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal-card" id="modalCard">
+    <div class="modal-head">
+      <div class="modal-title-row">
+        <span class="tile-id-badge" id="modalTitleBadge">1A</span>
+        <span id="modalTitleText" class="modal-title-text">Preview</span>
+        <span class="tile-lineage-badge" id="modalLineageBadge">Gen 1 seed</span>
+      </div>
+      <div class="modal-head-actions">
+        <a class="icon-pill" id="modalOpenTabLink" href="/sites/1A/" target="_blank" rel="noopener" title="Open standalone preview in new tab">↗ Open</a>
+        <button class="icon-pill" id="modalPrevBtn" type="button">← Prev</button>
+        <button class="icon-pill" id="modalNextBtn" type="button">Next →</button>
+        <button class="icon-pill" id="modalCloseBtn" type="button">× Close</button>
+      </div>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot" id="modalFoot">
+      <button class="icon-pill pin-btn-only" id="modalPinBtn" type="button">📌 Pin Keeper</button>
+      <span class="modal-sent-pill" id="modalSentPill"></span>
+      <form class="modal-reply-form" id="modalReplyForm">
+        <input
+          class="direction-input"
+          id="modalReplyInput"
+          type="text"
+          placeholder="Reply on 1A..."
+          aria-label="Reply to main thread"
+        >
+        <button class="send-ag-btn" id="modalReplySendBtn" type="submit">Send ↵</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

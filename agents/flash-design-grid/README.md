@@ -1,0 +1,96 @@
+# Flash Design Grid
+
+Explore 1 to 16 live HTML5 websites, UI components, or SVG brand logos side by side on an interactive Studio Sheet. Built with Python 3.10+ standard library only, zero npm build steps, and zero external Python packages.
+
+Ships as a ready-to-install Antigravity plugin with an embedded MCP server, an interactive SEP-1865 MCP App, a standalone skill, and a real-time local Studio Sheet web UI.
+
+## One-Command Install
+
+### Antigravity Plugin (Recommended)
+
+```bash
+agy plugin install https://github.com/GoogleCloudPlatform/devrel-demos/tree/main/agents/flash-design-grid
+```
+
+Or install directly into your local Antigravity plugins directory with `giget`:
+
+```bash
+npx -y giget@latest gh+git:GoogleCloudPlatform/devrel-demos/agents/flash-design-grid ~/.gemini/config/plugins/flash-design-grid
+```
+
+### Standalone Skill Only
+
+```bash
+npx -y giget@latest gh+git:GoogleCloudPlatform/devrel-demos/agents/flash-design-grid ~/.gemini/config/skills/flash-design-grid
+```
+
+### Natural-Language Install Prompt
+
+Paste this directly into Antigravity:
+
+> Install the Flash Design Grid plugin from https://github.com/GoogleCloudPlatform/devrel-demos/tree/main/agents/flash-design-grid into ~/.gemini/config/plugins/flash-design-grid and open the Studio Sheet for 16 landing page directions.
+
+## How Prompting Works
+
+Flash Design Grid supports three workflows so you can work with zero API key inside Antigravity or run standalone in your browser.
+
+1. **Antigravity Plugin and MCP App (Zero API Key)**: Ask Antigravity to open Flash Design Grid. The `open_design_grid` tool launches the interactive Studio Sheet inside Antigravity's side pane. Click any cards to keep them, click **Send**, and the app stages spinners immediately while sending your prompt back to the owning chat via `ui/message`. Antigravity fans out parallel subagents using your normal signed-in quota and writes each card live via `write_design_cell`.
+2. **Direct Antigravity Chat and Browser Tab (Zero API Key)**: Chat naturally in Antigravity Desktop or CLI ("create 16 options for a coffee bar", "keep 1A and 2B and give me more like them"). Open the live Studio Sheet at `http://127.0.0.1:8970` in your browser to watch every card spin and pop in over Server-Sent Events (`/api/events`).
+3. **Standalone Browser Web UI with `GEMINI_API_KEY`**: Start the local server with `--live-runner` and `GEMINI_API_KEY` set in your shell environment. Prompts entered in the browser dock run an overlapped 1 Gemini Planner plus up to 8 parallel Gemini Flash builders over the public Gemini Developer API (`https://generativelanguage.googleapis.com/v1beta/models/`).
+
+## Keep and Regenerate Flow
+
+Clicking cards or mentioning cell IDs routes cleanly into four deterministic actions:
+
+- **Initial prompt on an empty grid**: Spins and generates all visible slots (`1A..1P`).
+- **Keep favorite cards (`keep 1A and 2B`, `@1A @1B Keep these and give me more like them`)**: Locks the kept cards with an emerald `Kept` badge, leaves their files on disk untouched, and immediately shows animated spinner overlays on every other slot while regenerating inspired variations. Works for both same-generation (`1A, 1B`) and cross-generation (`1A, 2B`) picks.
+- **Targeted cell edit (`@1B make the primary button emerald`, `make 1C dark mode`)**: Revises only the mentioned cell in place.
+- **Untagged follow-up (`Now design a minimalist bookstore instead`)**: Regenerates all slots with the new direction, or branches to `Gen 2` when you mention `gen 2` or `new generation`.
+
+## Quick Start (Standalone Browser Mode)
+
+Set your Gemini Developer API key in your shell environment (optional if using Antigravity chat or MCP App mode):
+
+```bash
+export GEMINI_API_KEY="your_api_key_here"
+# Optional model overrides (default: gemini-3.8-flash)
+# export GEMINI_PLANNER_MODEL="gemini-3.8-flash"
+# export GEMINI_WORKER_MODEL="gemini-3.8-flash"
+```
+
+Supported public Gemini Developer API models in the dock selector:
+
+- `Gemini 3.8 Flash` (`gemini-3.8-flash`, default)
+- `Gemini 4 Hydrogen` (`gemini-4-hydrogen`)
+- `Gemini 4 Neon` (`gemini-4-neon`)
+- `Gemini 4 Carbon` (`gemini-4-carbon`)
+- `Gemini 2.5 Flash` (`gemini-2.5-flash`)
+- `Gemini 3.5 Flash-Lite` (`gemini-3.5-flash-lite`)
+
+Start the live Studio Sheet server:
+
+```bash
+python3 scripts/grid_server.py --dir ./workspace --host 127.0.0.1 --port 8970 --count 16 --live-runner
+```
+
+Open `http://127.0.0.1:8970` in your browser and describe what you want to explore.
+
+You can also drive generation and keep-and-regenerate directly from the CLI:
+
+```bash
+python3 scripts/run_grid.py "Specialty coffee bar with espresso flights" --dir ./workspace --count 16 --type html
+python3 scripts/run_grid.py --dir ./workspace --keep 1A,1B --instruction "Keep 1A and 1B and explore warmer editorial layouts"
+python3 scripts/run_grid.py --dir ./workspace --revise 1C --instruction "Make the hero typography bolder"
+```
+
+## Running Tests
+
+Run the unit, MCP stdio lifecycle, and Playwright browser end-to-end test suite:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## License
+
+Apache License 2.0. See [LICENSE](./LICENSE).

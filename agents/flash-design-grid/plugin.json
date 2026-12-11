@@ -1,0 +1,15 @@
+{
+  "name": "flash-design-grid",
+  "displayName": "Flash Design Grid",
+  "version": "1.0.0",
+  "description": "Explore 1 to 16 live HTML5 or SVG design directions side by side on an interactive Studio Sheet with keep-and-regenerate iteration.",
+  "author": {
+    "name": "Google"
+  },
+  "license": "Apache-2.0",
+  "suggestedPrompts": [
+    "Generate 16 landing page directions for a specialty coffee bar",
+    "Keep 1A and 1B and regenerate the rest with warmer editorial typography",
+    "Create 9 geometric SVG brand logos for a modular robotics studio"
+  ]
+}
