@@ -17,8 +17,15 @@
   "use strict";
 
   const DEFAULT_MODEL = "Gemini 3.8 Flash";
+  const MAX_GEN = 99;
+  const ALL_LETTERS = "ABCDEFGHIJKLMNOP";
+  const CELL_KEY_RE = /^([1-9]\d?)([A-P])$/;
+  const BARE_UNIT_AFTER_RE = /^\s*(?:hz|khz|mhz|ghz|bps|kbps|mbps|gbps|px|pt|em|rem|ms|fps|gb|mb|tb|kb|network|fiber|ethernet|wifi|wi-fi|lte|cellular|ram|ssd|nvme|storage|resolution|display|monitor|screen|video|uhd|hdr|oled|model|render|rendering|effect|graphics|scene|animation|depth|glass|icons?|buttons?|badges?|art|illustration|shapes?|objects?|amp|amps|volt|volts|watt|watts|ohm|grams?|oz|ml|mm|cm|km|mi|ft|in|lb|lbs|kg)\b/i;
+  const BARE_UNIT_BEFORE_RE = /(?:\d\s*[/xX\u00d7\-+~]|[/\u00d7~])\s*$/;
   const KEEP_INTENT_RE = /\b(?:keep|keeps|keeping|kept|more\s+like|like\s+(?:it|them|this|these)|preserve|preserving|lock|locking|retain|retaining|regenerate\s+(?:the\s+)?(?:rest|others|remaining)|replace\s+(?:the\s+)?(?:rest|others|remaining)|redo\s+(?:the\s+)?(?:rest|others|remaining)|inspired\s+by|similar\s+to|favorites?|favourites?|keepers?)\b/i;
-  const NEXT_GEN_RE = /\b(?:new\s+generation|next\s+gen(?:eration)?|gen\s*([2-9]))\b/i;
+  const NEXT_GEN_RE = /\b(?:new\s+generation|next\s+gen(?:eration)?|new\s+branch)\b/i;
+  const FROM_GEN_VERB_RE = /\b(?:branch(?:ing)?|fork(?:ing)?|start(?:ing)?|go\s+back|back\s+to|return\s+to|continue)\s+(?:from\s+|off\s+|on\s+|to\s+)?gen(?:eration)?\s*#?([1-9]\d?)\b/i;
+  const FROM_GEN_LEAD_RE = /^\s*(?:from|off|based\s+on)\s+gen(?:eration)?\s*#?([1-9]\d?)\b/i;
 
   const PRESET_SPECS = {
     "1x1": { cols: 1, rows: 1, count: 1, autoDefault: false },
@@ -40,7 +47,8 @@
     autoFit: false,
     density: "M",
     cardMinPx: 300,
-    genIndex: 0,
+    activeGenNum: 1,
+    lastMaxGenSeen: 0,
     lightboxKey: null,
     pinned: [],
     notes: {},
@@ -132,15 +140,113 @@
     return { cols: 4, rows: 4, count: n, preset: "4x4" };
   }
 
+  function parseCellKey(raw) {
+    const clean = String(raw || "").trim().replace(/^@+/, "").toUpperCase();
+    const m = CELL_KEY_RE.exec(clean);
+    if (!m) return null;
+    const gen = Number(m[1]);
+    if (!Number.isInteger(gen) || gen < 1 || gen > MAX_GEN) return null;
+    return { gen: gen, letter: m[2], key: String(gen) + m[2] };
+  }
+
+  function extractFromGen(txt) {
+    const clean = String(txt || "").trim();
+    if (!clean) return null;
+    const m = FROM_GEN_VERB_RE.exec(clean) || FROM_GEN_LEAD_RE.exec(clean);
+    if (!m) return null;
+    const num = Number(m[1]);
+    return (Number.isInteger(num) && num >= 1 && num <= MAX_GEN) ? num : null;
+  }
+
+  function deriveGenerationTree(gensIn) {
+    const sorted = (Array.isArray(gensIn) ? gensIn : [])
+      .filter((g) => g && typeof g === "object")
+      .map((g) => ({ ...g, gen: Number(g.gen || 1) }))
+      .sort((a, b) => a.gen - b.gen);
+    if (!sorted.length) {
+      return { generations: [], byNum: {}, hasBranches: false, maxGen: 1, genCap: MAX_GEN };
+    }
+    const existingNums = sorted.map((g) => g.gen);
+    const existingSet = new Set(existingNums);
+    const byNum = {};
+    let hasBranches = false;
+    let prevNum = null;
+    sorted.forEach((g) => {
+      const rawPg = g.parent_gen;
+      let normPg = null;
+      if (rawPg !== null && rawPg !== undefined && String(rawPg).trim() !== "") {
+        const pgInt = Number(rawPg);
+        if (Number.isInteger(pgInt) && pgInt >= 1 && pgInt < g.gen && existingSet.has(pgInt)) {
+          normPg = pgInt;
+        }
+      }
+      if (normPg === null && prevNum !== null) normPg = prevNum;
+      const jump = Boolean(normPg !== null && prevNum !== null && normPg !== prevNum);
+      if (jump) hasBranches = true;
+      g.parent_gen = normPg;
+      g.children = [];
+      g.jump = jump;
+      byNum[g.gen] = g;
+      prevNum = g.gen;
+    });
+    sorted.forEach((g) => {
+      if (g.parent_gen !== null && byNum[g.parent_gen]) {
+        byNum[g.parent_gen].children.push(g.gen);
+      }
+    });
+    const maxGen = existingNums[existingNums.length - 1];
+    sorted.forEach((g) => {
+      g.children.sort((a, b) => a - b);
+      const chain = [];
+      const seen = new Set();
+      let cur = g;
+      while (cur && !seen.has(cur.gen)) {
+        seen.add(cur.gen);
+        chain.unshift(cur.gen);
+        cur = (cur.parent_gen !== null && byNum[cur.parent_gen]) ? byNum[cur.parent_gen] : null;
+      }
+      g.path = chain;
+      g.depth = Math.max(0, chain.length - 1);
+      g.is_newest = g.gen === maxGen;
+      g.is_childless = g.children.length === 0;
+    });
+    return { generations: sorted, byNum, hasBranches, maxGen, genCap: MAX_GEN };
+  }
+
+  function getOnPathSet(tree, activeNum) {
+    const set = new Set();
+    const cur = tree && tree.byNum ? tree.byNum[activeNum] : null;
+    if (!cur) return set;
+    (cur.path || []).forEach((n) => set.add(n));
+    const queue = (cur.children || []).slice();
+    while (queue.length) {
+      const c = queue.shift();
+      if (set.has(c)) continue;
+      set.add(c);
+      const childObj = tree.byNum[c];
+      if (childObj && Array.isArray(childObj.children)) {
+        childObj.children.forEach((gc) => queue.push(gc));
+      }
+    }
+    return set;
+  }
+
+  function currentTree() {
+    return deriveGenerationTree((state.serverData && state.serverData.generations) || []);
+  }
+
   function currentGenObj() {
-    const gens = (state.serverData && state.serverData.generations) || [];
+    const tree = currentTree();
+    const gens = tree.generations;
     if (!gens.length) {
-      return { gen: 1, label: "Gen 1", summary: "16 Variations", count: 16, cells: [] };
+      return { gen: 1, label: "Gen 1", summary: "16 Variations", count: 16, cells: [], path: [1], children: [], depth: 0 };
     }
-    if (state.genIndex >= gens.length) {
-      state.genIndex = gens.length - 1;
+    if (tree.byNum[state.activeGenNum]) {
+      return tree.byNum[state.activeGenNum];
     }
-    return gens[state.genIndex];
+    const newest = gens[gens.length - 1];
+    state.activeGenNum = newest.gen;
+    return newest;
   }
 
   function activeSpec() {
@@ -261,34 +367,81 @@
   }
 
   function renderSubbarAndGenTabs() {
-    const gens = (state.serverData && state.serverData.generations) || [];
+    const tree = currentTree();
+    const gens = tree.generations;
+    const cur = currentGenObj();
+    const onPath = getOnPathSet(tree, cur.gen);
     const topic = cleanCopy((state.serverData && state.serverData.topic) || "Parallel Design Exploration");
     const tabsEl = document.getElementById("topGenTabs");
     const genHtml = gens.length > 1
-      ? gens.map((g, idx) => {
-          const activeCls = idx === state.genIndex ? "active" : "";
+      ? gens.map((g) => {
+          const isActive = g.gen === cur.gen;
+          const isOff = tree.hasBranches && !onPath.has(g.gen);
+          const activeCls = isActive ? "active" : "";
+          const offCls = isOff ? "off-path" : "";
           const readyCnt = Number(g.ready_count || 0);
           const totalCnt = Number(g.count || (g.cells && g.cells.length) || 0);
           const keptCnt = Number(g.kept_count || (Array.isArray(g.kept_keys) ? g.kept_keys.length : 0) || 0);
           const summary = keptCnt > 0
             ? `${readyCnt}/${totalCnt} · ${keptCnt} kept`
             : cleanCopy(g.summary || `${readyCnt}/${totalCnt}`);
-          return `<button class="gen-tab ${activeCls}" data-gen-idx="${idx}" data-gen-num="${g.gen}" type="button">
-            <span>${escapeHtml(g.label)}</span>
+          const labelTxt = g.jump && g.parent_gen !== null
+            ? `Gen ${g.gen} · from Gen ${g.parent_gen}`
+            : `Gen ${g.gen}`;
+          const ariaParts = [`Gen ${g.gen}`];
+          if (g.jump && g.parent_gen !== null) ariaParts.push(`started from Gen ${g.parent_gen}`);
+          if (keptCnt > 0) ariaParts.push(`${keptCnt} kept`);
+          ariaParts.push(`${readyCnt} of ${totalCnt} ready`);
+          return `<button class="gen-tab ${activeCls} ${offCls}" role="tab" aria-selected="${isActive ? "true" : "false"}" aria-label="${escapeHtml(ariaParts.join(", "))}" data-gen-num="${g.gen}" data-on-path="${isOff ? "false" : "true"}" type="button">
+            <span>${escapeHtml(labelTxt)}</span>
             <span class="gen-tab-lineage">${escapeHtml(summary)}</span>
           </button>`;
         }).join("")
       : "";
     tabsEl.innerHTML = `<span class="prompt-pill"><span class="prompt-label">Prompt</span><span class="prompt-text" id="promptTopicText">${escapeHtml(topic)}</span></span>${genHtml}`;
 
-    tabsEl.querySelectorAll("[data-gen-idx]").forEach((btn) => {
+    tabsEl.querySelectorAll("[data-gen-num]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const nextIdx = Number(btn.dataset.genIdx);
-        if (nextIdx === state.genIndex) return;
-        state.genIndex = nextIdx;
+        const nextNum = Number(btn.dataset.genNum);
+        if (nextNum === state.activeGenNum) return;
+        state.activeGenNum = nextNum;
         renderAll(false);
       });
     });
+
+    const trailEl = document.getElementById("genTrail");
+    if (trailEl) {
+      if (!tree.hasBranches) {
+        trailEl.hidden = true;
+        trailEl.textContent = "";
+      } else {
+        trailEl.hidden = false;
+        const path = Array.isArray(cur.path) ? cur.path : [cur.gen];
+        const displayPath = path.length > 5
+          ? [path[0], "...", path[path.length - 3], path[path.length - 2], path[path.length - 1]]
+          : path.slice();
+        const crumbsHtml = displayPath.map((item, idx) => {
+          const sep = idx > 0 ? `<span class="trail-sep">›</span>` : "";
+          if (item === "...") return `${sep}<span>…</span>`;
+          const isCur = item === cur.gen;
+          return `${sep}<button class="trail-crumb${isCur ? " current" : ""}" data-trail-gen="${item}" type="button">${isCur ? `Gen ${item}` : String(item)}</button>`;
+        }).join("");
+        const children = Array.isArray(cur.children) ? cur.children : [];
+        const rightHtml = children.length
+          ? `<div class="trail-right"><span>next →</span>${children.map((c, idx) => `${idx > 0 ? "<span>·</span>" : ""}<button class="trail-next" data-trail-gen="${c}" type="button">${c}</button>`).join("")}</div>`
+          : "";
+        trailEl.innerHTML = `<div class="trail-left"><span class="trail-label">Path</span>${crumbsHtml}</div>${rightHtml}`;
+        trailEl.querySelectorAll("[data-trail-gen]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const targetNum = Number(btn.dataset.trailGen);
+            if (targetNum && targetNum !== state.activeGenNum) {
+              state.activeGenNum = targetNum;
+              renderAll(false);
+            }
+          });
+        });
+      }
+    }
 
     const metaEl = document.getElementById("topMetaSummary");
     metaEl.innerHTML = state.lastSentFormatted
@@ -544,8 +697,10 @@
   }
 
   function renderSplitRail() {
-    const gens = (state.serverData && state.serverData.generations) || [];
+    const treeData = currentTree();
+    const gens = treeData.generations;
     const curGen = currentGenObj();
+    const onPath = getOnPathSet(treeData, curGen.gen);
     const selKeys = extractOrderedTaggedKeys();
     document.getElementById("railActiveGenBadge").textContent = "Gen " + curGen.gen;
     if (selKeys.length > 0) {
@@ -557,24 +712,51 @@
       document.getElementById("railSelectedLabel").textContent = "Click cards";
     }
 
+    const orderedNodes = [];
+    const visited = new Set();
+    function walkRail(gNum, depth, glyph) {
+      const node = treeData.byNum[gNum];
+      if (!node || visited.has(gNum)) return;
+      visited.add(gNum);
+      orderedNodes.push({ node, depth, glyph });
+      const kids = Array.isArray(node.children) ? node.children : [];
+      kids.forEach((childNum, idx) => {
+        const isLast = idx === kids.length - 1;
+        walkRail(childNum, depth + 1, isLast ? "└─" : "├─");
+      });
+    }
+    gens.forEach((g) => {
+      if (g.parent_gen === null || !treeData.byNum[g.parent_gen]) {
+        walkRail(g.gen, 0, "");
+      }
+    });
+    gens.forEach((g) => {
+      if (!visited.has(g.gen)) walkRail(g.gen, 0, "");
+    });
+
     const tree = document.getElementById("railGenTree");
-    tree.innerHTML = gens.map((g, idx) => {
-      const activeCls = idx === state.genIndex ? "active" : "";
-      const lastL = "ABCDEFGHIJKLMNOP"[Math.max(0, g.count - 1)];
-      return `<button class="tree-node ${activeCls}" data-rail-gen="${idx}" type="button">
+    tree.innerHTML = orderedNodes.map(({ node: g, depth, glyph }) => {
+      const isActive = g.gen === curGen.gen;
+      const isOff = treeData.hasBranches && !onPath.has(g.gen);
+      const activeCls = isActive ? "active" : "";
+      const offCls = isOff ? "off-path" : "";
+      const lastL = ALL_LETTERS[Math.max(0, (g.count || 1) - 1)] || "A";
+      const glyphHtml = glyph ? `<span class="tree-branch-glyph">${glyph}</span>` : "";
+      const jumpHtml = g.jump && g.parent_gen !== null ? ` · from Gen ${g.parent_gen}` : "";
+      return `<button class="tree-node ${activeCls} ${offCls}" style="--tree-depth:${depth}" data-gen-num="${g.gen}" data-depth="${depth}" data-on-path="${isOff ? "false" : "true"}" type="button">
         <div class="tree-node-top">
-          <span>${escapeHtml(g.label)}</span>
+          <span>${glyphHtml}Gen ${g.gen}${escapeHtml(jumpHtml)}</span>
           <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted)">${g.ready_count || 0}/${g.count}</span>
         </div>
-        <div class="tree-node-sub">${g.gen}A..${g.gen}${lastL} · ${escapeHtml(g.summary)}</div>
+        <div class="tree-node-sub">${g.gen}A..${g.gen}${lastL} · ${escapeHtml(g.summary || "")}</div>
       </button>`;
     }).join("");
 
-    tree.querySelectorAll("[data-rail-gen]").forEach((btn) => {
+    tree.querySelectorAll("[data-gen-num]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const nextIdx = Number(btn.dataset.railGen);
-        if (nextIdx === state.genIndex) return;
-        state.genIndex = nextIdx;
+        const nextNum = Number(btn.dataset.genNum);
+        if (nextNum === state.activeGenNum) return;
+        state.activeGenNum = nextNum;
         renderAll(false);
       });
     });
@@ -654,43 +836,93 @@
     }
   }
 
-  function resolveSingleTagToken(rawToken, hasAtPrefix) {
+  function collectExistingCellKeysClient(stateObj) {
+    const keys = new Set();
+    const gens = (stateObj && Array.isArray(stateObj.generations)) ? stateObj.generations : [];
+    gens.forEach((g) => {
+      if (!g || typeof g !== "object") return;
+      const gNum = Number(g.gen || 1);
+      const slots = Array.isArray(g.slots) ? g.slots : [];
+      const cells = Array.isArray(g.cells) ? g.cells : [];
+      slots.forEach((sk) => {
+        const p = parseCellKey(sk);
+        if (p) keys.add(p.key);
+      });
+      cells.forEach((c) => {
+        const p = parseCellKey(c && c.key);
+        if (p) keys.add(p.key);
+      });
+      if (!slots.length && !cells.length) {
+        const cnt = Math.max(0, Math.min(16, Number(g.count || 0)));
+        for (let i = 0; i < cnt; i++) keys.add(String(gNum) + ALL_LETTERS[i]);
+      }
+    });
+    return keys;
+  }
+
+  function resolveSingleTagToken(rawToken, hasAtPrefix, stateOpt, activeGenOpt, slotCountOpt, beforeCtx, afterCtx) {
     const tok = String(rawToken || "").trim().toUpperCase();
     if (!tok) return null;
-    if (/^[1-9][A-P]$/.test(tok)) {
+    const parsed = parseCellKey(tok);
+    if (parsed) {
       if (hasAtPrefix) {
-        return tok;
+        return parsed.key;
       }
-      const genNum = Number(tok[0]);
-      const gens = (state.serverData && state.serverData.generations) || [{ gen: 1 }];
-      if (gens.some((g) => g.gen === genNum)) {
-        return tok;
+      const st = stateOpt !== undefined ? stateOpt : state.serverData;
+      const hasStateGens = Boolean(st && Array.isArray(st.generations) && st.generations.length);
+      let exists = false;
+      if (hasStateGens) {
+        exists = collectExistingCellKeysClient(st).has(parsed.key);
+      } else {
+        const curG = Math.max(1, Math.min(MAX_GEN, Number(activeGenOpt || state.activeGenNum || 1)));
+        const cnt = Math.max(1, Math.min(16, Number(slotCountOpt || 16)));
+        exists = parsed.gen <= curG && ALL_LETTERS.indexOf(parsed.letter) < cnt;
       }
-      return null;
+      if (!exists) return null;
+      if (BARE_UNIT_AFTER_RE.test(String(afterCtx || "")) || BARE_UNIT_BEFORE_RE.test(String(beforeCtx || ""))) {
+        return null;
+      }
+      return parsed.key;
     }
     const vMatch = tok.match(/^V(1[0-6]|[1-9])$/);
     if (vMatch && hasAtPrefix) {
       const idx = Number(vMatch[1]) - 1;
+      const cnt = Math.max(1, Math.min(16, Number(slotCountOpt || 16)));
+      if (idx < 0 || idx >= cnt) return null;
+      if (stateOpt !== undefined) {
+        const curG = Math.max(1, Math.min(MAX_GEN, Number(activeGenOpt || 1)));
+        return String(curG) + ALL_LETTERS[idx];
+      }
       const cells = visibleCells();
       if (idx >= 0 && idx < cells.length) {
         return cells[idx].key;
       }
       const g = currentGenObj();
-      return String(g.gen) + "ABCDEFGHIJKLMNOP"[idx];
+      return String(g.gen) + ALL_LETTERS[idx];
     }
     return null;
   }
 
-  function extractOrderedTaggedKeys(rawText) {
+  function extractOrderedTaggedKeys(rawText, stateOpt, activeGenOpt, slotCountOpt) {
     const seen = [];
     const pushUnique = (k) => {
       if (k && !seen.includes(k)) seen.push(k);
     };
     const scanText = (txt) => {
-      const re = /(?:^|[\s,([{\-"'])(@?)([1-9][A-P]|V(?:1[0-6]|[1-9]))\b/gi;
+      const re = /(?:^|[\s,([{\-"'])(@?)([1-9]\d?[A-P]|V(?:1[0-6]|[1-9]))\b/gi;
       let m;
       while ((m = re.exec(txt)) !== null) {
-        const resolved = resolveSingleTagToken(m[2], Boolean(m[1]));
+        const tokStart = m.index + m[0].length - m[2].length;
+        const tokEnd = m.index + m[0].length;
+        const resolved = resolveSingleTagToken(
+          m[2],
+          Boolean(m[1]),
+          stateOpt,
+          activeGenOpt,
+          slotCountOpt,
+          txt.slice(0, tokStart),
+          txt.slice(tokEnd)
+        );
         pushUnique(resolved);
       }
     };
@@ -728,7 +960,7 @@
   function buildPromptFragmentFromText(rawText) {
     const frag = document.createDocumentFragment();
     const str = String(rawText || "").replace(/[\r\n]+/g, " ");
-    const re = /(@)([1-9][A-P]|V(?:1[0-6]|[1-9]))\b/gi;
+    const re = /(@)([1-9]\d?[A-P]|V(?:1[0-6]|[1-9]))\b/gi;
     let lastIdx = 0;
     let m;
     while ((m = re.exec(str)) !== null) {
@@ -914,7 +1146,7 @@
     Array.from(bottomPromptEl.childNodes).forEach((node) => {
       if (node.nodeType !== Node.TEXT_NODE) return;
       const raw = (node.nodeValue || "").replace(/\u00a0/g, " ");
-      const updated = raw.replace(/(^|[\s,([{-])(@?)([1-9][A-P]|V(?:1[0-6]|[1-9]))\b/gi, (full, prefix, atSign, tok) => {
+      const updated = raw.replace(/(^|[\s,([{-])(@?)([1-9]\d?[A-P]|V(?:1[0-6]|[1-9]))\b/gi, (full, prefix, atSign, tok) => {
         const resolved = resolveSingleTagToken(tok, Boolean(atSign));
         if (resolved === key) {
           return prefix || "";
@@ -1713,7 +1945,7 @@
       ? tags.map((k) => "@" + k).join(", ")
       : cleanCopy(ls.scope || "All");
     const rawBody = cleanCopy(ls.message || "")
-      .replace(/(?:^|\s)@(?:[1-9][A-P]|V(?:1[0-6]|[1-9]))\b/gi, "")
+      .replace(/(?:^|\s)@(?:[1-9]\d?[A-P]|V(?:1[0-6]|[1-9]))\b/gi, "")
       .replace(/\s+/g, " ")
       .trim();
     const attCnt = Array.isArray(ls.attachments) ? ls.attachments.length : 0;
@@ -2137,21 +2369,50 @@
     if (typeof g.own_ready_count === "number") return g.own_ready_count > 0;
     const gNum = Number(g.gen || 1);
     const cells = Array.isArray(g.cells) ? g.cells : [];
-    return cells.some((c) => c.status === "ready" && Number(String(c.key || "")[0] || 0) === gNum);
+    return cells.some((c) => {
+      if (c.status !== "ready") return false;
+      const p = parseCellKey(c.key);
+      return Boolean(p && p.gen === gNum);
+    });
+  }
+
+  function hasActiveWorkersForGenClient(stateObj, genNum) {
+    const wr = stateObj && stateObj.worker_run;
+    if (!wr || typeof wr !== "object") return false;
+    const phase = String(wr.phase || "idle").toLowerCase();
+    if (phase !== "planning" && phase !== "working") return false;
+    if (wr.staged_handoff) return false;
+    const workers = Array.isArray(wr.workers) ? wr.workers : [];
+    if (workers.length) {
+      return workers.some((w) => {
+        if (!w || typeof w !== "object") return false;
+        const st = String(w.status || "").toUpperCase();
+        if (st === "DONE" || st === "ERROR") return false;
+        const p = parseCellKey(w.key);
+        return Boolean(p && p.gen === genNum);
+      });
+    }
+    const targets = Array.isArray(wr.targets) ? wr.targets : [];
+    return targets.some((t) => {
+      const p = parseCellKey(t);
+      return Boolean(p && p.gen === genNum);
+    });
   }
 
   function buildNextGenSlotsClient(nextGen, slotCount, keepKeys, sourceSlots, explicitTargetLetters) {
-    const letters = "ABCDEFGHIJKLMNOP";
+    const clampedGen = Math.max(1, Math.min(MAX_GEN, Number(nextGen || 1)));
     const cleanKeep = [];
     (keepKeys || []).forEach((raw) => {
-      const k = String(raw || "").trim().toUpperCase();
-      if (/^[1-9][A-P]$/.test(k) && !cleanKeep.includes(k)) cleanKeep.push(k);
+      const p = parseCellKey(raw);
+      if (p && !cleanKeep.includes(p.key)) cleanKeep.push(p.key);
     });
     const n = Math.max(1, Math.min(16, Math.max(slotCount || 1, cleanKeep.length)));
     const placed = new Array(n).fill(null);
     const overflow = [];
     cleanKeep.forEach((kk) => {
-      const idx = letters.indexOf(kk[1]);
+      const p = parseCellKey(kk);
+      if (!p) return;
+      const idx = ALL_LETTERS.indexOf(p.letter);
       if (idx >= 0 && idx < n && placed[idx] === null) placed[idx] = kk;
       else overflow.push(kk);
     });
@@ -2172,105 +2433,323 @@
         slots.push(placed[i]);
         continue;
       }
-      const letter = letters[i];
+      const letter = ALL_LETTERS[i];
       if (expSet && !expSet.has(letter)) {
-        const prior = i < srcList.length ? String(srcList[i] || "").toUpperCase() : "";
-        if (/^[1-9][A-P]$/.test(prior) && !slots.includes(prior) && !keepSet.has(prior)) {
-          slots.push(prior);
+        const prior = i < srcList.length ? parseCellKey(srcList[i]) : null;
+        if (prior && !slots.includes(prior.key) && !keepSet.has(prior.key)) {
+          slots.push(prior.key);
           continue;
         }
       }
-      const newKey = String(nextGen) + letter;
+      const newKey = String(clampedGen) + letter;
       slots.push(newKey);
       if (!keepSet.has(newKey)) targets.push(newKey);
     }
     return { slots, targets, keep: cleanKeep };
   }
 
-  function resolveClientReplyPlan(rawMessage) {
-    const msg = cleanCopy((rawMessage || "").replace(/\s+/g, " ").trim());
-    const g = currentGenObj();
-    const spec = activeSpec();
-    const gens = (state.serverData && state.serverData.generations) || [g];
-    const maxGen = gens.reduce((mx, item) => Math.max(mx, Number(item.gen) || 1), 1);
-    const tagged = extractOrderedTaggedKeys(msg);
-    const existingReadyCount = (state.serverData && typeof state.serverData.existing_ready_count === "number")
-      ? state.serverData.existing_ready_count
-      : visibleCells().filter((c) => c.status === "ready").length;
-    const slotCount = Math.max(1, Math.min(16, spec.count || g.count || 16));
-    const letters = "ABCDEFGHIJKLMNOP";
+  function resolveReplyPlanPureClient(payload, stateObj, defaultCount) {
+    const pl = payload || {};
+    const st = stateObj || {};
+    const scope = String(pl.scope || "All 16").trim();
+    const message = String(pl.message || pl.formatted || "").trim();
+    const tree = deriveGenerationTree(st.generations || []);
+    const generations = tree.generations;
+    const byNum = tree.byNum;
+    const existingNums = generations.map((g) => g.gen);
+    const existingSet = new Set(existingNums);
+    const maxGen = tree.maxGen;
 
-    const nextGenMatch = msg.match(NEXT_GEN_RE);
-    let explicitNextGen = null;
-    if (nextGenMatch) {
-      explicitNextGen = nextGenMatch[1]
-        ? Math.max(1, Math.min(9, Number(nextGenMatch[1])))
-        : Math.min(9, maxGen + 1);
+    const reqGenProvided = pl.gen !== undefined && pl.gen !== null && String(pl.gen).trim() !== "";
+    let activeGen = maxGen;
+    if (reqGenProvided) {
+      const reqG = Math.max(1, Math.min(MAX_GEN, Number(pl.gen)));
+      activeGen = existingSet.has(reqG) ? reqG : (existingNums.length ? existingNums[existingNums.length - 1] : reqG);
+    }
+    const genObj = byNum[activeGen] || (generations.length ? generations[generations.length - 1] : null);
+    if (genObj) activeGen = genObj.gen;
+    const latestGenObj = byNum[maxGen] || null;
+
+    const gen1Count = generations.length ? Number(generations[0].count || defaultCount || 16) : Number(defaultCount || 16);
+    const reqCount = Number(pl.count || 0);
+    const slotCount = reqCount > 0
+      ? Math.max(1, Math.min(16, reqCount))
+      : Math.max(1, Math.min(16, Math.max(Number((genObj && genObj.count) || 0), gen1Count, 1)));
+
+    let totalReady = Number(st.existing_ready_count || 0);
+    if (totalReady === 0 && generations.length) {
+      generations.forEach((g) => {
+        (g.cells || []).forEach((c) => { if (c && c.status === "ready") totalReady++; });
+      });
     }
 
-    if (existingReadyCount === 0) {
+    if (totalReady === 0) {
       const targets = [];
-      for (let i = 0; i < slotCount; i++) targets.push("1" + letters[i]);
-      return { mode: "generate", keep: [], targets, slots: targets.slice(), targetGen: 1 };
+      for (let i = 0; i < slotCount; i++) targets.push("1" + ALL_LETTERS[i]);
+      return { mode: "generate", keep: [], targets, slots: targets.slice(), target_gen: 1, parent_gen: null, targetGen: 1, parentGen: null, instruction: message };
     }
 
-    if (tagged.length > 0 && KEEP_INTENT_RE.test(msg)) {
-      let keep = tagged.slice();
-      let explicitTargets = [];
-      const splitMatch =
-        /\b(?:regenerate|replace|rewrite|restyle|redesign|recreate|revise|remake|refresh|update|redo|change|edit|modify)\b/i.exec(msg) ||
-        /\bfor\b/i.exec(msg);
-      if (splitMatch) {
-        const beforeKeys = extractOrderedTaggedKeys(msg.slice(0, splitMatch.index));
-        const afterKeys = extractOrderedTaggedKeys(msg.slice(splitMatch.index + splitMatch[0].length));
-        if (beforeKeys.length > 0) {
-          keep = beforeKeys.slice();
-          const tmpKeep = new Set(keep);
-          explicitTargets = afterKeys.filter((k) => !tmpKeep.has(k));
+    const explicitKeep = [];
+    (pl.keep_keys || []).forEach((rk) => {
+      const p = parseCellKey(rk);
+      if (p && !explicitKeep.includes(p.key)) explicitKeep.push(p.key);
+    });
+    const tagged = explicitKeep.slice();
+    (pl.tags || []).forEach((rt) => {
+      const p = parseCellKey(rt);
+      if (p && !tagged.includes(p.key)) tagged.push(p.key);
+    });
+    const parsedScope = parseCellKey(scope);
+    if (parsedScope && !tagged.includes(parsedScope.key)) tagged.push(parsedScope.key);
+    extractOrderedTaggedKeys(message, st, activeGen, slotCount).forEach((k) => {
+      if (!tagged.includes(k)) tagged.push(k);
+    });
+    if (!tagged.length && !scope.toLowerCase().startsWith("all")) {
+      extractOrderedTaggedKeys(scope, st, activeGen, slotCount).forEach((k) => {
+        if (!tagged.includes(k)) tagged.push(k);
+      });
+    }
+
+    const fromGenRequested = extractFromGen(message);
+    let fromGenValid = null;
+    let notice = "";
+    if (fromGenRequested !== null) {
+      if (existingSet.has(fromGenRequested)) fromGenValid = fromGenRequested;
+      else notice = `Gen ${fromGenRequested} does not exist. Using Gen ${activeGen}.`;
+    }
+    const wantsNextGen = NEXT_GEN_RE.test(message);
+
+    let explicitParentGen = null;
+    if (pl.parent_gen !== undefined && pl.parent_gen !== null && String(pl.parent_gen).trim() !== "") {
+      const pgInt = Number(pl.parent_gen);
+      if (Number.isInteger(pgInt) && existingSet.has(pgInt)) explicitParentGen = pgInt;
+    }
+
+    function slotsOf(gObj) {
+      if (!gObj) return [];
+      if (Array.isArray(gObj.slots) && gObj.slots.length) {
+        return gObj.slots.map((s) => String(s || "").trim().toUpperCase()).filter(Boolean);
+      }
+      return (Array.isArray(gObj.cells) ? gObj.cells : []).map((c) => String((c && c.key) || "").trim().toUpperCase()).filter(Boolean);
+    }
+
+    function resolveBase(keepList) {
+      if (explicitParentGen !== null) return explicitParentGen;
+      if (fromGenValid !== null) return fromGenValid;
+      if (keepList && keepList.length) {
+        if (
+          !reqGenProvided &&
+          latestGenObj &&
+          maxGen > 1 &&
+          !genHasOwnReadyClient(latestGenObj) &&
+          !hasActiveWorkersForGenClient(st, maxGen) &&
+          latestGenObj.parent_gen !== null &&
+          existingSet.has(latestGenObj.parent_gen)
+        ) {
+          const stagedSet = new Set(slotsOf(latestGenObj));
+          const parentSet = new Set(slotsOf(byNum[latestGenObj.parent_gen]));
+          if (keepList.every((k) => stagedSet.has(k) || parentSet.has(k))) return latestGenObj.parent_gen;
+        }
+        const activeSlotSet = new Set(slotsOf(genObj));
+        if (keepList.every((k) => activeSlotSet.has(k))) return activeGen;
+        const origins = new Set();
+        keepList.forEach((k) => { const p = parseCellKey(k); if (p) origins.add(p.gen); });
+        if (origins.size === 1) {
+          const onlyOrigin = Array.from(origins)[0];
+          if (existingSet.has(onlyOrigin)) return onlyOrigin;
         }
       }
-      const latestGenObj = gens.find((item) => Number(item.gen || 1) === maxGen) || null;
-      const reusing = explicitNextGen === null && maxGen > 1 && latestGenObj && !genHasOwnReadyClient(latestGenObj);
-      const targetGen = explicitNextGen !== null ? explicitNextGen : (reusing ? maxGen : Math.min(9, maxGen + 1));
-      const parentObj = reusing
-        ? (gens.find((item) => Number(item.gen || 1) === Number(latestGenObj.parent_gen || Math.max(1, targetGen - 1))) || g)
-        : g;
-      const sourceSlots = (parentObj && Array.isArray(parentObj.slots) && parentObj.slots.length)
-        ? parentObj.slots
-        : ((parentObj && Array.isArray(parentObj.cells)) ? parentObj.cells.map((c) => c.key) : []);
-      const expLetters = explicitTargets.length ? explicitTargets.map((k) => k[1]).filter(Boolean) : null;
-      const built = buildNextGenSlotsClient(targetGen, slotCount, keep, sourceSlots, expLetters);
+      return activeGen;
+    }
+
+    function canReuseStaged(resolvedBase) {
+      return Boolean(
+        maxGen > 1 &&
+        latestGenObj &&
+        !genHasOwnReadyClient(latestGenObj) &&
+        !hasActiveWorkersForGenClient(st, maxGen) &&
+        latestGenObj.parent_gen === resolvedBase
+      );
+    }
+
+    function blockedPlan() {
       return {
+        mode: "blocked",
+        reason: "gen_cap",
+        keep: [],
+        targets: [],
+        slots: [],
+        target_gen: null,
+        parent_gen: null,
+        targetGen: null,
+        parentGen: null,
+        instruction: message,
+        notice: `Generation limit (${MAX_GEN}) reached. Reset the grid to continue.`
+      };
+    }
+
+    const explicitKeepMode = String(pl.mode || "").trim().toLowerCase() === "keep_and_regenerate";
+    if (tagged.length > 0 && (explicitKeepMode || explicitKeep.length > 0 || KEEP_INTENT_RE.test(message) || wantsNextGen || fromGenRequested !== null)) {
+      let keep = explicitKeep.length > 0 ? explicitKeep.slice() : tagged.slice();
+      let explicitTargets = [];
+      if (!explicitKeep.length) {
+        const splitMatch =
+          /\b(?:regenerate|replace|rewrite|restyle|redesign|recreate|revise|remake|refresh|update|redo|change|edit|modify)\b/i.exec(message) ||
+          /\bfor\b/i.exec(message);
+        if (splitMatch) {
+          const beforeKeys = extractOrderedTaggedKeys(message.slice(0, splitMatch.index), st, activeGen, slotCount);
+          const afterKeys = extractOrderedTaggedKeys(message.slice(splitMatch.index + splitMatch[0].length), st, activeGen, slotCount);
+          if (beforeKeys.length > 0) {
+            keep = beforeKeys.slice();
+            const tmpKeep = new Set(keep);
+            explicitTargets = afterKeys.filter((k) => !tmpKeep.has(k));
+          }
+        }
+      }
+      const resolvedBase = resolveBase(keep);
+      const reusing = canReuseStaged(resolvedBase);
+      let targetGen;
+      if (reusing) targetGen = maxGen;
+      else {
+        if (maxGen >= MAX_GEN) return blockedPlan();
+        targetGen = maxGen + 1;
+      }
+      const parentGen = resolvedBase;
+      const sourceObj = byNum[parentGen] || genObj;
+      const sourceSlots = slotsOf(sourceObj);
+      const expLetters = explicitTargets.length
+        ? explicitTargets.map((k) => { const p = parseCellKey(k); return p ? p.letter : ""; }).filter(Boolean)
+        : null;
+      const built = buildNextGenSlotsClient(targetGen, slotCount, keep, sourceSlots, expLetters);
+      const out = {
         mode: "keep_and_regenerate",
         keep: built.keep,
         targets: built.targets,
         slots: built.slots,
+        target_gen: targetGen,
+        parent_gen: parentGen,
         targetGen,
-        parentGen: parentObj ? Number(parentObj.gen || 1) : Math.max(1, targetGen - 1)
+        parentGen,
+        instruction: message
       };
+      if (notice) out.notice = notice;
+      return out;
     }
 
     if (tagged.length > 0) {
-      return { mode: "revise", keep: [], targets: tagged.slice(), slots: [], targetGen: Number(g.gen) || 1 };
+      const firstP = parseCellKey(tagged[0]);
+      const revGen = firstP ? firstP.gen : activeGen;
+      const out = {
+        mode: "revise",
+        keep: [],
+        targets: tagged.slice(),
+        slots: [],
+        target_gen: revGen,
+        parent_gen: null,
+        targetGen: revGen,
+        parentGen: null,
+        instruction: message
+      };
+      if (notice) out.notice = notice;
+      return out;
     }
 
-    const targetGen = explicitNextGen !== null ? explicitNextGen : (Number(g.gen) || 1);
+    const resolvedBase = resolveBase([]);
+    const baseObj = byNum[resolvedBase] || null;
+    const canInplace = Boolean(
+      resolvedBase === maxGen &&
+      baseObj &&
+      (!Array.isArray(baseObj.children) || baseObj.children.length === 0) &&
+      !wantsNextGen &&
+      fromGenRequested === null &&
+      explicitParentGen === null
+    );
+    if (canInplace && baseObj) {
+      const existingSlots = slotsOf(baseObj);
+      const existingKept = (baseObj.kept_keys || []).map((k) => { const p = parseCellKey(k); return p ? p.key : ""; }).filter(Boolean);
+      const keptSet = new Set(existingKept);
+      if (!existingSlots.length) {
+        for (let i = 0; i < slotCount; i++) existingSlots.push(String(maxGen) + ALL_LETTERS[i]);
+      } else if (existingSlots.length < slotCount) {
+        for (let i = existingSlots.length; i < slotCount; i++) {
+          const cand = String(maxGen) + ALL_LETTERS[i];
+          if (!existingSlots.includes(cand)) existingSlots.push(cand);
+        }
+      }
+      const ownTargets = existingSlots.filter((sk) => {
+        const p = parseCellKey(sk);
+        return Boolean(p && p.gen === maxGen && !keptSet.has(sk));
+      });
+      const out = {
+        mode: "regenerate_all",
+        keep: existingKept,
+        targets: ownTargets,
+        slots: existingSlots.slice(),
+        target_gen: maxGen,
+        parent_gen: baseObj.parent_gen,
+        targetGen: maxGen,
+        parentGen: baseObj.parent_gen,
+        instruction: message
+      };
+      if (notice) out.notice = notice;
+      return out;
+    }
+
+    const reusing = canReuseStaged(resolvedBase);
+    let targetGen;
+    if (reusing) targetGen = maxGen;
+    else {
+      if (maxGen >= MAX_GEN) return blockedPlan();
+      targetGen = maxGen + 1;
+    }
     const targets = [];
-    for (let i = 0; i < slotCount; i++) targets.push(String(targetGen) + letters[i]);
-    return { mode: "regenerate_all", keep: [], targets, slots: targets.slice(), targetGen };
+    for (let i = 0; i < slotCount; i++) targets.push(String(targetGen) + ALL_LETTERS[i]);
+    const out = {
+      mode: "branch_all",
+      keep: [],
+      targets,
+      slots: targets.slice(),
+      target_gen: targetGen,
+      parent_gen: resolvedBase,
+      targetGen,
+      parentGen: resolvedBase,
+      instruction: message
+    };
+    if (notice) out.notice = notice;
+    return out;
+  }
+
+  window.__fdgPlanner = {
+    parseCellKey,
+    extractKeysFromText: extractOrderedTaggedKeys,
+    extractFromGen,
+    deriveGenerationTree,
+    resolveReplyPlan: resolveReplyPlanPureClient
+  };
+
+  function resolveClientReplyPlan(rawMessage) {
+    const msg = cleanCopy((rawMessage || "").replace(/\s+/g, " ").trim());
+    const g = currentGenObj();
+    const spec = activeSpec();
+    const slotCount = Math.max(1, Math.min(16, spec.count || g.count || 16));
+    const st = state.serverData
+      ? { ...state.serverData, worker_run: workerState.data || state.serverData.worker_run }
+      : { existing_ready_count: visibleCells().filter((c) => c.status === "ready").length, generations: [g] };
+    return resolveReplyPlanPureClient({ message: msg, gen: g.gen, count: slotCount }, st, slotCount);
   }
 
   function applyOptimisticGenerationIfNeeded(plan) {
-    if (!state.serverData || !plan || plan.mode !== "keep_and_regenerate" || !Array.isArray(plan.slots) || !plan.slots.length) {
+    if (!state.serverData || !plan || (plan.mode !== "keep_and_regenerate" && plan.mode !== "branch_all") || !Array.isArray(plan.slots) || !plan.slots.length) {
       return;
     }
     const gens = Array.isArray(state.serverData.generations) ? state.serverData.generations : [];
-    const targetGen = Number(plan.targetGen || 2);
+    const targetGen = Number(plan.target_gen || plan.targetGen || 2);
+    const parentGen = plan.parent_gen !== undefined ? plan.parent_gen : (plan.parentGen || Math.max(1, targetGen - 1));
     const keepSet = new Set((plan.keep || []).map((k) => String(k || "").toUpperCase()));
-    const letters = "ABCDEFGHIJKLMNOP";
     const newCells = plan.slots.map((sk, idx) => {
-      const slotLetter = letters[idx] || sk[1] || "A";
-      const originGen = Number(sk[0] || targetGen);
+      const parsed = parseCellKey(sk);
+      const slotLetter = ALL_LETTERS[idx] || (parsed ? parsed.letter : "A");
+      const originGen = parsed ? parsed.gen : targetGen;
       const isKept = keepSet.has(sk);
       const found = findCellByKey(sk);
       if (found && found.cell && (isKept || originGen !== targetGen)) {
@@ -2301,7 +2780,7 @@
         kept: false,
         carried_over: false,
         kept_from_gen: null,
-        lineage: `inspired by ${(plan.keep || []).slice(0, 3).join(", ")}`,
+        lineage: (plan.keep && plan.keep.length) ? `inspired by ${plan.keep.slice(0, 3).join(", ")}` : (parentGen ? `from Gen ${parentGen}` : "Gen 1 seed"),
         revision: 0,
         mtime_ns: 0,
         preview_url: `/sites/${sk}/`,
@@ -2312,7 +2791,7 @@
     const genRecord = {
       gen: targetGen,
       label: `Gen ${targetGen}`,
-      summary: `${keepSet.size} kept · ${Math.max(0, plan.slots.length - keepSet.size)} new`,
+      summary: keepSet.size ? `${keepSet.size} kept · ${Math.max(0, plan.slots.length - keepSet.size)} new` : `Derived Gen ${targetGen}`,
       count: plan.slots.length,
       ready_count: readyInNew,
       own_ready_count: 0,
@@ -2320,18 +2799,18 @@
       kept_keys: Array.from(keepSet),
       slots: plan.slots.slice(),
       target_keys: (plan.targets || []).slice(),
-      parent_gen: plan.parentGen || Math.max(1, targetGen - 1),
+      parent_gen: parentGen,
       cells: newCells
     };
     const existingIdx = gens.findIndex((item) => Number(item.gen || 1) === targetGen);
     if (existingIdx >= 0) {
       gens[existingIdx] = genRecord;
-      state.genIndex = existingIdx;
     } else {
       gens.push(genRecord);
       gens.sort((a, b) => Number(a.gen || 1) - Number(b.gen || 1));
-      state.genIndex = gens.findIndex((item) => Number(item.gen || 1) === targetGen);
     }
+    state.activeGenNum = targetGen;
+    state.lastMaxGenSeen = Math.max(state.lastMaxGenSeen, targetGen);
     state.serverData.generations = gens;
     renderAll(false);
   }
@@ -2467,7 +2946,8 @@
     const msg = cleanCopy((rawMessage || "").trim());
     if (!msg) return;
     const found = findCellByKey(key);
-    const genNum = found ? found.gen : 1;
+    const curGen = currentGenObj();
+    const genNum = curGen ? curGen.gen : (found ? found.gen : 1);
     const cellName = cleanCopy(found ? found.cell.name : key);
     const isKeep = KEEP_INTENT_RE.test(msg);
     const spec = activeSpec();
@@ -2475,29 +2955,32 @@
     const plan = isKeep
       ? resolveClientReplyPlan(`@${key} ${msg}`)
       : { mode: "revise", keep: [], targets: [key] };
+    if (plan.mode === "blocked") {
+      showToast(plan.notice || `Generation limit (${MAX_GEN}) reached. Reset the grid to continue.`);
+      return;
+    }
 
     state.notes[key] = msg;
     syncSelectionAndBottomBar();
-    postReplyToServer(
-      {
-        scope: isKeep ? `Keep ${key}` : key,
-        gen: genNum,
-        count: spec.count,
-        name: cellName,
-        message: msg,
-        formatted,
-        tags: [key],
-        keep_keys: plan.keep,
-        mode: plan.mode,
-        dispatch_mode: "now",
-        model: (dockModelSelectEl && dockModelSelectEl.value) || state.selectedModel,
-        attachments: [],
-        _optimisticPlan: plan
-      },
-      plan.targets,
-      plan.keep,
-      plan.mode
-    );
+    const cellPayload = {
+      scope: isKeep ? `Keep ${key}` : key,
+      gen: genNum,
+      count: spec.count,
+      name: cellName,
+      message: msg,
+      formatted,
+      tags: [key],
+      keep_keys: plan.mode === "keep_and_regenerate" ? plan.keep : [],
+      mode: plan.mode,
+      dispatch_mode: "now",
+      model: (dockModelSelectEl && dockModelSelectEl.value) || state.selectedModel,
+      attachments: [],
+      _optimisticPlan: plan
+    };
+    if (plan.mode === "keep_and_regenerate" && plan.parent_gen !== null && plan.parent_gen !== undefined) {
+      cellPayload.parent_gen = plan.parent_gen;
+    }
+    postReplyToServer(cellPayload, plan.targets, plan.keep, plan.mode);
 
     if (fromModal) {
       const modalInp = document.getElementById("modalReplyInput");
@@ -2528,6 +3011,10 @@
     const spec = activeSpec();
     const validTagged = extractOrderedTaggedKeys(rawTrimmed);
     const plan = resolveClientReplyPlan(rawTrimmed);
+    if (plan.mode === "blocked") {
+      showToast(plan.notice || `Generation limit (${MAX_GEN}) reached. Reset the grid to continue.`);
+      return;
+    }
 
     let scope = `All ${spec.count}`;
     let name = "";
@@ -2554,26 +3041,29 @@
       bottomPromptEl.value = "";
     }
     syncSelectionAndBottomBar();
-    postReplyToServer(
-      {
-        scope,
-        gen: g.gen,
-        count: spec.count,
-        name,
-        message: msg,
-        formatted,
-        tags: validTagged,
-        keep_keys: plan.keep,
-        mode: plan.mode,
-        model: chosenModel,
-        dispatch_mode: mode,
-        attachments: attsToSend,
-        _optimisticPlan: plan
-      },
-      plan.targets,
-      plan.keep,
-      plan.mode
-    );
+    const genPayload = {
+      scope,
+      gen: g.gen,
+      count: spec.count,
+      name,
+      message: msg,
+      formatted,
+      tags: validTagged,
+      keep_keys: plan.mode === "keep_and_regenerate" ? plan.keep : [],
+      mode: plan.mode,
+      model: chosenModel,
+      dispatch_mode: mode,
+      attachments: attsToSend,
+      _optimisticPlan: plan
+    };
+    if (
+      (plan.mode === "keep_and_regenerate" || plan.mode === "branch_all") &&
+      plan.parent_gen !== null &&
+      plan.parent_gen !== undefined
+    ) {
+      genPayload.parent_gen = plan.parent_gen;
+    }
+    postReplyToServer(genPayload, plan.targets, plan.keep, plan.mode);
   }
 
   function togglePin(key) {
@@ -2682,23 +3172,22 @@
       state.lastSent = null;
       state.lastSentFormatted = "";
       state.renderedSig = {};
-      state.genIndex = 0;
+      state.activeGenNum = 1;
+      state.lastMaxGenSeen = 0;
       const gridEl = document.getElementById("designGrid");
       if (gridEl) {
         gridEl.innerHTML = "";
       }
     }
-    const prevGenCount = (state.serverData && Array.isArray(state.serverData.generations))
-      ? state.serverData.generations.length
-      : 0;
-    const nextGenCount = (newState && Array.isArray(newState.generations))
-      ? newState.generations.length
-      : 0;
+    const prevMaxGen = state.lastMaxGenSeen;
+    const nextTree = deriveGenerationTree((newState && newState.generations) || []);
+    const nextMaxGen = nextTree.maxGen;
     const allowPop = state.hadInitialLoad && !isWorkspaceReset;
     state.serverData = newState;
-    if (!isWorkspaceReset && prevGenCount > 0 && nextGenCount > prevGenCount) {
-      state.genIndex = nextGenCount - 1;
+    if (!isWorkspaceReset && nextTree.generations.length > 1 && (prevMaxGen === 0 || nextMaxGen > prevMaxGen)) {
+      state.activeGenNum = nextMaxGen;
     }
+    state.lastMaxGenSeen = nextMaxGen;
     state.hadInitialLoad = true;
     if (newState && newState.worker_run) {
       applyIncomingWorkers(newState.worker_run);

@@ -82,11 +82,21 @@ def build_auto_prompt(keys: list[str] | tuple[str, ...]) -> str:
 
 
 ALL_LETTERS = [chr(ord("A") + i) for i in range(16)]
-CELL_KEY_RE = re.compile(r"^([1-9])([A-P])$")
+MAX_GEN = 99
+CELL_KEY_RE = re.compile(r"^([1-9]\d?)([A-P])$")
 REPLY_TAG_TOKEN_RE = re.compile(
-    r"""(?:^|(?<=[\s,(\[{\-"']))(@?)([1-9][A-P]|V(?:1[0-6]|[1-9]))\b""",
+    r"""(?:^|(?<=[\s,(\[{\-"']))(@?)([1-9]\d?[A-P]|V(?:1[0-6]|[1-9]))\b""",
     re.IGNORECASE,
 )
+BARE_UNIT_AFTER_RE = re.compile(
+    r"^\s*(?:hz|khz|mhz|ghz|bps|kbps|mbps|gbps|px|pt|em|rem|ms|fps|gb|mb|tb|kb|"
+    r"network|fiber|ethernet|wifi|wi-fi|lte|cellular|ram|ssd|nvme|storage|"
+    r"resolution|display|monitor|screen|video|uhd|hdr|oled|"
+    r"model|render|rendering|effect|graphics|scene|animation|depth|glass|icons?|buttons?|badges?|art|illustration|shapes?|objects?|"
+    r"amp|amps|volt|volts|watt|watts|ohm|grams?|oz|ml|mm|cm|km|mi|ft|in|lb|lbs|kg)\b",
+    re.IGNORECASE,
+)
+BARE_UNIT_BEFORE_RE = re.compile(r"(?:\d\s*[/xX\u00d7\-+~]|[/\u00d7~])\s*$")
 KEEP_INTENT_RE = re.compile(
     r"\b(?:"
     r"keep|keeps|keeping|kept|"
@@ -102,9 +112,119 @@ KEEP_INTENT_RE = re.compile(
     re.IGNORECASE,
 )
 NEXT_GEN_RE = re.compile(
-    r"\b(?:new\s+generation|next\s+gen(?:eration)?|gen\s*([2-9]))\b",
+    r"\b(?:new\s+generation|next\s+gen(?:eration)?|new\s+branch)\b",
     re.IGNORECASE,
 )
+FROM_GEN_VERB_RE = re.compile(
+    r"\b(?:branch(?:ing)?|fork(?:ing)?|start(?:ing)?|go\s+back|back\s+to|return\s+to|continue)\s+"
+    r"(?:from\s+|off\s+|on\s+|to\s+)?gen(?:eration)?\s*#?([1-9]\d?)\b",
+    re.IGNORECASE,
+)
+FROM_GEN_LEAD_RE = re.compile(
+    r"^\s*(?:from|off|based\s+on)\s+gen(?:eration)?\s*#?([1-9]\d?)\b",
+    re.IGNORECASE,
+)
+
+
+def parse_cell_key(raw_key: Any) -> tuple[int, str] | None:
+    """Parse a cell key (`1A`..`99P`) into `(gen_int, letter)` or return None."""
+    ck = str(raw_key or "").strip().lstrip("@").upper()
+    m = CELL_KEY_RE.match(ck)
+    if not m:
+        return None
+    gen_num = int(m.group(1))
+    if not (1 <= gen_num <= MAX_GEN):
+        return None
+    return gen_num, m.group(2)
+
+
+def extract_from_gen(message: str) -> int | None:
+    """Extract cautious branch-source generation number from explicit verb or sentence-initial phrasing."""
+    txt = str(message or "").strip()
+    if not txt:
+        return None
+    m = FROM_GEN_VERB_RE.search(txt) or FROM_GEN_LEAD_RE.search(txt)
+    if not m:
+        return None
+    num = int(m.group(1))
+    return num if 1 <= num <= MAX_GEN else None
+
+
+def derive_generation_tree(generations: list[dict[str, Any]]) -> dict[str, Any]:
+    """Normalize `parent_gen` and derive tree metadata for numeric generations in creation order."""
+    sorted_gens = sorted(
+        (dict(g) for g in (generations or []) if isinstance(g, dict)),
+        key=lambda item: int(item.get("gen") or 1),
+    )
+    if not sorted_gens:
+        return {
+            "generations": [],
+            "by_num": {},
+            "has_branches": False,
+            "max_gen": 1,
+            "gen_cap": MAX_GEN,
+        }
+
+    existing_nums = [int(g.get("gen") or 1) for g in sorted_gens]
+    existing_set = set(existing_nums)
+    by_num: dict[int, dict[str, Any]] = {}
+    has_branches = False
+    prev_num: int | None = None
+
+    for g in sorted_gens:
+        g_num = int(g.get("gen") or 1)
+        raw_pg = g.get("parent_gen")
+        norm_pg: int | None = None
+        if raw_pg is not None and str(raw_pg).strip() != "":
+            try:
+                pg_int = int(raw_pg)
+                if 1 <= pg_int < g_num and pg_int in existing_set:
+                    norm_pg = pg_int
+            except (TypeError, ValueError):
+                norm_pg = None
+        if norm_pg is None and prev_num is not None:
+            norm_pg = prev_num
+
+        jump = bool(norm_pg is not None and prev_num is not None and norm_pg != prev_num)
+        if jump:
+            has_branches = True
+
+        g["gen"] = g_num
+        g["parent_gen"] = norm_pg
+        g["children"] = []
+        g["jump"] = jump
+        by_num[g_num] = g
+        prev_num = g_num
+
+    for g in sorted_gens:
+        pg = g["parent_gen"]
+        if pg is not None and pg in by_num:
+            by_num[pg]["children"].append(g["gen"])
+
+    max_gen = existing_nums[-1]
+    for g in sorted_gens:
+        g["children"] = sorted(g["children"])
+        chain: list[int] = []
+        seen_chain: set[int] = set()
+        cur: dict[str, Any] | None = g
+        while cur is not None and cur["gen"] not in seen_chain:
+            seen_chain.add(cur["gen"])
+            chain.append(cur["gen"])
+            pg = cur.get("parent_gen")
+            cur = by_num.get(pg) if pg is not None else None
+        chain.reverse()
+        g["path"] = chain
+        g["depth"] = max(0, len(chain) - 1)
+        g["is_newest"] = g["gen"] == max_gen
+        g["is_childless"] = len(g["children"]) == 0
+
+    return {
+        "generations": sorted_gens,
+        "by_num": by_num,
+        "has_branches": has_branches,
+        "max_gen": max_gen,
+        "gen_cap": MAX_GEN,
+    }
 
 PRESET_DIMS: dict[str, tuple[int, int, int]] = {
     "1x1": (1, 1, 1),
@@ -587,21 +707,21 @@ def build_generation_slots(
     When `explicit_target_letters` is given, only those slot letters become new targets
     and unmentioned non-kept slots carry forward their prior `source_slots` entries.
     """
-    clamped_gen = max(1, min(9, int(next_gen or 1)))
+    clamped_gen = max(1, min(MAX_GEN, int(next_gen or 1)))
     clean_keep: list[str] = []
     for raw_k in keep_keys or []:
         ck = str(raw_k or "").strip().lstrip("@").upper()
-        if CELL_KEY_RE.match(ck) and ck not in clean_keep:
+        if parse_cell_key(ck) and ck not in clean_keep:
             clean_keep.append(ck)
 
     n = max(1, min(16, max(int(slot_count or 1), len(clean_keep))))
     placed: list[str | None] = [None] * n
     overflow: list[str] = []
     for kk in clean_keep:
-        m = CELL_KEY_RE.match(kk)
-        if not m:
+        parsed_kk = parse_cell_key(kk)
+        if not parsed_kk:
             continue
-        idx = ALL_LETTERS.index(m.group(2))
+        idx = ALL_LETTERS.index(parsed_kk[1])
         if idx < n and placed[idx] is None:
             placed[idx] = kk
         else:
@@ -662,7 +782,7 @@ def ensure_generation_record(
         gens_meta = {}
         manifest["generations"] = gens_meta
 
-    clamped_gen = max(1, min(9, int(gen_num or 1)))
+    clamped_gen = max(1, min(MAX_GEN, int(gen_num or 1)))
     if clamped_gen > 1 and "1" not in gens_meta:
         g1_cnt = max(1, min(16, int(base_count or manifest.get("count") or len(slots) or 16)))
         g1_slots = [f"1{ALL_LETTERS[i]}" for i in range(g1_cnt)]
@@ -807,7 +927,7 @@ def scan_workspace_state(
         {
             str(k): v
             for k, v in generations_meta_raw.items()
-            if isinstance(v, dict) and str(k).isdigit() and 1 <= int(str(k)) <= 9
+            if isinstance(v, dict) and str(k).isdigit() and 1 <= int(str(k)) <= MAX_GEN
         }
         if isinstance(generations_meta_raw, dict)
         else {}
@@ -945,7 +1065,7 @@ def scan_workspace_state(
                         m_title = re.search(r"<title[^>]*>([^<]{2,96})</title>", raw_txt, re.IGNORECASE)
                         if m_title:
                             extracted_title = html.unescape(m_title.group(1)).strip()
-                            extracted_title = re.sub(r"^[1-9][A-P]\s*[·:\-\|]\s*", "", extracted_title).strip()
+                            extracted_title = re.sub(r"^[1-9]\d?[A-P]\s*[·:\-\|]\s*", "", extracted_title).strip()
                             if extracted_title:
                                 name = extracted_title[:60]
                     if not accent and kind == "html":
@@ -1044,6 +1164,28 @@ def scan_workspace_state(
             }
         )
 
+    tree_info = derive_generation_tree(generations_out)
+    generations_out = tree_info["generations"]
+    for g_out in generations_out:
+        g_num = int(g_out["gen"])
+        g_parent = g_out.get("parent_gen")
+        path_set = set(g_out.get("path") or [g_num])
+        g_kept_keys = list(g_out.get("kept_keys") or [])
+        for cell in g_out.get("cells") or []:
+            origin_gen = int(cell.get("origin_gen") or g_num)
+            origin_on_path = origin_gen in path_set
+            cell["origin_on_path"] = origin_on_path
+            if cell.get("kept") and cell.get("carried_over"):
+                cell["lineage"] = (
+                    f"Kept from Gen {origin_gen}"
+                    if origin_on_path
+                    else f"Kept from Gen {origin_gen} \u2197"
+                )
+            elif not cell.get("carried_over") and not cell.get("parent"):
+                b_meta = briefs_map.get(cell.get("key") or "") or {}
+                if not b_meta.get("lineage") and g_num > 1 and not g_kept_keys:
+                    cell["lineage"] = f"from Gen {g_parent}" if g_parent is not None else "Gen 1 seed"
+
     latest_gen = generations_out[-1]
     existing_ready = _count_existing_ready_cells(watch_dir)
     badge_text = _format_timing_badge(timing, run_status, latest_gen["ready_count"], latest_gen["count"])
@@ -1077,6 +1219,11 @@ def scan_workspace_state(
         "watch_dir": str(watch_dir),
         "existing_ready_count": existing_ready,
         "kept_keys": kept_keys,
+        "has_branches": tree_info["has_branches"],
+        "max_gen": tree_info["max_gen"],
+        "gen_cap": MAX_GEN,
+        "parent_gen": latest_gen.get("parent_gen"),
+        "path": list(latest_gen.get("path") or [latest_gen["gen"]]),
         "timing": timing_out,
         "generations": generations_out,
         "lineage_edges": lineage_edges,
@@ -1084,18 +1231,72 @@ def scan_workspace_state(
     }
 
 
-def extract_reply_cell_tags(message: str, gen: int = 1, count: int = 16) -> list[str]:
-    """Extract ordered unique cell IDs across all generations from @1A..@9P, bare 1A..9P, or @V1..@V16."""
+def _collect_existing_cell_keys(state: dict[str, Any] | None) -> set[str]:
+    """Return all valid cell keys present across `state['generations']`."""
+    keys: set[str] = set()
+    if not isinstance(state, dict):
+        return keys
+    for g in state.get("generations") or []:
+        if not isinstance(g, dict):
+            continue
+        g_num = int(g.get("gen") or 1)
+        g_slots = g.get("slots") or []
+        g_cells = g.get("cells") or []
+        for sk in g_slots:
+            parsed = parse_cell_key(sk)
+            if parsed:
+                keys.add(f"{parsed[0]}{parsed[1]}")
+        for c in g_cells:
+            if isinstance(c, dict):
+                parsed = parse_cell_key(c.get("key"))
+                if parsed:
+                    keys.add(f"{parsed[0]}{parsed[1]}")
+        if not g_slots and not g_cells:
+            cnt = max(0, min(16, int(g.get("count") or 0)))
+            for i in range(cnt):
+                keys.add(f"{g_num}{ALL_LETTERS[i]}")
+    return keys
+
+
+def extract_reply_cell_tags(
+    message: str,
+    gen: int = 1,
+    count: int = 16,
+    state: dict[str, Any] | None = None,
+) -> list[str]:
+    """Extract ordered unique cell IDs (`@1A..@99P`, verified bare keys, or `@V1..@V16`)."""
     seen: list[str] = []
-    clamped_gen = max(1, min(9, int(gen or 1)))
+    clamped_gen = max(1, min(MAX_GEN, int(gen or 1)))
     clamped_count = max(1, min(16, int(count or 16)))
-    for match in REPLY_TAG_TOKEN_RE.finditer(str(message or "")):
+    raw_text = str(message or "")
+    has_state_gens = isinstance(state, dict) and bool(state.get("generations"))
+    existing_keys = _collect_existing_cell_keys(state) if has_state_gens else set()
+
+    for match in REPLY_TAG_TOKEN_RE.finditer(raw_text):
         has_at = bool(match.group(1))
         raw_tok = match.group(2).upper()
         resolved = ""
-        if CELL_KEY_RE.match(raw_tok):
-            resolved = raw_tok
-        elif raw_tok.startswith("V") and (has_at or raw_tok[1:].isdigit()):
+        parsed = parse_cell_key(raw_tok)
+        if parsed is not None:
+            g_num, letter = parsed
+            norm_key = f"{g_num}{letter}"
+            if has_at:
+                resolved = norm_key
+            else:
+                if has_state_gens:
+                    exists = norm_key in existing_keys
+                else:
+                    exists = g_num <= clamped_gen and ALL_LETTERS.index(letter) < clamped_count
+                if exists:
+                    before_ctx = raw_text[: match.start(2)]
+                    after_ctx = raw_text[match.end(2) :]
+                    unit_blocked = bool(
+                        BARE_UNIT_AFTER_RE.search(after_ctx)
+                        or BARE_UNIT_BEFORE_RE.search(before_ctx)
+                    )
+                    if not unit_blocked:
+                        resolved = norm_key
+        elif raw_tok.startswith("V") and has_at and raw_tok[1:].isdigit():
             v_idx = int(raw_tok[1:])
             if 1 <= v_idx <= clamped_count:
                 resolved = f"{clamped_gen}{ALL_LETTERS[v_idx - 1]}"
@@ -1109,35 +1310,62 @@ def has_keep_intent(message: str) -> bool:
     return bool(KEEP_INTENT_RE.search(str(message or "")))
 
 
+def _has_active_workers_for_gen(state: dict[str, Any], gen_num: int) -> bool:
+    """Return True when non-handoff workers are actively running on `gen_num`."""
+    wr = state.get("worker_run") if isinstance(state, dict) else None
+    if not isinstance(wr, dict):
+        return False
+    phase = str(wr.get("phase") or "idle").strip().lower()
+    if phase not in ("planning", "working"):
+        return False
+    if bool(wr.get("staged_handoff")):
+        return False
+    workers = wr.get("workers") or []
+    if isinstance(workers, list) and workers:
+        for w in workers:
+            if not isinstance(w, dict):
+                continue
+            st = str(w.get("status") or "").strip().upper()
+            if st in ("DONE", "ERROR"):
+                continue
+            parsed = parse_cell_key(w.get("key"))
+            if parsed and parsed[0] == gen_num:
+                return True
+        return False
+    for tk in wr.get("targets") or []:
+        parsed = parse_cell_key(tk)
+        if parsed and parsed[0] == gen_num:
+            return True
+    return False
+
+
 def resolve_reply_plan(
     payload: dict[str, Any],
     state: dict[str, Any],
     default_count: int = 16,
 ) -> dict[str, Any]:
-    """Classify a user reply into generate, keep_and_regenerate, revise, or regenerate_all.
-
-    Returns a dict with:
-      - mode: "generate" | "keep_and_regenerate" | "revise" | "regenerate_all"
-      - keep: ordered list of kept cell keys (never included in targets)
-      - targets: ordered list of target cell keys to generate or revise
-      - target_gen: integer generation number (1..9)
-      - instruction: cleaned user instruction text
-    """
+    """Classify a user reply into generate, blocked, keep_and_regenerate, revise, regenerate_all, or branch_all."""
     scope = str(payload.get("scope") or "All 16").strip()
     message = str(payload.get("message") or payload.get("formatted") or "").strip()
-    generations = list(state.get("generations") or [])
-    max_existing_gen = max((int(g.get("gen") or 1) for g in generations), default=1)
+    tree = derive_generation_tree(list(state.get("generations") or []))
+    generations = tree["generations"]
+    by_num = tree["by_num"]
+    existing_nums = [int(g["gen"]) for g in generations]
+    existing_set = set(existing_nums)
+    max_existing_gen = tree["max_gen"]
 
     req_gen_raw = payload.get("gen")
-    if req_gen_raw is not None and str(req_gen_raw).strip() != "":
-        active_gen = max(1, min(9, int(req_gen_raw)))
+    req_gen_provided = req_gen_raw is not None and str(req_gen_raw).strip() != ""
+    if req_gen_provided:
+        req_gen = max(1, min(MAX_GEN, int(req_gen_raw)))
+        active_gen = req_gen if req_gen in existing_set else (existing_nums[-1] if existing_nums else req_gen)
     else:
         active_gen = max_existing_gen
 
-    gen_obj = next((g for g in generations if int(g.get("gen") or 1) == active_gen), None)
-    if gen_obj is None and generations:
-        gen_obj = generations[0]
-        active_gen = int(gen_obj.get("gen") or 1)
+    gen_obj = by_num.get(active_gen) or (generations[-1] if generations else None)
+    if gen_obj is not None:
+        active_gen = int(gen_obj["gen"])
+    latest_gen_obj = by_num.get(max_existing_gen)
 
     gen1_count = int(generations[0].get("count") or default_count or 16) if generations else int(default_count or 16)
     requested_count = int(payload.get("count") or 0)
@@ -1156,39 +1384,6 @@ def resolve_reply_plan(
             if c.get("status") == "ready"
         )
 
-    # Gather tagged cells across ALL generations (from explicit keep_keys, tags, scope, and message).
-    explicit_keep = [
-        str(k).strip().lstrip("@").upper()
-        for k in (payload.get("keep_keys") or [])
-        if CELL_KEY_RE.match(str(k).strip().lstrip("@").upper())
-    ]
-    tagged: list[str] = []
-    for k in explicit_keep:
-        if k not in tagged:
-            tagged.append(k)
-    for k in (payload.get("tags") or []):
-        ck = str(k).strip().lstrip("@").upper()
-        if CELL_KEY_RE.match(ck) and ck not in tagged:
-            tagged.append(ck)
-    if CELL_KEY_RE.match(scope.upper()) and scope.upper() not in tagged:
-        tagged.append(scope.upper())
-    for k in extract_reply_cell_tags(message, gen=active_gen, count=slot_count):
-        if k not in tagged:
-            tagged.append(k)
-    if not tagged and not scope.lower().startswith("all"):
-        for k in extract_reply_cell_tags(scope, gen=active_gen, count=slot_count):
-            if k not in tagged:
-                tagged.append(k)
-
-    # Check if user explicitly asked for a specific generation or next generation.
-    next_gen_match = NEXT_GEN_RE.search(message)
-    explicit_next_gen: int | None = None
-    if next_gen_match:
-        if next_gen_match.group(1):
-            explicit_next_gen = max(1, min(9, int(next_gen_match.group(1))))
-        else:
-            explicit_next_gen = min(9, max_existing_gen + 1)
-
     # Mode 1: Workspace has 0 ready cells -> initial full generation.
     if total_ready == 0:
         targets = [f"1{ALL_LETTERS[i]}" for i in range(slot_count)]
@@ -1202,6 +1397,56 @@ def resolve_reply_plan(
             "instruction": message,
         }
 
+    # Gather tagged cells across ALL generations (from explicit keep_keys, tags, scope, and message).
+    explicit_keep = []
+    for raw_k in payload.get("keep_keys") or []:
+        parsed_k = parse_cell_key(raw_k)
+        if parsed_k:
+            norm = f"{parsed_k[0]}{parsed_k[1]}"
+            if norm not in explicit_keep:
+                explicit_keep.append(norm)
+
+    tagged: list[str] = list(explicit_keep)
+    for raw_t in payload.get("tags") or []:
+        parsed_t = parse_cell_key(raw_t)
+        if parsed_t:
+            norm = f"{parsed_t[0]}{parsed_t[1]}"
+            if norm not in tagged:
+                tagged.append(norm)
+    parsed_scope = parse_cell_key(scope)
+    if parsed_scope:
+        norm_scope = f"{parsed_scope[0]}{parsed_scope[1]}"
+        if norm_scope not in tagged:
+            tagged.append(norm_scope)
+    for k in extract_reply_cell_tags(message, gen=active_gen, count=slot_count, state=state):
+        if k not in tagged:
+            tagged.append(k)
+    if not tagged and not scope.lower().startswith("all"):
+        for k in extract_reply_cell_tags(scope, gen=active_gen, count=slot_count, state=state):
+            if k not in tagged:
+                tagged.append(k)
+
+    # Cautious branch-source phrasing and explicit next-gen intent (never overwrites an existing gen).
+    from_gen_requested = extract_from_gen(message)
+    from_gen_valid: int | None = None
+    notice = ""
+    if from_gen_requested is not None:
+        if from_gen_requested in existing_set:
+            from_gen_valid = from_gen_requested
+        else:
+            notice = f"Gen {from_gen_requested} does not exist. Using Gen {active_gen}."
+    wants_next_gen = bool(NEXT_GEN_RE.search(message))
+
+    explicit_parent_gen: int | None = None
+    raw_parent = payload.get("parent_gen")
+    if raw_parent is not None and str(raw_parent).strip() != "":
+        try:
+            pg_int = int(raw_parent)
+            if pg_int in existing_set:
+                explicit_parent_gen = pg_int
+        except (TypeError, ValueError):
+            explicit_parent_gen = None
+
     def _gen_has_own_ready(gen_dict: dict[str, Any] | None) -> bool:
         if not isinstance(gen_dict, dict):
             return False
@@ -1211,17 +1456,81 @@ def resolve_reply_plan(
         for cell in gen_dict.get("cells") or []:
             if cell.get("status") != "ready":
                 continue
-            ck = str(cell.get("key") or "").upper()
-            cm = CELL_KEY_RE.match(ck)
-            if cm and int(cm.group(1)) == g_num:
+            parsed_c = parse_cell_key(cell.get("key"))
+            if parsed_c and parsed_c[0] == g_num:
                 return True
         return False
 
-    # Mode 2: User mentioned/tagged >= 1 cell AND expressed keep/more-like intent.
-    # Non-destructive: keeps prior generations untouched and creates Gen N+1 carrying
-    # kept keys by slot letter (reusing a staged Gen N if zero new files exist on disk yet).
+    def _slots_of(g_dict: dict[str, Any] | None) -> list[str]:
+        if not isinstance(g_dict, dict):
+            return []
+        if isinstance(g_dict.get("slots"), list) and g_dict["slots"]:
+            return [str(s).strip().upper() for s in g_dict["slots"] if str(s).strip()]
+        return [str(c.get("key") or "").strip().upper() for c in (g_dict.get("cells") or []) if c.get("key")]
+
+    def _resolve_base(keep_list: list[str]) -> int:
+        # 1. Explicit parent_gen in payload (validated in existing_set)
+        if explicit_parent_gen is not None:
+            return explicit_parent_gen
+        # 2. Cautious branch-source regex in prompt text
+        if from_gen_valid is not None:
+            return from_gen_valid
+        # 3. Cross-tab @card parent inference (plus staged-handoff continuity when gen was omitted)
+        if keep_list:
+            if (
+                not req_gen_provided
+                and latest_gen_obj is not None
+                and max_existing_gen > 1
+                and not _gen_has_own_ready(latest_gen_obj)
+                and not _has_active_workers_for_gen(state, max_existing_gen)
+                and latest_gen_obj.get("parent_gen") in existing_set
+            ):
+                staged_slots = set(_slots_of(latest_gen_obj))
+                parent_slots = set(_slots_of(by_num.get(int(latest_gen_obj["parent_gen"]))))
+                if all(k in staged_slots or k in parent_slots for k in keep_list):
+                    return int(latest_gen_obj["parent_gen"])
+            active_slots_set = set(_slots_of(gen_obj))
+            if all(k in active_slots_set for k in keep_list):
+                return active_gen
+            origins = {parse_cell_key(k)[0] for k in keep_list if parse_cell_key(k) is not None}
+            if len(origins) == 1:
+                only_origin = next(iter(origins))
+                if only_origin in existing_set:
+                    return only_origin
+        # 4. Active gen on screen (fallback: max_existing_gen)
+        return active_gen
+
+    def _can_reuse_staged_gen(resolved_base: int) -> bool:
+        return bool(
+            max_existing_gen > 1
+            and latest_gen_obj is not None
+            and not _gen_has_own_ready(latest_gen_obj)
+            and not _has_active_workers_for_gen(state, max_existing_gen)
+            and latest_gen_obj.get("parent_gen") == resolved_base
+        )
+
+    def _blocked_plan() -> dict[str, Any]:
+        return {
+            "mode": "blocked",
+            "reason": "gen_cap",
+            "keep": [],
+            "targets": [],
+            "slots": [],
+            "target_gen": None,
+            "parent_gen": None,
+            "instruction": message,
+            "notice": f"Generation limit ({MAX_GEN}) reached. Reset the grid to continue.",
+        }
+
+    # Mode 2: Cards tagged + keep/branch/next-gen intent -> keep_and_regenerate
     explicit_keep_mode = str(payload.get("mode") or "").strip().lower() == "keep_and_regenerate"
-    if tagged and (explicit_keep_mode or bool(explicit_keep) or has_keep_intent(message)):
+    if tagged and (
+        explicit_keep_mode
+        or bool(explicit_keep)
+        or has_keep_intent(message)
+        or wants_next_gen
+        or from_gen_requested is not None
+    ):
         explicit_targets: list[str] = []
         if explicit_keep:
             keep = list(explicit_keep)
@@ -1232,8 +1541,8 @@ def resolve_reply_plan(
                 flags=re.IGNORECASE,
             ) or re.search(r"\bfor\b", message, flags=re.IGNORECASE)
             if split_m is not None:
-                before_tags = extract_reply_cell_tags(message[: split_m.start()], gen=active_gen, count=slot_count)
-                after_tags = extract_reply_cell_tags(message[split_m.end() :], gen=active_gen, count=slot_count)
+                before_tags = extract_reply_cell_tags(message[: split_m.start()], gen=active_gen, count=slot_count, state=state)
+                after_tags = extract_reply_cell_tags(message[split_m.end() :], gen=active_gen, count=slot_count, state=state)
                 if before_tags:
                     keep = list(before_tags)
                     keep_set_tmp = set(keep)
@@ -1243,42 +1552,26 @@ def resolve_reply_plan(
             else:
                 keep = list(tagged)
 
-        latest_gen_obj = next((g for g in generations if int(g.get("gen") or 1) == max_existing_gen), None)
-        reusing_staged_gen = (
-            explicit_next_gen is None
-            and max_existing_gen > 1
-            and latest_gen_obj is not None
-            and not _gen_has_own_ready(latest_gen_obj)
-        )
-        if explicit_next_gen is not None:
-            target_gen = explicit_next_gen
-        elif reusing_staged_gen:
+        resolved_base = _resolve_base(keep)
+        reusing_staged = _can_reuse_staged_gen(resolved_base)
+        if reusing_staged:
             target_gen = max_existing_gen
         else:
-            target_gen = min(9, max_existing_gen + 1)
+            if max_existing_gen >= MAX_GEN:
+                return _blocked_plan()
+            target_gen = max_existing_gen + 1
 
-        if reusing_staged_gen and isinstance(latest_gen_obj, dict):
-            prev_parent = latest_gen_obj.get("parent_gen")
-            parent_gen = int(prev_parent) if prev_parent and int(prev_parent) != target_gen else max(1, target_gen - 1)
-            source_obj = next((g for g in generations if int(g.get("gen") or 1) == parent_gen), gen_obj)
-        else:
-            parent_gen = active_gen if active_gen != target_gen else max(1, target_gen - 1)
-            source_obj = gen_obj
-
-        source_slots: list[str] = []
-        if isinstance(source_obj, dict):
-            if isinstance(source_obj.get("slots"), list) and source_obj["slots"]:
-                source_slots = [str(s).strip().upper() for s in source_obj["slots"]]
-            else:
-                source_slots = [str(c.get("key") or "").upper() for c in (source_obj.get("cells") or [])]
+        parent_gen = resolved_base
+        source_obj = by_num.get(parent_gen) or gen_obj
+        source_slots = _slots_of(source_obj)
 
         explicit_letters: list[str] | None = None
         if explicit_targets:
             explicit_letters = []
             for ek in explicit_targets:
-                em = CELL_KEY_RE.match(ek)
-                if em and em.group(2) not in explicit_letters:
-                    explicit_letters.append(em.group(2))
+                parsed_ek = parse_cell_key(ek)
+                if parsed_ek and parsed_ek[1] not in explicit_letters:
+                    explicit_letters.append(parsed_ek[1])
 
         slots, targets, clean_keep = build_generation_slots(
             next_gen=target_gen,
@@ -1287,7 +1580,7 @@ def resolve_reply_plan(
             source_slots=source_slots,
             explicit_target_letters=explicit_letters,
         )
-        return {
+        out_plan: dict[str, Any] = {
             "mode": "keep_and_regenerate",
             "keep": clean_keep,
             "targets": targets,
@@ -1296,12 +1589,15 @@ def resolve_reply_plan(
             "parent_gen": parent_gen,
             "instruction": message,
         }
+        if notice:
+            out_plan["notice"] = notice
+        return out_plan
 
-    # Mode 3: User mentioned/tagged >= 1 cell WITHOUT keep intent -> targeted revise in place.
+    # Mode 3: Cards tagged WITHOUT keep intent -> targeted revise in place.
     if tagged:
-        first_match = CELL_KEY_RE.match(tagged[0])
-        rev_gen = int(first_match.group(1)) if first_match else active_gen
-        return {
+        parsed_first = parse_cell_key(tagged[0])
+        rev_gen = parsed_first[0] if parsed_first else active_gen
+        out_rev: dict[str, Any] = {
             "mode": "revise",
             "keep": [],
             "targets": list(tagged),
@@ -1310,19 +1606,76 @@ def resolve_reply_plan(
             "parent_gen": None,
             "instruction": message,
         }
+        if notice:
+            out_rev["notice"] = notice
+        return out_rev
 
-    # Mode 4: Follow-up prompt with NO cell tags -> regenerate all slots.
-    target_gen = explicit_next_gen if explicit_next_gen is not None else active_gen
+    # Mode 4: No cell tags -> regenerate_all (newest childless in-place) OR branch_all (new gen M+1).
+    resolved_base = _resolve_base([])
+    base_obj = by_num.get(resolved_base)
+    can_inplace = (
+        resolved_base == max_existing_gen
+        and base_obj is not None
+        and not (base_obj.get("children") or [])
+        and not wants_next_gen
+        and from_gen_requested is None
+        and explicit_parent_gen is None
+    )
+    if can_inplace and base_obj is not None:
+        existing_slots = _slots_of(base_obj)
+        existing_kept = [
+            f"{p[0]}{p[1]}"
+            for p in (parse_cell_key(k) for k in (base_obj.get("kept_keys") or []))
+            if p is not None
+        ]
+        kept_set = set(existing_kept)
+        if not existing_slots:
+            existing_slots = [f"{max_existing_gen}{ALL_LETTERS[i]}" for i in range(slot_count)]
+        elif len(existing_slots) < slot_count:
+            for i in range(len(existing_slots), slot_count):
+                cand = f"{max_existing_gen}{ALL_LETTERS[i]}"
+                if cand not in existing_slots:
+                    existing_slots.append(cand)
+        own_targets = [
+            sk
+            for sk in existing_slots
+            if (parse_cell_key(sk) or (0, ""))[0] == max_existing_gen and sk not in kept_set
+        ]
+        out_inplace: dict[str, Any] = {
+            "mode": "regenerate_all",
+            "keep": existing_kept,
+            "targets": own_targets,
+            "slots": list(existing_slots),
+            "target_gen": max_existing_gen,
+            "parent_gen": base_obj.get("parent_gen"),
+            "instruction": message,
+        }
+        if notice:
+            out_inplace["notice"] = notice
+        return out_inplace
+
+    # Branch to a new generation from resolved_base without overwriting existing gens!
+    reusing_staged = _can_reuse_staged_gen(resolved_base)
+    if reusing_staged:
+        target_gen = max_existing_gen
+    else:
+        if max_existing_gen >= MAX_GEN:
+            return _blocked_plan()
+        target_gen = max_existing_gen + 1
+
     targets = [f"{target_gen}{ALL_LETTERS[i]}" for i in range(slot_count)]
-    return {
-        "mode": "regenerate_all",
+    out_branch: dict[str, Any] = {
+        "mode": "branch_all",
         "keep": [],
         "targets": targets,
         "slots": list(targets),
         "target_gen": target_gen,
-        "parent_gen": (target_gen - 1) if target_gen > 1 else None,
+        "parent_gen": resolved_base,
         "instruction": message,
     }
+    if notice:
+        out_branch["notice"] = notice
+    return out_branch
 
 
 def normalize_reply_dispatch_mode(payload: dict[str, Any]) -> dict[str, Any]:
@@ -1499,11 +1852,30 @@ def dispatch_reply(
         )
 
     reply_id = f"rep-{int(time.time() * 1000)}-{os.getpid()}"
-    record = {
+    raw_gen = payload.get("gen")
+    resolved_gen: int | None = None
+    if raw_gen is not None and str(raw_gen).strip() != "":
+        try:
+            resolved_gen = max(1, min(MAX_GEN, int(raw_gen)))
+        except (TypeError, ValueError):
+            resolved_gen = None
+    raw_parent = payload.get("parent_gen")
+    resolved_parent: int | None = None
+    if raw_parent is not None and str(raw_parent).strip() != "":
+        try:
+            resolved_parent = max(1, min(MAX_GEN, int(raw_parent)))
+        except (TypeError, ValueError):
+            resolved_parent = None
+    raw_tags = [
+        f"{p[0]}{p[1]}"
+        for p in (parse_cell_key(k) for k in (payload.get("tags") or []))
+        if p is not None
+    ]
+    record: dict[str, Any] = {
         "id": reply_id,
         "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
         "scope": scope,
-        "gen": int(payload.get("gen") or 1),
+        "gen": resolved_gen,
         "name": str(payload.get("name") or ""),
         "message": message,
         "formatted": formatted,
@@ -1517,6 +1889,10 @@ def dispatch_reply(
         "mode": "queued",
         "conversation_id": target_cid or None,
     }
+    if resolved_parent is not None:
+        record["parent_gen"] = resolved_parent
+    if raw_tags:
+        record["tags"] = raw_tags
     queued_path = watch_dir / "replies.jsonl"
     with queued_path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -1910,6 +2286,7 @@ class StudioSheetServer:
                     "lease_deadline_ms": (now_ms + lease_ttl_ms) if phase in ("planning", "working") else 0,
                     "_pid_grace_ms": (now_ms + min(lease_ttl_ms, 900)) if runner_pid else 0,
                     "_awaiting_runner": awaiting_runner if phase in ("planning", "working") else False,
+                    "staged_handoff": bool(payload.get("staged_handoff")) if phase in ("planning", "working") else False,
                     "queued_count": q_cnt,
                     "server_now_ms": now_ms,
                     "orchestrator": orch_obj,
@@ -2129,8 +2506,8 @@ class StudioSheetServer:
             self._stop_event.wait(self.poll_interval)
 
     def resolve_reply_plan(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Resolve a reply payload against the current workspace state."""
-        st = scan_workspace_state(self.watch_dir, default_count=self.default_count)
+        """Resolve a reply payload against the current workspace and worker state."""
+        st = self.current_state()
         return resolve_reply_plan(payload, st, default_count=self.default_count)
 
     def resolve_reply_targets(self, payload: dict[str, Any]) -> list[str]:
@@ -2145,6 +2522,7 @@ class StudioSheetServer:
         message: str = "",
         phase: str = "working",
         backend_label: str = DEFAULT_BACKEND_LABEL,
+        staged_handoff: bool = False,
     ) -> dict[str, Any] | None:
         """Stage targeted worker spinners and kept badges immediately."""
         clean_keep = [k for k in (kept_keys or []) if CELL_KEY_RE.match(str(k).upper())]
@@ -2181,6 +2559,7 @@ class StudioSheetServer:
                 "mode": mode,
                 "backend_label": backend_label,
                 "awaiting_runner": True,
+                "staged_handoff": bool(staged_handoff),
                 "lease_ttl_ms": 120000,
                 "targets": clean_targets,
                 "kept_keys": clean_keep,
@@ -2230,15 +2609,19 @@ class StudioSheetServer:
             chosen_model = str(job.get("model") or "").strip()
             worker_id = resolve_dock_model_id(chosen_model) if chosen_model else ""
             kind = job["kind"]
-            if kind in ("generate", "regenerate_all"):
+            if kind in ("generate", "regenerate_all", "branch_all"):
                 run_grid_mod.run_design_grid(
                     topic=job["topic"],
                     out_dir=self.watch_dir,
-                    count=len(job["targets"]),
+                    count=len(job.get("slots") or job["targets"]),
                     gen=int(job.get("target_gen") or 1),
                     worker_model=worker_id,
                     run_id=run_id,
                     backend=self._backend,
+                    parent_gen=job.get("parent_gen"),
+                    slots=job.get("slots") or None,
+                    kept_keys=job.get("keep_keys") or None,
+                    targets=job.get("targets") or None,
                 )
             elif kind == "keep_and_regenerate":
                 run_grid_mod.regenerate_around_keepers(
@@ -2338,23 +2721,31 @@ class StudioSheetServer:
         model: str = "",
         dispatch_mode: str = "now",
         kind: str = "generate",
+        parent_gen: int | None = None,
+        slots: list[str] | None = None,
+        keep_keys: list[str] | None = None,
     ) -> None:
-        """Enqueue serialized live grid generation or full regeneration."""
+        """Enqueue serialized live grid generation, branch, or full regeneration."""
         clean_topic = str(topic or "").strip()
         if not clean_topic:
             return
-        clean_targets = list(targets or [f"{target_gen}{ALL_LETTERS[i]}" for i in range(self.default_count)])
+        if targets is not None and len(targets) == 0:
+            return
+        clean_targets = list(targets if targets is not None else [f"{target_gen}{ALL_LETTERS[i]}" for i in range(self.default_count)])
+        clean_keep = [k for k in (keep_keys or []) if parse_cell_key(k)]
         now_ms = int(time.time() * 1000)
         run_id = f"live-gen-{now_ms}"
         mode = "queue" if dispatch_mode == "queue" else "now"
-        step_lbl = "Regenerating..." if kind == "regenerate_all" else "Queued"
+        step_lbl = "Regenerating..." if kind in ("regenerate_all", "branch_all") else "Queued"
         job = {
             "kind": kind,
             "run_id": run_id,
             "topic": clean_topic,
             "targets": clean_targets,
             "target_gen": target_gen,
-            "keep_keys": [],
+            "parent_gen": parent_gen,
+            "slots": list(slots or []),
+            "keep_keys": clean_keep,
             "model": str(model or ""),
             "dispatch_mode": mode,
             "started_event": threading.Event(),
@@ -2365,7 +2756,7 @@ class StudioSheetServer:
                 "runner_pid": os.getpid(),
                 "lease_ttl_ms": 60000,
                 "targets": clean_targets,
-                "kept_keys": [],
+                "kept_keys": clean_keep,
                 "orchestrator": {
                     "label": getattr(self._backend, "backend_label", DEFAULT_BACKEND_LABEL),
                     "status": "WORKING",
@@ -2664,30 +3055,53 @@ class StudioSheetServer:
                     self._send_json(200, {"ok": True, "status": snap})
                     return
 
+                pre_state = outer.current_state()
+                plan = resolve_reply_plan(payload, pre_state, default_count=outer.default_count)
+                plan_mode = plan["mode"]
+                if plan_mode == "blocked":
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "dispatched": False,
+                            "mode": "blocked",
+                            "plan": plan,
+                            "targets": [],
+                            "kept_keys": [],
+                            "slots": [],
+                            "generation": None,
+                        },
+                    )
+                    return
+
+                dispatch_payload = dict(payload)
+                if dispatch_payload.get("gen") is None or str(dispatch_payload.get("gen")).strip() == "":
+                    dispatch_payload["gen"] = int(pre_state.get("max_gen") or 1)
+                if plan_mode in ("keep_and_regenerate", "branch_all") and plan.get("parent_gen") is not None:
+                    dispatch_payload.setdefault("parent_gen", plan.get("parent_gen"))
+
                 result = dispatch_reply(
                     watch_dir=outer.watch_dir,
-                    payload=payload,
+                    payload=dispatch_payload,
                     conversation_id="" if outer.enable_live_runner else outer.conversation_id,
                     standalone=True if outer.enable_live_runner else outer.standalone,
                 )
                 if result.get("ok"):
-                    plan = outer.resolve_reply_plan(payload)
                     targets = plan["targets"]
                     kept_keys = plan["keep"]
-                    plan_mode = plan["mode"]
                     target_gen = plan["target_gen"]
                     plan_slots = list(plan.get("slots") or [])
                     parent_gen = plan.get("parent_gen")
                     msg_txt = str(payload.get("message") or payload.get("formatted") or result.get("formatted") or "").strip()
 
-                    if plan_mode == "keep_and_regenerate" and plan_slots:
+                    if plan_mode in ("keep_and_regenerate", "branch_all", "regenerate_all") and plan_slots and target_gen is not None:
                         manifest_path = outer.watch_dir / "grid_manifest.json"
                         with manifest_file_lock(outer.watch_dir):
                             manifest = _read_manifest(outer.watch_dir)
                             manifest["kept_keys"] = list(kept_keys)
                             ensure_generation_record(
                                 manifest,
-                                gen_num=target_gen,
+                                gen_num=int(target_gen),
                                 slots=plan_slots,
                                 kept_keys=kept_keys,
                                 target_keys=targets,
@@ -2721,14 +3135,17 @@ class StudioSheetServer:
                             result["dispatched"] = False
                             result["mode"] = "queued"
                             result["worker_run"] = wait_snap
-                        elif plan_mode in ("generate", "regenerate_all") and msg_txt:
+                        elif plan_mode in ("generate", "regenerate_all", "branch_all") and msg_txt:
                             outer.launch_live_generation_thread(
                                 topic=msg_txt,
                                 targets=targets,
-                                target_gen=target_gen,
+                                target_gen=int(target_gen or 1),
                                 model=chosen_model,
                                 dispatch_mode=dispatch_mode,
                                 kind=plan_mode,
+                                parent_gen=parent_gen,
+                                slots=plan_slots,
+                                keep_keys=kept_keys,
                             )
                             result["dispatched"] = True
                             result["mode"] = "live_runner"

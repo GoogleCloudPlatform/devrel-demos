@@ -307,6 +307,93 @@ button, input, textarea {
   border-color: var(--border);
 }
 
+.gen-tab.off-path {
+  border-style: dashed;
+  border-color: rgba(139, 148, 158, 0.48);
+  color: var(--muted);
+  background: transparent;
+}
+
+.gen-tab.off-path:hover {
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.gen-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 9px;
+  background: var(--panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.gen-trail[hidden] {
+  display: none;
+}
+
+.trail-left,
+.trail-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.trail-label {
+  font-weight: 600;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.trail-crumb {
+  appearance: none;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  padding: 0 3px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.trail-crumb:hover {
+  color: var(--blue);
+  background: rgba(88, 166, 255, 0.14);
+}
+
+.trail-crumb.current {
+  color: var(--blue);
+  font-weight: 700;
+  cursor: default;
+}
+
+.trail-sep {
+  color: var(--subtle);
+}
+
+.trail-next {
+  appearance: none;
+  background: rgba(88, 166, 255, 0.1);
+  color: var(--blue);
+  border: 1px solid rgba(88, 166, 255, 0.36);
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trail-next:hover {
+  background: rgba(88, 166, 255, 0.2);
+  border-color: var(--blue);
+}
+
 .gen-tab-lineage {
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -986,6 +1073,18 @@ button, input, textarea {
   flex-direction: column;
   gap: 2px;
   text-align: left;
+  margin-left: calc(var(--tree-depth, 0) * 14px);
+}
+
+.tree-node.off-path {
+  border-style: dashed;
+  border-color: rgba(139, 148, 158, 0.45);
+}
+
+.tree-branch-glyph {
+  font-family: var(--font-mono);
+  color: var(--muted);
+  margin-right: 4px;
 }
 
 .tree-node.active {

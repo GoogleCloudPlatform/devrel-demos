@@ -209,12 +209,12 @@ def extract_delimited_blocks(
 
     end_tag = "</svg>" if artifact_type == "svg" else "</html>"
     kind = "svg" if artifact_type == "svg" else "html"
-    has_any_delimiter = bool(re.search(r"===\s*[1-9][A-P]\s*===", response_text, flags=re.IGNORECASE))
+    has_any_delimiter = bool(re.search(r"===\s*[1-9]\d?[A-P]\s*===", response_text, flags=re.IGNORECASE))
 
     for cid in expected_ids:
         pattern = (
             rf"===\s*{re.escape(cid)}\s*===\s*"
-            rf"((?:(?!===\s*[1-9][A-P]\s*===).)*?{re.escape(end_tag)})"
+            rf"((?:(?!===\s*[1-9]\d?[A-P]\s*===).)*?{re.escape(end_tag)})"
         )
         m = re.search(pattern, response_text, flags=re.IGNORECASE | re.DOTALL)
         if not m and allow_unprefixed and len(expected_ids) == 1 and not has_any_delimiter:
@@ -1509,6 +1509,10 @@ def run_design_grid(
     live_url: str = "",
     backend: GridBackendAdapter | None = None,
     run_id: str = "",
+    parent_gen: int | None = None,
+    slots: list[str] | None = None,
+    kept_keys: list[str] | None = None,
+    targets: list[str] | None = None,
 ) -> dict[str, Any]:
     """Execute overlapped 1 Gemini Planner + <=8 Flash generation into `out_dir`."""
     eff_cfg = resolve_effort_config(effort=effort, planner_effort=planner_effort, builder_effort=builder_effort)
@@ -1519,13 +1523,30 @@ def run_design_grid(
     clamped_count = max(1, min(16, int(count)))
     norm_type = "svg" if artifact_type in ("svg", "logo", "logos") else "html"
     ext = "svg" if norm_type == "svg" else "html"
-    expected_ids = [f"{gen}{grid_server.ALL_LETTERS[i]}" for i in range(clamped_count)]
+    clean_kept = [k for k in (kept_keys or []) if grid_server.parse_cell_key(k)]
+    expected_ids = (
+        [k for k in targets if grid_server.parse_cell_key(k)]
+        if targets
+        else [f"{gen}{grid_server.ALL_LETTERS[i]}" for i in range(clamped_count)]
+    )
+    recorded_slots = (
+        [k for k in slots if grid_server.parse_cell_key(k)]
+        if slots
+        else list(expected_ids)
+    )
 
-    batches = compute_worker_batches(clamped_count, max_workers=max_workers)
+    batches = compute_worker_batches(max(1, len(expected_ids)), max_workers=max_workers)
     num_workers = len(batches)
 
     manifest_path = out_dir / "grid_manifest.json"
     existing_manifest = grid_server._read_manifest(out_dir) if gen > 1 else {}
+    existing_gens = dict(existing_manifest.get("generations") or {}) if gen > 1 else {}
+    existing_g_meta = existing_gens.get(str(gen)) if isinstance(existing_gens.get(str(gen)), dict) else {}
+    resolved_parent = (
+        parent_gen
+        if parent_gen is not None
+        else (existing_g_meta.get("parent_gen") if existing_g_meta else ((gen - 1) if gen > 1 else None))
+    )
     manifest: dict[str, Any] = {
         "topic": topic,
         "status": "running",
@@ -1533,8 +1554,8 @@ def run_design_grid(
         "artifact_type": norm_type,
         "effort": {"planner": p_eff, "builder": b_eff},
         "conversation_id": conversation_id or existing_manifest.get("conversation_id") or "",
-        "kept_keys": [],
-        "generations": dict(existing_manifest.get("generations") or {}) if gen > 1 else {},
+        "kept_keys": clean_kept,
+        "generations": existing_gens,
         "briefs": dict(existing_manifest.get("briefs") or {}),
         "revisions": dict(existing_manifest.get("revisions") or {}),
         "cell_times_s": dict(existing_manifest.get("cell_times_s") or {}),
@@ -1545,10 +1566,10 @@ def run_design_grid(
     grid_server.ensure_generation_record(
         manifest,
         gen_num=gen,
-        slots=expected_ids,
-        kept_keys=[],
+        slots=recorded_slots,
+        kept_keys=clean_kept,
         target_keys=expected_ids,
-        parent_gen=(gen - 1) if gen > 1 else None,
+        parent_gen=resolved_parent,
         instruction=topic,
         base_count=existing_manifest.get("count", clamped_count) if gen > 1 else clamped_count,
     )
@@ -1571,7 +1592,7 @@ def run_design_grid(
         run_id=active_run_id,
         backend_label=adapter.backend_label,
         targets=expected_ids,
-        kept_keys=[],
+        kept_keys=clean_kept,
         mode="generate",
     )
     emitter.set_phase("planning", f"Gemini Planner: planning {clamped_count} variations")
@@ -1617,7 +1638,7 @@ def run_design_grid(
                 "bg": b["bg"],
                 "accent": b["accent"],
                 "font": b["font"],
-                "lineage": f"Gen {gen} seed",
+                "lineage": f"from Gen {resolved_parent}" if (gen > 1 and resolved_parent is not None) else f"Gen {gen} seed",
             }
             _atomic_write_json(manifest_path, manifest)
 
@@ -2121,7 +2142,7 @@ def revise_single_cell(
 
     src_gen = int(m.group(1))
     letter = m.group(2)
-    dst_key = f"{min(9, src_gen + 1)}{letter}" if next_gen else src_key
+    dst_key = f"{min(grid_server.MAX_GEN, src_gen + 1)}{letter}" if next_gen else src_key
 
     kind, src_path = grid_server._locate_cell_source(out_dir, src_key)
     if kind == "missing" or src_path is None:
@@ -2280,7 +2301,7 @@ def revise_cells_batch(
         assert m is not None
         src_gen = int(m.group(1))
         letter = m.group(2)
-        dst_key = f"{min(9, src_gen + 1)}{letter}" if next_gen else src_key
+        dst_key = f"{min(grid_server.MAX_GEN, src_gen + 1)}{letter}" if next_gen else src_key
         kind, src_path = grid_server._locate_cell_source(out_dir, src_key)
         if kind == "missing" or src_path is None:
             raise FileNotFoundError(f"Source cell {src_key} does not exist in {out_dir}")
@@ -2420,7 +2441,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dir", required=True, help="Target Studio Sheet directory (e.g. ./workspace)")
     parser.add_argument("--count", type=int, default=16, help="Number of designs to generate (1..16, default: 16)")
     parser.add_argument("--type", choices=["html", "svg", "logo"], default="html", help="Artifact type (html or svg)")
-    parser.add_argument("--gen", type=int, default=1, help="Generation number (default: 1)")
+    parser.add_argument("--gen", type=int, default=None, help="Generation number (default: 1 for new runs, latest for --keep)")
     parser.add_argument("--workers", type=int, default=8, help="Max parallel Flash workers (<=8, default: 8)")
     parser.add_argument(
         "--effort",
@@ -2466,6 +2487,9 @@ def main(argv: list[str] | None = None) -> int:
             state,
             default_count=args.count,
         )
+        if plan.get("mode") == "blocked":
+            print(json.dumps({"ok": False, "mode": "blocked", "plan": plan}, indent=2), flush=True)
+            return 2
         keep_res = regenerate_around_keepers(
             out_dir=out_dir,
             keep_keys=plan["keep"],
@@ -2522,7 +2546,7 @@ def main(argv: list[str] | None = None) -> int:
         out_dir=out_dir,
         count=args.count,
         artifact_type=args.type,
-        gen=args.gen,
+        gen=int(args.gen or 1),
         max_workers=args.workers,
         effort=args.effort,
         planner_effort=args.planner_effort,

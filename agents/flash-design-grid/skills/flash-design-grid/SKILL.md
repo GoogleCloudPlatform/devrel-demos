@@ -54,13 +54,15 @@ When the user clicks cards in the side pane and clicks **Send**, or writes `keep
 2. Earlier generations (`1A..1D`) remain 100% untouched on disk and in their tabs. `Gen N+1` carries `keep_keys` as `Kept` (zero spinner, zero iframe reload flicker) and returns `watch_dir`, `target_keys`, `target_paths`, and `kept_cells`.
 3. Launch parallel `invoke_subagent` workers for ONLY the exact paths in `target_paths` (such as `2C.html` and `2D.html`, or `3B.html` and `3C.html` on Gen 3), each writing its own file directly with `write_file`. Never overwrite any kept or prior-generation file.
 
-### Reply Routing Rules
+### Reply Routing and Branching Rules
 
-Every prompt maps to one of four modes via `resolve_reply_plan`:
+Generations use monotonic numbers (`Gen 1`..`Gen 99`) so tab numbers match card keys 1:1. Earlier or parent generations are never overwritten; branching from an older tab (such as `Gen 1` after `Gen 3`) spawns `Gen 4 ↳1` with a clickable one-line `Path 1 › Gen 4` trail. Every prompt maps via `resolve_reply_plan`:
 - `generate`: Empty grid generates all visible slots (`1A..1P`) in `Gen 1`.
-- `keep_and_regenerate`: Mentions cells with keep/inspiration phrasing, leaves prior generations untouched, and spawns `Gen N+1` for unlocked slots.
+- `keep_and_regenerate`: Mentions cells with keep/inspiration phrasing (or explicit `parent_gen` / `branch from gen N`), leaves prior generations untouched, and spawns `Gen M+1` for unlocked slots. Pass `parent_gen` when branching from an earlier generation.
+- `branch_all`: Untagged prompt on an older or parent tab, or explicit `branch from gen N` / `new branch` phrasing, spawns `Gen M+1` from that parent without overwriting existing generations.
 - `revise`: Mentions specific cells without keep phrasing (such as `@2C make the button emerald`) and revises only those cells in place (`rev 2`) without spawning a new generation.
-- `regenerate_all`: Grid already has ready cells and prompt has no cell tags, so it regenerates all slots in the active generation (or next generation if user mentions `gen 2` or `new generation`).
+- `regenerate_all`: Untagged follow-up on the newest childless tab regenerates only that generation's own keys in place while preserving its `parent_gen` and `kept_keys`.
+- `blocked`: Returned when `Gen 99` is reached and a new generation would be required, leaving existing generations untouched until `reset_grid`.
 
 ## Fallback Modes (CLI and Standalone Browser)
 

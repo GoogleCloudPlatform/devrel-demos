@@ -132,10 +132,13 @@ def render_mcp_app_html() -> str:
     border: 1px solid var(--fdg-border);
     border-radius: 999px;
     padding: 2px 9px;
-    max-width: 240px;
+    max-width: 190px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  @media (max-width: 420px) {
+    .topic-pill { max-width: 120px; }
   }
   .header-actions {
     display: inline-flex;
@@ -178,33 +181,82 @@ def render_mcp_app_html() -> str:
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
+    min-width: 0;
   }
   .gen-tabs {
     display: inline-flex;
+    align-items: center;
     gap: 4px;
     flex-wrap: wrap;
     min-width: 0;
+    max-width: 100%;
   }
   .gen-btn {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     border: 1px solid var(--fdg-border);
     background: var(--fdg-surface);
-    color: var(--fdg-muted);
+    color: var(--fdg-text);
     font-family: inherit;
     font-size: 11px;
     font-weight: 600;
-    padding: 3px 9px;
+    padding: 3px 8px;
     border-radius: 6px;
     cursor: pointer;
+    white-space: nowrap;
+    line-height: 1.25;
+  }
+  .gen-btn:hover { border-color: var(--fdg-muted); }
+  .gen-btn.compact {
+    padding: 3px 6px;
+    font-size: 10.5px;
   }
   .gen-btn.active {
     background: rgba(88, 166, 255, 0.14);
     border-color: var(--fdg-blue);
     color: var(--fdg-blue);
+  }
+  .gen-btn.off-path {
+    border-style: dashed;
+    border-color: rgba(139, 148, 158, 0.5);
+    color: var(--fdg-muted);
+    background: transparent;
+  }
+  :root[data-theme="light"] .gen-btn.off-path {
+    border-color: #8c959f;
+    color: #59636e;
+  }
+  .gen-btn.off-path:hover {
+    color: var(--fdg-text);
+    border-color: var(--fdg-muted);
+  }
+  .jump-mark {
+    font-size: 9.5px;
+    color: var(--fdg-muted);
+    font-weight: 500;
+  }
+  .gen-btn.active .jump-mark {
+    color: var(--fdg-blue);
+    opacity: 0.92;
+  }
+  .overflow-btn {
+    border: 1px dashed rgba(139, 148, 158, 0.55);
+    background: var(--fdg-surface);
+    color: var(--fdg-muted);
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 3px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .overflow-btn:hover {
+    color: var(--fdg-text);
+    border-color: var(--fdg-blue);
   }
   .gen-kept-tag {
     font-size: 9.5px;
@@ -228,6 +280,7 @@ def render_mcp_app_html() -> str:
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    margin-left: auto;
   }
   .status-pill.working {
     color: var(--fdg-amber-text);
@@ -238,6 +291,83 @@ def render_mcp_app_html() -> str:
     color: var(--fdg-muted);
     border-color: rgba(139, 148, 158, 0.36);
     background: rgba(139, 148, 158, 0.12);
+  }
+  .gen-trail {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 8px;
+    background: var(--fdg-surface);
+    border: 1px solid var(--fdg-border);
+    border-radius: 6px;
+    font-size: 10.5px;
+    color: var(--fdg-muted);
+    min-height: 24px;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .trail-left {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .trail-label {
+    color: var(--fdg-muted);
+    font-weight: 600;
+    margin-right: 2px;
+  }
+  .trail-crumb {
+    appearance: none;
+    background: transparent;
+    border: none;
+    color: var(--fdg-text);
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 0 3px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .trail-crumb:hover {
+    color: var(--fdg-blue);
+    background: rgba(88, 166, 255, 0.14);
+  }
+  .trail-crumb.current {
+    color: var(--fdg-blue);
+    font-weight: 700;
+    cursor: default;
+  }
+  .trail-sep {
+    color: var(--fdg-muted);
+    opacity: 0.7;
+  }
+  .trail-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .trail-next {
+    appearance: none;
+    background: var(--fdg-surface-alt);
+    color: var(--fdg-blue);
+    border: 1px solid rgba(88, 166, 255, 0.4);
+    border-radius: 4px;
+    padding: 0 5px;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .trail-next:hover {
+    background: rgba(88, 166, 255, 0.18);
+    border-color: var(--fdg-blue);
   }
   .grid {
     display: grid;
@@ -534,6 +664,27 @@ def render_mcp_app_html() -> str:
     font-size: 10.5px;
     color: var(--fdg-muted);
     flex-wrap: wrap;
+    min-width: 0;
+  }
+  #hintText {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+  }
+  .hint-arrow {
+    color: var(--fdg-blue);
+    font-weight: 700;
+    margin-right: 3px;
+  }
+  .hint-revise {
+    color: var(--fdg-amber-text);
+    font-weight: 600;
+  }
+  .hint-blocked {
+    color: var(--fdg-err);
+    font-weight: 600;
   }
   .notice {
     font-size: 10.5px;
@@ -631,9 +782,10 @@ def render_mcp_app_html() -> str:
     </div>
   </div>
   <div class="subbar">
-    <div class="gen-tabs" id="genTabs"></div>
+    <div class="gen-tabs" id="genTabs" role="tablist" aria-label="Generations"></div>
     <span class="status-pill" id="statusPill">Ready</span>
   </div>
+  <div class="gen-trail" id="genTrail" aria-label="Generation path" hidden></div>
   <div class="grid" id="cardGrid"></div>
   <div class="composer-wrap">
     <div class="composer">
@@ -694,8 +846,14 @@ def render_mcp_app_html() -> str:
   const POLL_ACTIVE_MS = 20;
   const POLL_LONG_WAIT_MS = 1200;
   const POLL_IDLE_MS = 2500;
+  const MAX_GEN = 99;
+  const CELL_KEY_RE = /^([1-9]\d?)([A-P])$/;
+  const BARE_UNIT_AFTER_RE = /^\s*(?:hz|khz|mhz|ghz|bps|kbps|mbps|gbps|px|pt|em|rem|ms|fps|gb|mb|tb|kb|network|fiber|ethernet|wifi|wi-fi|lte|cellular|ram|ssd|nvme|storage|resolution|display|monitor|screen|video|uhd|hdr|oled|model|render|rendering|effect|graphics|scene|animation|depth|glass|icons?|buttons?|badges?|art|illustration|shapes?|objects?|amp|amps|volt|volts|watt|watts|ohm|grams?|oz|ml|mm|cm|km|mi|ft|in|lb|lbs|kg)\b/i;
+  const BARE_UNIT_BEFORE_RE = /(?:\d\s*[/xX\u00d7\-+~]|[/\u00d7~])\s*$/;
   const KEEP_RE = /\b(?:keep|keeps|keeping|kept|more\s+like|like\s+(?:it|them|this|these)|preserve|preserving|lock|locking|retain|retaining|regenerate\s+(?:the\s+)?(?:rest|others|remaining)|replace\s+(?:the\s+)?(?:rest|others|remaining)|redo\s+(?:the\s+)?(?:rest|others|remaining)|inspired\s+by|similar\s+to|favorites?|favourites?|keepers?)\b/i;
-  const NEXT_GEN_RE = /\b(?:new\s+generation|next\s+gen(?:eration)?|gen\s*([2-9]))\b/i;
+  const NEXT_GEN_RE = /\b(?:new\s+generation|next\s+gen(?:eration)?|new\s+branch)\b/i;
+  const FROM_GEN_VERB_RE = /\b(?:branch(?:ing)?|fork(?:ing)?|start(?:ing)?|go\s+back|back\s+to|return\s+to|continue)\s+(?:from\s+|off\s+|on\s+|to\s+)?gen(?:eration)?\s*#?([1-9]\d?)\b/i;
+  const FROM_GEN_LEAD_RE = /^\s*(?:from|off|based\s+on)\s+gen(?:eration)?\s*#?([1-9]\d?)\b/i;
   const ALL_LETTERS = "ABCDEFGHIJKLMNOP";
   const SPLIT_CLAUSE_RE = /\b(?:regenerate|replace|rewrite|restyle|redesign|recreate|revise|remake|refresh|update|redo|change|edit|modify)\b/i;
   const SPLIT_FOR_RE = /\bfor\b/i;
@@ -706,7 +864,9 @@ def render_mcp_app_html() -> str:
   let initialized = false;
   let tornDown = false;
   let gridState = null;
-  let activeGenIdx = 0;
+  let activeGenNum = 1;
+  let lastMaxGenSeen = 0;
+  let overflowExpanded = false;
   let selectedKeys = [];
   let userTyped = false;
   let pollInFlight = false;
@@ -718,6 +878,7 @@ def render_mcp_app_html() -> str:
   let lastStateVersion = 0;
   let lastStateSig = "";
   let lastTabsSig = "";
+  let lastTrailSig = "";
   let lastReportedHeight = 0;
   let lightboxKey = null;
 
@@ -728,6 +889,7 @@ def render_mcp_app_html() -> str:
 
   const topicPill = document.getElementById("topicPill");
   const genTabsEl = document.getElementById("genTabs");
+  const genTrailEl = document.getElementById("genTrail");
   const statusPill = document.getElementById("statusPill");
   const cardGridEl = document.getElementById("cardGrid");
   const selChipsEl = document.getElementById("selChips");
@@ -735,6 +897,7 @@ def render_mcp_app_html() -> str:
   const clearSelBtn = document.getElementById("clearSelBtn");
   const sendBtn = document.getElementById("sendBtn");
   const refreshBtn = document.getElementById("refreshBtn");
+  const hintTextEl = document.getElementById("hintText");
   const noticeText = document.getElementById("noticeText");
 
   const lightboxModal = document.getElementById("lightboxModal");
@@ -823,13 +986,168 @@ def render_mcp_app_html() -> str:
     rpcRequest("ui/update-model-context", { content }).catch(() => {});
   }
 
-  function extractKeysFromText(txt) {
+  function parseCellKey(raw) {
+    const clean = String(raw || "").trim().replace(/^@+/, "").toUpperCase();
+    const m = CELL_KEY_RE.exec(clean);
+    if (!m) return null;
+    const gen = Number(m[1]);
+    if (!Number.isInteger(gen) || gen < 1 || gen > MAX_GEN) return null;
+    return { gen: gen, letter: m[2], key: String(gen) + m[2] };
+  }
+
+  function extractFromGen(txt) {
+    const clean = String(txt || "").trim();
+    if (!clean) return null;
+    const m = FROM_GEN_VERB_RE.exec(clean) || FROM_GEN_LEAD_RE.exec(clean);
+    if (!m) return null;
+    const num = Number(m[1]);
+    return (Number.isInteger(num) && num >= 1 && num <= MAX_GEN) ? num : null;
+  }
+
+  function deriveGenerationTree(gensIn) {
+    const sorted = (Array.isArray(gensIn) ? gensIn : [])
+      .filter((g) => g && typeof g === "object")
+      .map((g) => Object.assign({}, g, { gen: Number(g.gen || 1) }))
+      .sort((a, b) => a.gen - b.gen);
+    if (!sorted.length) {
+      return { generations: [], byNum: {}, hasBranches: false, maxGen: 1, genCap: MAX_GEN };
+    }
+    const existingNums = sorted.map((g) => g.gen);
+    const existingSet = new Set(existingNums);
+    const byNum = {};
+    let hasBranches = false;
+    let prevNum = null;
+
+    sorted.forEach((g) => {
+      const rawPg = g.parent_gen;
+      let normPg = null;
+      if (rawPg !== null && rawPg !== undefined && String(rawPg).trim() !== "") {
+        const pgInt = Number(rawPg);
+        if (Number.isInteger(pgInt) && pgInt >= 1 && pgInt < g.gen && existingSet.has(pgInt)) {
+          normPg = pgInt;
+        }
+      }
+      if (normPg === null && prevNum !== null) {
+        normPg = prevNum;
+      }
+      const jump = Boolean(normPg !== null && prevNum !== null && normPg !== prevNum);
+      if (jump) hasBranches = true;
+      g.parent_gen = normPg;
+      g.children = [];
+      g.jump = jump;
+      byNum[g.gen] = g;
+      prevNum = g.gen;
+    });
+
+    sorted.forEach((g) => {
+      if (g.parent_gen !== null && byNum[g.parent_gen]) {
+        byNum[g.parent_gen].children.push(g.gen);
+      }
+    });
+
+    const maxGen = existingNums[existingNums.length - 1];
+    sorted.forEach((g) => {
+      g.children.sort((a, b) => a - b);
+      const chain = [];
+      const seen = new Set();
+      let cur = g;
+      while (cur && !seen.has(cur.gen)) {
+        seen.add(cur.gen);
+        chain.unshift(cur.gen);
+        cur = (cur.parent_gen !== null && byNum[cur.parent_gen]) ? byNum[cur.parent_gen] : null;
+      }
+      g.path = chain;
+      g.depth = Math.max(0, chain.length - 1);
+      g.is_newest = g.gen === maxGen;
+      g.is_childless = g.children.length === 0;
+    });
+
+    return { generations: sorted, byNum: byNum, hasBranches: hasBranches, maxGen: maxGen, genCap: MAX_GEN };
+  }
+
+  function getOnPathSet(tree, activeNum) {
+    const set = new Set();
+    const cur = tree && tree.byNum ? tree.byNum[activeNum] : null;
+    if (!cur) return set;
+    (cur.path || []).forEach((n) => set.add(n));
+    const queue = (cur.children || []).slice();
+    while (queue.length) {
+      const c = queue.shift();
+      if (set.has(c)) continue;
+      set.add(c);
+      const childObj = tree.byNum[c];
+      if (childObj && Array.isArray(childObj.children)) {
+        childObj.children.forEach((gc) => queue.push(gc));
+      }
+    }
+    return set;
+  }
+
+  function collectExistingCellKeys(stateObj) {
+    const keys = new Set();
+    const gens = (stateObj && Array.isArray(stateObj.generations)) ? stateObj.generations : [];
+    gens.forEach((g) => {
+      if (!g || typeof g !== "object") return;
+      const gNum = Number(g.gen || 1);
+      const slots = Array.isArray(g.slots) ? g.slots : [];
+      const cells = Array.isArray(g.cells) ? g.cells : [];
+      slots.forEach((sk) => {
+        const p = parseCellKey(sk);
+        if (p) keys.add(p.key);
+      });
+      cells.forEach((c) => {
+        const p = parseCellKey(c && c.key);
+        if (p) keys.add(p.key);
+      });
+      if (!slots.length && !cells.length) {
+        const cnt = Math.max(0, Math.min(16, Number(g.count || 0)));
+        for (let i = 0; i < cnt; i++) {
+          keys.add(String(gNum) + ALL_LETTERS[i]);
+        }
+      }
+    });
+    return keys;
+  }
+
+  function extractKeysFromText(txt, stateObj, activeGenOpt, slotCountOpt) {
     const out = [];
-    const re = /(?:^|[\s,([{\-"'])(@?)([1-9][A-P])\b/gi;
+    const raw = String(txt || "");
+    const st = stateObj !== undefined ? stateObj : gridState;
+    const hasStateGens = Boolean(st && Array.isArray(st.generations) && st.generations.length);
+    const existingKeys = hasStateGens ? collectExistingCellKeys(st) : new Set();
+    const curGen = Math.max(1, Math.min(MAX_GEN, Number(activeGenOpt || activeGenNum || 1)));
+    const slotCount = Math.max(1, Math.min(16, Number(slotCountOpt || 16)));
+    const re = /(?:^|[\s,([{\-"'])(@?)([1-9]\d?[A-P]|V(?:1[0-6]|[1-9]))\b/gi;
     let m;
-    while ((m = re.exec(String(txt || ""))) !== null) {
-      const k = m[2].toUpperCase();
-      if (!out.includes(k)) out.push(k);
+    while ((m = re.exec(raw)) !== null) {
+      const hasAt = Boolean(m[1]);
+      const tok = String(m[2] || "").toUpperCase();
+      let resolved = "";
+      const parsed = parseCellKey(tok);
+      if (parsed) {
+        if (hasAt) {
+          resolved = parsed.key;
+        } else {
+          const exists = hasStateGens
+            ? existingKeys.has(parsed.key)
+            : (parsed.gen <= curGen && ALL_LETTERS.indexOf(parsed.letter) < slotCount);
+          if (exists) {
+            const tokStart = m.index + m[0].length - m[2].length;
+            const tokEnd = m.index + m[0].length;
+            const beforeCtx = raw.slice(0, tokStart);
+            const afterCtx = raw.slice(tokEnd);
+            if (!BARE_UNIT_AFTER_RE.test(afterCtx) && !BARE_UNIT_BEFORE_RE.test(beforeCtx)) {
+              resolved = parsed.key;
+            }
+          }
+        }
+      } else if (tok.startsWith("V") && hasAt && /^\d+$/.test(tok.slice(1))) {
+        const vIdx = Number(tok.slice(1));
+        if (vIdx >= 1 && vIdx <= slotCount) {
+          resolved = String(curGen) + ALL_LETTERS[vIdx - 1];
+        }
+      }
+      if (resolved && !out.includes(resolved)) out.push(resolved);
     }
     return out;
   }
@@ -840,22 +1158,28 @@ def render_mcp_app_html() -> str:
 
   function extractKeepKeysForSelection(txt) {
     const raw = String(txt || "");
-    const all = extractKeysFromText(raw);
+    const all = extractKeysFromText(raw, gridState);
     if (!all.length || !KEEP_RE.test(raw)) return all;
     const split = findTargetSplitMatch(raw);
     if (split) {
-      const before = extractKeysFromText(raw.slice(0, split.index));
+      const before = extractKeysFromText(raw.slice(0, split.index), gridState);
       if (before.length) return before;
     }
     return all;
   }
 
+  function currentTree() {
+    return deriveGenerationTree((gridState && gridState.generations) || []);
+  }
+
   function currentGen() {
-    const gens = (gridState && gridState.generations) || [];
+    const tree = currentTree();
+    const gens = tree.generations;
     if (!gens.length) return null;
-    if (activeGenIdx >= gens.length) activeGenIdx = gens.length - 1;
-    if (activeGenIdx < 0) activeGenIdx = 0;
-    return gens[activeGenIdx];
+    if (tree.byNum[activeGenNum]) return tree.byNum[activeGenNum];
+    const newest = gens[gens.length - 1];
+    activeGenNum = newest.gen;
+    return newest;
   }
 
   function isWorkerActive() {
@@ -1015,41 +1339,302 @@ def render_mcp_app_html() -> str:
     return new Set();
   }
 
-  function renderGenTabs(gens) {
-    const sig = gens.map((g, idx) => {
-      const keptCnt = Number(g.kept_count || (Array.isArray(g.kept_keys) ? g.kept_keys.length : 0) || 0);
-      return idx + ":" + g.gen + ":" + (g.ready_count || 0) + "/" + g.count + ":" + keptCnt + ":" + (idx === activeGenIdx ? "1" : "0");
-    }).join("|");
+  function renderGenTabs(tree, cur) {
+    const gens = tree.generations || [];
+    const curNum = cur ? cur.gen : activeGenNum;
+    const onPath = getOnPathSet(tree, curNum);
+    const compactMode = tree.hasBranches || gens.length > 3;
+    const useOverflow = gens.length > 8;
+    const sig = [
+      curNum,
+      tree.hasBranches ? "1" : "0",
+      overflowExpanded ? "1" : "0",
+      gens.map((g) => {
+        const keptCnt = Number(g.kept_count || (Array.isArray(g.kept_keys) ? g.kept_keys.length : 0) || 0);
+        return g.gen + ":" + (g.parent_gen || 0) + ":" + (g.jump ? 1 : 0) + ":" + (g.ready_count || 0) + "/" + g.count + ":" + keptCnt + ":" + (onPath.has(g.gen) ? 1 : 0);
+      }).join("|")
+    ].join("#");
     if (sig === lastTabsSig) return;
     lastTabsSig = sig;
     genTabsEl.textContent = "";
-    gens.forEach((g, idx) => {
+
+    let hiddenOffPath = 0;
+    gens.forEach((g) => {
+      const isActive = g.gen === curNum;
+      const isOff = tree.hasBranches && !onPath.has(g.gen);
+      if (useOverflow && isOff && !overflowExpanded) {
+        hiddenOffPath++;
+        return;
+      }
       const b = document.createElement("button");
       b.type = "button";
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", isActive ? "true" : "false");
       b.dataset.genNum = String(g.gen);
-      b.dataset.genIdx = String(idx);
-      b.className = "gen-btn" + (idx === activeGenIdx ? " active" : "");
-      const lbl = document.createElement("span");
-      lbl.textContent = g.label + " (" + (g.ready_count || 0) + "/" + g.count + ")";
-      b.appendChild(lbl);
+      b.dataset.onPath = isOff ? "false" : "true";
+      b.className = "gen-btn"
+        + (compactMode && !isActive ? " compact" : "")
+        + (isActive ? " active" : "")
+        + (isOff ? " off-path" : "");
+
+      const readyCnt = Number(g.ready_count || 0);
+      const totalCnt = Number(g.count || (Array.isArray(g.cells) ? g.cells.length : 0) || 0);
       const keptCnt = Number(g.kept_count || (Array.isArray(g.kept_keys) ? g.kept_keys.length : 0) || 0);
-      if (keptCnt > 0) {
-        const tag = document.createElement("span");
-        tag.className = "gen-kept-tag";
-        tag.textContent = keptCnt + " kept";
-        b.appendChild(tag);
-      }
-      b.addEventListener("click", () => {
-        if (activeGenIdx === idx) return;
-        activeGenIdx = idx;
-        render();
-        const target = currentGen();
-        if (target && Array.isArray(target.cells) && target.cells.some((c) => c.status === "ready" && !previewCache.has(c.key))) {
-          requestImmediatePoll();
+      const ariaParts = ["Gen " + g.gen];
+      if (g.jump && g.parent_gen !== null) ariaParts.push("started from Gen " + g.parent_gen);
+      if (keptCnt > 0) ariaParts.push(keptCnt + " kept");
+      ariaParts.push(readyCnt + " of " + totalCnt + " ready");
+      b.setAttribute("aria-label", ariaParts.join(", "));
+
+      if (!compactMode) {
+        const lbl = document.createElement("span");
+        lbl.textContent = "Gen " + g.gen + " (" + readyCnt + "/" + totalCnt + ")";
+        b.appendChild(lbl);
+        if (keptCnt > 0) {
+          const tag = document.createElement("span");
+          tag.className = "gen-kept-tag";
+          tag.textContent = keptCnt + " kept";
+          b.appendChild(tag);
         }
+      } else if (isActive) {
+        b.appendChild(document.createTextNode("Gen " + g.gen));
+        if (g.jump && g.parent_gen !== null) {
+          const jm = document.createElement("span");
+          jm.className = "jump-mark";
+          jm.textContent = "\u21b3" + g.parent_gen;
+          b.appendChild(jm);
+        }
+        b.appendChild(document.createTextNode(" (" + readyCnt + "/" + totalCnt + ")"));
+        if (!tree.hasBranches && keptCnt > 0) {
+          const tag = document.createElement("span");
+          tag.className = "gen-kept-tag";
+          tag.textContent = keptCnt + " kept";
+          b.appendChild(tag);
+        }
+      } else {
+        b.appendChild(document.createTextNode(String(g.gen)));
+        if (g.jump && g.parent_gen !== null) {
+          const jm2 = document.createElement("span");
+          jm2.className = "jump-mark";
+          jm2.textContent = "\u21b3" + g.parent_gen;
+          b.appendChild(jm2);
+        }
+      }
+
+      b.addEventListener("click", () => {
+        switchToGen(g.gen);
       });
       genTabsEl.appendChild(b);
     });
+
+    if (useOverflow && (hiddenOffPath > 0 || overflowExpanded)) {
+      const ovBtn = document.createElement("button");
+      ovBtn.type = "button";
+      ovBtn.className = "overflow-btn";
+      ovBtn.id = "overflowToggle";
+      ovBtn.textContent = overflowExpanded ? "Hide off-path" : ("+" + hiddenOffPath);
+      ovBtn.addEventListener("click", () => {
+        overflowExpanded = !overflowExpanded;
+        render();
+      });
+      genTabsEl.appendChild(ovBtn);
+    }
+  }
+
+  function switchToGen(genNum) {
+    const targetNum = Number(genNum || 1);
+    if (activeGenNum === targetNum) return;
+    activeGenNum = targetNum;
+    render();
+    const target = currentGen();
+    if (target && Array.isArray(target.cells) && target.cells.some((c) => c.status === "ready" && !previewCache.has(c.key))) {
+      requestImmediatePoll();
+    }
+  }
+
+  function renderGenTrail(tree, cur) {
+    if (!genTrailEl) return;
+    if (!tree.hasBranches || !cur) {
+      genTrailEl.hidden = true;
+      lastTrailSig = "";
+      return;
+    }
+    const path = Array.isArray(cur.path) ? cur.path : [cur.gen];
+    const children = Array.isArray(cur.children) ? cur.children : [];
+    const sig = cur.gen + "|" + path.join(",") + "|" + children.join(",");
+    genTrailEl.hidden = false;
+    if (sig === lastTrailSig) return;
+    lastTrailSig = sig;
+    genTrailEl.textContent = "";
+
+    const left = document.createElement("div");
+    left.className = "trail-left";
+    const lbl = document.createElement("span");
+    lbl.className = "trail-label";
+    lbl.textContent = "Path";
+    left.appendChild(lbl);
+
+    const displayPath = path.length > 5
+      ? [path[0], "...", path[path.length - 3], path[path.length - 2], path[path.length - 1]]
+      : path.slice();
+
+    displayPath.forEach((item, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement("span");
+        sep.className = "trail-sep";
+        sep.textContent = "\u203a";
+        left.appendChild(sep);
+      }
+      if (item === "...") {
+        const ell = document.createElement("span");
+        ell.textContent = "\u2026";
+        left.appendChild(ell);
+      } else {
+        const cb = document.createElement("button");
+        cb.type = "button";
+        const isCur = item === cur.gen;
+        cb.className = "trail-crumb" + (isCur ? " current" : "");
+        cb.dataset.trailGen = String(item);
+        cb.textContent = isCur ? ("Gen " + item) : String(item);
+        if (isCur) {
+          cb.setAttribute("aria-current", "page");
+        } else {
+          cb.addEventListener("click", () => switchToGen(item));
+        }
+        left.appendChild(cb);
+      }
+    });
+    genTrailEl.appendChild(left);
+
+    if (children.length > 0) {
+      const right = document.createElement("div");
+      right.className = "trail-right";
+      const nxtLbl = document.createElement("span");
+      nxtLbl.textContent = "next \u2192";
+      right.appendChild(nxtLbl);
+      children.forEach((childNum, cIdx) => {
+        if (cIdx > 0) {
+          const dot = document.createElement("span");
+          dot.textContent = "\u00b7";
+          right.appendChild(dot);
+        }
+        const nb = document.createElement("button");
+        nb.type = "button";
+        nb.className = "trail-next";
+        nb.dataset.trailGen = String(childNum);
+        nb.textContent = String(childNum);
+        nb.addEventListener("click", () => switchToGen(childNum));
+        right.appendChild(nb);
+      });
+      genTrailEl.appendChild(right);
+    }
+  }
+
+  function getSharedGensForCard(gens, key) {
+    const out = [];
+    const norm = String(key || "").toUpperCase();
+    (gens || []).forEach((g) => {
+      const slots = Array.isArray(g.slots) && g.slots.length
+        ? g.slots
+        : ((Array.isArray(g.cells) ? g.cells : []).map((c) => c.key));
+      if (slots.some((s) => String(s || "").toUpperCase() === norm)) {
+        out.push(Number(g.gen || 1));
+      }
+    });
+    return out;
+  }
+
+  function renderHintPreview(tree, cur) {
+    if (!hintTextEl) return;
+    const raw = String(promptInput.value || "").trim();
+    const totalReady = Number((gridState && gridState.existing_ready_count) || 0);
+    if (!gridState || !cur || totalReady === 0) {
+      hintTextEl.dataset.intent = "generate";
+      hintTextEl.dataset.targetGen = "1";
+      hintTextEl.dataset.parentGen = "";
+      hintTextEl.textContent = "Click cards to tag them for your next prompt";
+      sendBtn.disabled = false;
+      return;
+    }
+
+    const plan = resolveReplyPlanPure(
+      { message: raw, gen: cur.gen, tags: selectedKeys.slice(), count: cur.count || 4 },
+      gridState,
+      cur.count || 4
+    );
+    const maxGen = tree.maxGen;
+    const isOlderOrParent = cur.gen < maxGen || (Array.isArray(cur.children) && cur.children.length > 0);
+    promptInput.placeholder = isOlderOrParent
+      ? ("Describe a new direction from Gen " + cur.gen + "...")
+      : "Describe designs, or click cards to keep and regenerate the rest...";
+
+    let intent = "inplace";
+    let arrow = false;
+    let cls = "";
+    let copy = "Click cards to keep them, or send text edits.";
+    const tGen = plan.target_gen !== null && plan.target_gen !== undefined ? String(plan.target_gen) : "";
+    const pGen = plan.parent_gen !== null && plan.parent_gen !== undefined ? String(plan.parent_gen) : "";
+
+    if (plan.mode === "blocked") {
+      intent = "blocked";
+      cls = "hint-blocked";
+      copy = plan.notice || ("Generation limit (" + MAX_GEN + ") reached. Reset the grid to continue.");
+    } else if (plan.mode === "revise") {
+      intent = "revise";
+      cls = "hint-revise";
+      const k0 = plan.targets[0] || "";
+      const shared = k0 ? getSharedGensForCard(tree.generations, k0).filter((n) => n !== cur.gen) : [];
+      const suffix = shared.length ? (" (also shown in Gen " + shared.join(", ") + ")") : "";
+      copy = "Revising " + plan.targets.join(", ") + " in place" + suffix;
+    } else if (plan.mode === "keep_and_regenerate") {
+      const fromMatched = extractFromGen(raw) !== null;
+      const isBranch = fromMatched || (plan.parent_gen !== null && plan.parent_gen < maxGen) || isOlderOrParent;
+      const noticePrefix = plan.notice ? (plan.notice + " ") : "";
+      if (isBranch) {
+        intent = "branch";
+        arrow = true;
+        copy = noticePrefix + "Will branch as Gen " + plan.target_gen + " from Gen " + plan.parent_gen
+          + (plan.keep.length ? (" keeping " + plan.keep.join(", ")) : "") + ".";
+      } else {
+        intent = "keep";
+        copy = noticePrefix + "Will create Gen " + plan.target_gen + " keeping " + plan.keep.join(", ") + ".";
+      }
+    } else if (plan.mode === "branch_all") {
+      intent = "branch";
+      arrow = true;
+      const fromMatched = extractFromGen(raw) !== null;
+      if (plan.notice) {
+        copy = plan.notice + " Will branch as Gen " + plan.target_gen + " from Gen " + plan.parent_gen + ".";
+      } else if (fromMatched) {
+        copy = "Will branch as Gen " + plan.target_gen + " from Gen " + plan.parent_gen + ".";
+      } else if (maxGen > cur.gen) {
+        const rangeTxt = (cur.gen + 1 === maxGen)
+          ? ("Gen " + maxGen + " stays untouched.")
+          : ("Gens " + (cur.gen + 1) + " to " + maxGen + " stay untouched.");
+        copy = "Will branch as Gen " + plan.target_gen + " from Gen " + plan.parent_gen + ". " + rangeTxt;
+      } else {
+        copy = "Will branch as Gen " + plan.target_gen + " from Gen " + plan.parent_gen + ".";
+      }
+    } else {
+      intent = "inplace";
+      copy = plan.notice || "Click cards to keep them, or send text edits.";
+    }
+
+    hintTextEl.dataset.intent = intent;
+    hintTextEl.dataset.targetGen = tGen;
+    hintTextEl.dataset.parentGen = pGen;
+    hintTextEl.textContent = "";
+    if (arrow) {
+      const arr = document.createElement("span");
+      arr.className = "hint-arrow";
+      arr.textContent = "\u21b3";
+      hintTextEl.appendChild(arr);
+    }
+    const span = document.createElement("span");
+    if (cls) span.className = cls;
+    span.textContent = copy;
+    hintTextEl.appendChild(span);
+    sendBtn.disabled = (plan.mode === "blocked");
   }
 
   function renderSelectedChips() {
@@ -1073,7 +1658,8 @@ def render_mcp_app_html() -> str:
   }
 
   function render() {
-    const gens = (gridState && gridState.generations) || [];
+    const tree = currentTree();
+    const gens = tree.generations;
     const cur = currentGen();
     const workerRun = (gridState && gridState.worker_run) || {};
     const phase = String(workerRun.phase || "idle");
@@ -1092,14 +1678,15 @@ def render_mcp_app_html() -> str:
     topicPill.textContent = (gridState && gridState.topic) || "Studio Sheet";
     const keptCountCur = cur ? Number(cur.kept_count || keptSet.size || 0) : 0;
     const defaultStatus = (cur && keptCountCur > 0 && !isActive)
-      ? (cur.label + " \u00b7 " + keptCountCur + " kept (" + (cur.ready_count || 0) + "/" + cur.count + ")")
+      ? ("Gen " + cur.gen + " \u00b7 " + keptCountCur + " kept (" + (cur.ready_count || 0) + "/" + cur.count + ")")
       : ((workerRun.orchestrator && workerRun.orchestrator.message) || "Studio Sheet Ready");
     statusPill.textContent = isActive
       ? ((workerRun.orchestrator && workerRun.orchestrator.message) || "Generating...")
       : defaultStatus;
     statusPill.className = "status-pill" + (isActive ? " working" : (phase === "done" ? " done" : ""));
 
-    renderGenTabs(gens);
+    renderGenTabs(tree, cur);
+    renderGenTrail(tree, cur);
 
     if (!cur || !cur.cells || !cur.cells.length) {
       slotEntries = [];
@@ -1146,8 +1733,11 @@ def render_mcp_app_html() -> str:
         }
 
         const slotLetter = cell.slot_letter || cell.letter || ALL_LETTERS[idx] || "";
-        const originGen = cell.origin_gen || Number(key[0] || cur.gen || 1);
+        const parsedKey = parseCellKey(key);
+        const originGen = Number(cell.origin_gen || (parsedKey ? parsedKey.gen : cur.gen) || 1);
         const carriedOver = Boolean(cell.carried_over || (originGen !== cur.gen));
+        const curPathSet = new Set(Array.isArray(cur.path) ? cur.path : [cur.gen]);
+        const originOnPath = typeof cell.origin_on_path === "boolean" ? cell.origin_on_path : curPathSet.has(originGen);
 
         entry.card.className =
           "card" +
@@ -1159,6 +1749,7 @@ def render_mcp_app_html() -> str:
         entry.card.dataset.status = cell.status || "pending";
         entry.card.dataset.slotLetter = slotLetter;
         entry.card.dataset.originGen = String(originGen);
+        entry.card.dataset.originOnPath = originOnPath ? "true" : "false";
         entry.card.dataset.carriedOver = carriedOver ? "true" : "false";
 
         if (isRegen) {
@@ -1186,7 +1777,7 @@ def render_mcp_app_html() -> str:
         let metaStr = "";
         if (isReady) {
           if (isKept && carriedOver) {
-            metaStr = kindLabel + revPart + " \u00b7 Kept from Gen " + originGen;
+            metaStr = kindLabel + revPart + " \u00b7 Kept from Gen " + originGen + (originOnPath ? "" : " \u2197");
           } else if (cell.lineage) {
             metaStr = kindLabel + revPart + " \u00b7 " + cell.lineage;
           } else {
@@ -1287,6 +1878,7 @@ def render_mcp_app_html() -> str:
 
     renderSelectedChips();
     clearSelBtn.hidden = selectedKeys.length === 0;
+    renderHintPreview(tree, cur);
     if (lightboxKey) updateLightboxChrome();
     requestAnimationFrame(() => {
       scaleAllIframes();
@@ -1437,20 +2029,50 @@ def render_mcp_app_html() -> str:
     if (typeof g.own_ready_count === "number") return g.own_ready_count > 0;
     const gNum = Number(g.gen || 1);
     const cells = Array.isArray(g.cells) ? g.cells : [];
-    return cells.some((c) => c.status === "ready" && Number(String(c.key || "")[0] || 0) === gNum);
+    return cells.some((c) => {
+      if (c.status !== "ready") return false;
+      const p = parseCellKey(c.key);
+      return Boolean(p && p.gen === gNum);
+    });
+  }
+
+  function hasActiveWorkersForGen(stateObj, genNum) {
+    const wr = stateObj && stateObj.worker_run;
+    if (!wr || typeof wr !== "object") return false;
+    const phase = String(wr.phase || "idle").toLowerCase();
+    if (phase !== "planning" && phase !== "working") return false;
+    if (wr.staged_handoff) return false;
+    const workers = Array.isArray(wr.workers) ? wr.workers : [];
+    if (workers.length) {
+      return workers.some((w) => {
+        if (!w || typeof w !== "object") return false;
+        const st = String(w.status || "").toUpperCase();
+        if (st === "DONE" || st === "ERROR") return false;
+        const p = parseCellKey(w.key);
+        return Boolean(p && p.gen === genNum);
+      });
+    }
+    const targets = Array.isArray(wr.targets) ? wr.targets : [];
+    return targets.some((t) => {
+      const p = parseCellKey(t);
+      return Boolean(p && p.gen === genNum);
+    });
   }
 
   function buildNextGenSlots(nextGen, slotCount, keepKeys, sourceSlots, explicitTargetLetters) {
+    const clampedGen = Math.max(1, Math.min(MAX_GEN, Number(nextGen || 1)));
     const cleanKeep = [];
     (keepKeys || []).forEach((raw) => {
-      const k = String(raw || "").trim().toUpperCase();
-      if (/^[1-9][A-P]$/.test(k) && !cleanKeep.includes(k)) cleanKeep.push(k);
+      const p = parseCellKey(raw);
+      if (p && !cleanKeep.includes(p.key)) cleanKeep.push(p.key);
     });
     const n = Math.max(1, Math.min(16, Math.max(slotCount || 1, cleanKeep.length)));
     const placed = new Array(n).fill(null);
     const overflow = [];
     cleanKeep.forEach((kk) => {
-      const idx = ALL_LETTERS.indexOf(kk[1]);
+      const p = parseCellKey(kk);
+      if (!p) return;
+      const idx = ALL_LETTERS.indexOf(p.letter);
       if (idx >= 0 && idx < n && placed[idx] === null) {
         placed[idx] = kk;
       } else {
@@ -1479,78 +2101,334 @@ def render_mcp_app_html() -> str:
       }
       const letter = ALL_LETTERS[i];
       if (expSet && !expSet.has(letter)) {
-        const prior = i < srcList.length ? String(srcList[i] || "").toUpperCase() : "";
-        if (/^[1-9][A-P]$/.test(prior) && !slots.includes(prior) && !keepSet.has(prior)) {
-          slots.push(prior);
+        const prior = i < srcList.length ? parseCellKey(srcList[i]) : null;
+        if (prior && !slots.includes(prior.key) && !keepSet.has(prior.key)) {
+          slots.push(prior.key);
           continue;
         }
       }
-      const newKey = String(nextGen) + letter;
+      const newKey = String(clampedGen) + letter;
       slots.push(newKey);
       if (!keepSet.has(newKey)) targets.push(newKey);
     }
     return { slots, targets, keep: cleanKeep };
   }
 
-  function applyOptimistic(text) {
+  function resolveReplyPlanPure(payload, stateObj, defaultCount) {
+    const pl = payload || {};
+    const st = stateObj || {};
+    const scope = String(pl.scope || "All 16").trim();
+    const message = String(pl.message || pl.formatted || "").trim();
+    const tree = deriveGenerationTree(st.generations || []);
+    const generations = tree.generations;
+    const byNum = tree.byNum;
+    const existingNums = generations.map((g) => g.gen);
+    const existingSet = new Set(existingNums);
+    const maxGen = tree.maxGen;
+
+    const reqGenProvided = pl.gen !== undefined && pl.gen !== null && String(pl.gen).trim() !== "";
+    let activeGen = maxGen;
+    if (reqGenProvided) {
+      const reqG = Math.max(1, Math.min(MAX_GEN, Number(pl.gen)));
+      activeGen = existingSet.has(reqG) ? reqG : (existingNums.length ? existingNums[existingNums.length - 1] : reqG);
+    }
+    const genObj = byNum[activeGen] || (generations.length ? generations[generations.length - 1] : null);
+    if (genObj) activeGen = genObj.gen;
+    const latestGenObj = byNum[maxGen] || null;
+
+    const gen1Count = generations.length ? Number(generations[0].count || defaultCount || 16) : Number(defaultCount || 16);
+    const reqCount = Number(pl.count || 0);
+    const slotCount = reqCount > 0
+      ? Math.max(1, Math.min(16, reqCount))
+      : Math.max(1, Math.min(16, Math.max(Number((genObj && genObj.count) || 0), gen1Count, 1)));
+
+    let totalReady = Number(st.existing_ready_count || 0);
+    if (totalReady === 0 && generations.length) {
+      generations.forEach((g) => {
+        (g.cells || []).forEach((c) => { if (c && c.status === "ready") totalReady++; });
+      });
+    }
+
+    if (totalReady === 0) {
+      const targets = [];
+      for (let i = 0; i < slotCount; i++) targets.push("1" + ALL_LETTERS[i]);
+      return {
+        mode: "generate",
+        keep: [],
+        targets: targets,
+        slots: targets.slice(),
+        target_gen: 1,
+        parent_gen: null,
+        instruction: message
+      };
+    }
+
+    const explicitKeep = [];
+    (pl.keep_keys || []).forEach((rk) => {
+      const p = parseCellKey(rk);
+      if (p && !explicitKeep.includes(p.key)) explicitKeep.push(p.key);
+    });
+    const tagged = explicitKeep.slice();
+    (pl.tags || []).forEach((rt) => {
+      const p = parseCellKey(rt);
+      if (p && !tagged.includes(p.key)) tagged.push(p.key);
+    });
+    const parsedScope = parseCellKey(scope);
+    if (parsedScope && !tagged.includes(parsedScope.key)) tagged.push(parsedScope.key);
+    extractKeysFromText(message, st, activeGen, slotCount).forEach((k) => {
+      if (!tagged.includes(k)) tagged.push(k);
+    });
+    if (!tagged.length && !scope.toLowerCase().startsWith("all")) {
+      extractKeysFromText(scope, st, activeGen, slotCount).forEach((k) => {
+        if (!tagged.includes(k)) tagged.push(k);
+      });
+    }
+
+    const fromGenRequested = extractFromGen(message);
+    let fromGenValid = null;
+    let notice = "";
+    if (fromGenRequested !== null) {
+      if (existingSet.has(fromGenRequested)) {
+        fromGenValid = fromGenRequested;
+      } else {
+        notice = "Gen " + fromGenRequested + " does not exist. Using Gen " + activeGen + ".";
+      }
+    }
+    const wantsNextGen = NEXT_GEN_RE.test(message);
+
+    let explicitParentGen = null;
+    if (pl.parent_gen !== undefined && pl.parent_gen !== null && String(pl.parent_gen).trim() !== "") {
+      const pgInt = Number(pl.parent_gen);
+      if (Number.isInteger(pgInt) && existingSet.has(pgInt)) explicitParentGen = pgInt;
+    }
+
+    function slotsOf(gObj) {
+      if (!gObj) return [];
+      if (Array.isArray(gObj.slots) && gObj.slots.length) {
+        return gObj.slots.map((s) => String(s || "").trim().toUpperCase()).filter(Boolean);
+      }
+      return (Array.isArray(gObj.cells) ? gObj.cells : []).map((c) => String((c && c.key) || "").trim().toUpperCase()).filter(Boolean);
+    }
+
+    function resolveBase(keepList) {
+      if (explicitParentGen !== null) return explicitParentGen;
+      if (fromGenValid !== null) return fromGenValid;
+      if (keepList && keepList.length) {
+        if (
+          !reqGenProvided &&
+          latestGenObj &&
+          maxGen > 1 &&
+          !genHasOwnReady(latestGenObj) &&
+          !hasActiveWorkersForGen(st, maxGen) &&
+          latestGenObj.parent_gen !== null &&
+          existingSet.has(latestGenObj.parent_gen)
+        ) {
+          const stagedSet = new Set(slotsOf(latestGenObj));
+          const parentSet = new Set(slotsOf(byNum[latestGenObj.parent_gen]));
+          if (keepList.every((k) => stagedSet.has(k) || parentSet.has(k))) {
+            return latestGenObj.parent_gen;
+          }
+        }
+        const activeSlotSet = new Set(slotsOf(genObj));
+        if (keepList.every((k) => activeSlotSet.has(k))) return activeGen;
+        const origins = new Set();
+        keepList.forEach((k) => {
+          const p = parseCellKey(k);
+          if (p) origins.add(p.gen);
+        });
+        if (origins.size === 1) {
+          const onlyOrigin = Array.from(origins)[0];
+          if (existingSet.has(onlyOrigin)) return onlyOrigin;
+        }
+      }
+      return activeGen;
+    }
+
+    function canReuseStaged(resolvedBase) {
+      return Boolean(
+        maxGen > 1 &&
+        latestGenObj &&
+        !genHasOwnReady(latestGenObj) &&
+        !hasActiveWorkersForGen(st, maxGen) &&
+        latestGenObj.parent_gen === resolvedBase
+      );
+    }
+
+    function blockedPlan() {
+      return {
+        mode: "blocked",
+        reason: "gen_cap",
+        keep: [],
+        targets: [],
+        slots: [],
+        target_gen: null,
+        parent_gen: null,
+        instruction: message,
+        notice: "Generation limit (" + MAX_GEN + ") reached. Reset the grid to continue."
+      };
+    }
+
+    const explicitKeepMode = String(pl.mode || "").trim().toLowerCase() === "keep_and_regenerate";
+    if (tagged.length > 0 && (explicitKeepMode || explicitKeep.length > 0 || KEEP_RE.test(message) || wantsNextGen || fromGenRequested !== null)) {
+      let keep = explicitKeep.length > 0 ? explicitKeep.slice() : tagged.slice();
+      let explicitTargets = [];
+      if (!explicitKeep.length) {
+        const split = findTargetSplitMatch(message);
+        if (split) {
+          const beforeTags = extractKeysFromText(message.slice(0, split.index), st, activeGen, slotCount);
+          const afterTags = extractKeysFromText(message.slice(split.index + split[0].length), st, activeGen, slotCount);
+          if (beforeTags.length > 0) {
+            keep = beforeTags.slice();
+            const keptTmp = new Set(keep);
+            explicitTargets = afterTags.filter((k) => !keptTmp.has(k));
+          }
+        }
+      }
+      const resolvedBase = resolveBase(keep);
+      const reusing = canReuseStaged(resolvedBase);
+      let targetGen;
+      if (reusing) {
+        targetGen = maxGen;
+      } else {
+        if (maxGen >= MAX_GEN) return blockedPlan();
+        targetGen = maxGen + 1;
+      }
+      const parentGen = resolvedBase;
+      const sourceObj = byNum[parentGen] || genObj;
+      const sourceSlots = slotsOf(sourceObj);
+      const expLetters = explicitTargets.length
+        ? explicitTargets.map((k) => { const p = parseCellKey(k); return p ? p.letter : ""; }).filter(Boolean)
+        : null;
+      const built = buildNextGenSlots(targetGen, slotCount, keep, sourceSlots, expLetters);
+      const out = {
+        mode: "keep_and_regenerate",
+        keep: built.keep,
+        targets: built.targets,
+        slots: built.slots,
+        target_gen: targetGen,
+        parent_gen: parentGen,
+        instruction: message
+      };
+      if (notice) out.notice = notice;
+      return out;
+    }
+
+    if (tagged.length > 0) {
+      const firstParsed = parseCellKey(tagged[0]);
+      const revGen = firstParsed ? firstParsed.gen : activeGen;
+      const out = {
+        mode: "revise",
+        keep: [],
+        targets: tagged.slice(),
+        slots: [],
+        target_gen: revGen,
+        parent_gen: null,
+        instruction: message
+      };
+      if (notice) out.notice = notice;
+      return out;
+    }
+
+    const resolvedBase = resolveBase([]);
+    const baseObj = byNum[resolvedBase] || null;
+    const canInplace = Boolean(
+      resolvedBase === maxGen &&
+      baseObj &&
+      (!Array.isArray(baseObj.children) || baseObj.children.length === 0) &&
+      !wantsNextGen &&
+      fromGenRequested === null &&
+      explicitParentGen === null
+    );
+    if (canInplace && baseObj) {
+      const existingSlots = slotsOf(baseObj);
+      const existingKept = (baseObj.kept_keys || []).map((k) => { const p = parseCellKey(k); return p ? p.key : ""; }).filter(Boolean);
+      const keptSet = new Set(existingKept);
+      if (!existingSlots.length) {
+        for (let i = 0; i < slotCount; i++) existingSlots.push(String(maxGen) + ALL_LETTERS[i]);
+      } else if (existingSlots.length < slotCount) {
+        for (let i = existingSlots.length; i < slotCount; i++) {
+          const cand = String(maxGen) + ALL_LETTERS[i];
+          if (!existingSlots.includes(cand)) existingSlots.push(cand);
+        }
+      }
+      const ownTargets = existingSlots.filter((sk) => {
+        const p = parseCellKey(sk);
+        return Boolean(p && p.gen === maxGen && !keptSet.has(sk));
+      });
+      const out = {
+        mode: "regenerate_all",
+        keep: existingKept,
+        targets: ownTargets,
+        slots: existingSlots.slice(),
+        target_gen: maxGen,
+        parent_gen: baseObj.parent_gen,
+        instruction: message
+      };
+      if (notice) out.notice = notice;
+      return out;
+    }
+
+    const reusing = canReuseStaged(resolvedBase);
+    let targetGen;
+    if (reusing) {
+      targetGen = maxGen;
+    } else {
+      if (maxGen >= MAX_GEN) return blockedPlan();
+      targetGen = maxGen + 1;
+    }
+    const targets = [];
+    for (let i = 0; i < slotCount; i++) targets.push(String(targetGen) + ALL_LETTERS[i]);
+    const out = {
+      mode: "branch_all",
+      keep: [],
+      targets: targets,
+      slots: targets.slice(),
+      target_gen: targetGen,
+      parent_gen: resolvedBase,
+      instruction: message
+    };
+    if (notice) out.notice = notice;
+    return out;
+  }
+
+  window.__fdgPlanner = {
+    parseCellKey: parseCellKey,
+    extractKeysFromText: extractKeysFromText,
+    extractFromGen: extractFromGen,
+    deriveGenerationTree: deriveGenerationTree,
+    resolveReplyPlan: resolveReplyPlanPure
+  };
+
+  function applyOptimistic(text, planOpt) {
     if (!gridState) return;
     const gens = Array.isArray(gridState.generations) ? gridState.generations : [];
     const cur = currentGen();
-    const cells = (cur && cur.cells) || [];
-    const tags = extractKeysFromText(text);
-    const totalReady = Number(gridState.existing_ready_count || 0);
-    const maxGen = gens.reduce((mx, g) => Math.max(mx, Number(g.gen || 1)), 1);
-    const baseCount = Math.max(1, Math.min(16, (cur && (cur.count || cells.length)) || 4));
-    const ngMatch = String(text || "").match(NEXT_GEN_RE);
-    let explicitNextGen = null;
-    if (ngMatch) {
-      explicitNextGen = ngMatch[1]
-        ? Math.max(1, Math.min(9, Number(ngMatch[1])))
-        : Math.min(9, maxGen + 1);
+    const baseCount = Math.max(1, Math.min(16, (cur && (cur.count || (cur.cells && cur.cells.length))) || 4));
+    const plan = planOpt || resolveReplyPlanPure(
+      { message: text, gen: cur ? cur.gen : activeGenNum, count: baseCount },
+      gridState,
+      baseCount
+    );
+    if (plan.mode === "blocked") {
+      setNotice(plan.notice || ("Generation limit (" + MAX_GEN + ") reached. Reset the grid to continue."), true);
+      return;
     }
 
-    let kept = [];
-    let targets = [];
+    const kept = (plan.keep || []).slice();
+    const targets = (plan.targets || []).slice();
     let orchMsg = "";
 
-    if (totalReady === 0) {
-      targets = cells.map((c) => c.key);
+    if (plan.mode === "generate") {
       orchMsg = "Generating " + targets.length + " cards";
-    } else if (tags.length > 0 && KEEP_RE.test(text)) {
-      const split = findTargetSplitMatch(text);
-      let explicitTargets = [];
-      if (split) {
-        const beforeTags = extractKeysFromText(text.slice(0, split.index));
-        const afterTags = extractKeysFromText(text.slice(split.index + split[0].length));
-        if (beforeTags.length > 0) {
-          kept = beforeTags.slice();
-          const keptTmp = new Set(kept);
-          explicitTargets = afterTags.filter((k) => !keptTmp.has(k));
-        } else {
-          kept = tags.slice();
-        }
-      } else {
-        kept = tags.slice();
-      }
-      const latestGenObj = gens.find((g) => Number(g.gen || 1) === maxGen) || null;
-      const reusing = explicitNextGen === null && maxGen > 1 && latestGenObj && !genHasOwnReady(latestGenObj);
-      const targetGen = explicitNextGen !== null ? explicitNextGen : (reusing ? maxGen : Math.min(9, maxGen + 1));
-      const parentObj = reusing
-        ? (gens.find((g) => Number(g.gen || 1) === Number(latestGenObj.parent_gen || Math.max(1, targetGen - 1))) || cur)
-        : cur;
-      const sourceSlots = (parentObj && Array.isArray(parentObj.slots) && parentObj.slots.length)
-        ? parentObj.slots
-        : ((parentObj && Array.isArray(parentObj.cells)) ? parentObj.cells.map((c) => c.key) : []);
-      const expLetters = explicitTargets.length
-        ? explicitTargets.map((k) => k[1]).filter(Boolean)
-        : null;
-      const built = buildNextGenSlots(targetGen, baseCount, kept, sourceSlots, expLetters);
-      kept = built.keep;
-      targets = built.targets;
+    } else if (plan.mode === "keep_and_regenerate" || plan.mode === "branch_all") {
+      const targetGen = Number(plan.target_gen || 2);
+      const parentGen = plan.parent_gen !== undefined ? plan.parent_gen : null;
       const keptSet = new Set(kept);
-      const newCells = built.slots.map((sk, idx) => {
-        const slotLetter = ALL_LETTERS[idx] || sk[1] || "A";
-        const originGen = Number(sk[0] || targetGen);
+      const slots = (plan.slots || []).slice();
+      const newCells = slots.map((sk, idx) => {
+        const parsed = parseCellKey(sk);
+        const slotLetter = ALL_LETTERS[idx] || (parsed ? parsed.letter : "A");
+        const originGen = parsed ? parsed.gen : targetGen;
         const isKeptSlot = keptSet.has(sk);
         const existingCell = findCellAnywhere(sk);
         if (existingCell && (isKeptSlot || originGen !== targetGen)) {
@@ -1579,7 +2457,7 @@ def render_mcp_app_html() -> str:
           kept: false,
           carried_over: false,
           kept_from_gen: null,
-          lineage: "inspired by " + kept.slice(0, 3).join(", "),
+          lineage: kept.length ? ("inspired by " + kept.slice(0, 3).join(", ")) : (parentGen ? ("from Gen " + parentGen) : "Gen 1 seed"),
           revision: 0,
           mtime_ns: 0
         };
@@ -1588,37 +2466,40 @@ def render_mcp_app_html() -> str:
       const genRecord = {
         gen: targetGen,
         label: "Gen " + targetGen,
-        summary: kept.length + " kept \u00b7 " + Math.max(0, built.slots.length - kept.length) + " new",
-        count: built.slots.length,
+        summary: kept.length
+          ? (kept.length + " kept \u00b7 " + Math.max(0, slots.length - kept.length) + " new")
+          : ("Derived Gen " + targetGen),
+        count: slots.length,
         ready_count: readyInNew,
         own_ready_count: 0,
         kept_count: kept.length,
         kept_keys: kept.slice(),
-        slots: built.slots.slice(),
+        slots: slots,
         target_keys: targets.slice(),
-        parent_gen: parentObj ? Number(parentObj.gen || 1) : Math.max(1, targetGen - 1),
+        parent_gen: parentGen,
         cells: newCells
       };
       const existingIdx = gens.findIndex((g) => Number(g.gen || 1) === targetGen);
       if (existingIdx >= 0) {
         gens[existingIdx] = genRecord;
-        activeGenIdx = existingIdx;
       } else {
         gens.push(genRecord);
         gens.sort((a, b) => Number(a.gen || 1) - Number(b.gen || 1));
-        activeGenIdx = gens.findIndex((g) => Number(g.gen || 1) === targetGen);
       }
-      orchMsg = "Gen " + targetGen + " \u00b7 " + kept.length + " kept \u00b7 generating " + targets.length + " new " + (targets.length === 1 ? "card" : "cards");
-    } else if (tags.length > 0) {
-      targets = tags.slice();
+      activeGenNum = targetGen;
+      lastMaxGenSeen = Math.max(lastMaxGenSeen, targetGen);
+      orchMsg = plan.mode === "keep_and_regenerate"
+        ? ("Gen " + targetGen + " \u00b7 " + kept.length + " kept \u00b7 generating " + targets.length + " new " + (targets.length === 1 ? "card" : "cards"))
+        : ("Gen " + targetGen + " from Gen " + parentGen + " \u00b7 generating " + targets.length + " cards");
+    } else if (plan.mode === "revise") {
       orchMsg = "Revising " + targets.join(", ");
     } else {
-      targets = cells.map((c) => c.key);
       orchMsg = "Regenerating " + targets.length + " cards";
     }
     gridState.kept_keys = kept;
     gridState.worker_run = {
       phase: targets.length ? "working" : "done",
+      staged_handoff: true,
       kept_keys: kept,
       targets: targets,
       orchestrator: {
@@ -1654,6 +2535,7 @@ def render_mcp_app_html() -> str:
     const wr = st.worker_run || {};
     const gens = (st.generations || []).map((g) => ({
       gen: g.gen,
+      parent: g.parent_gen || 0,
       ready: g.ready_count,
       count: g.count,
       kept: g.kept_keys || [],
@@ -1733,21 +2615,26 @@ def render_mcp_app_html() -> str:
         if (sc.state && typeof sc.state === "object" && startEpoch === stateEpoch) {
           const nextSig = stateSignature(sc.state);
           if (nextSig !== lastStateSig) {
-            const prevGenCount = (gridState && Array.isArray(gridState.generations)) ? gridState.generations.length : 0;
-            const nextGenCount = Array.isArray(sc.state.generations) ? sc.state.generations.length : 0;
+            const prevMaxGen = lastMaxGenSeen;
+            const nextTree = deriveGenerationTree(sc.state.generations || []);
+            const nextMaxGen = nextTree.maxGen;
+            if (Number(sc.state.existing_ready_count || 0) === 0 && nextTree.generations.length <= 1) {
+              overflowExpanded = false;
+            }
             gridState = sc.state;
             lastStateSig = nextSig;
             changed = true;
-            if (prevGenCount === 0 && nextGenCount > 1) {
-              activeGenIdx = nextGenCount - 1;
-            } else if (prevGenCount > 0 && nextGenCount > prevGenCount) {
-              activeGenIdx = nextGenCount - 1;
-              const activeG = sc.state.generations[activeGenIdx];
+            if (prevMaxGen === 0 && nextTree.generations.length > 1) {
+              activeGenNum = nextMaxGen;
+            } else if (prevMaxGen > 0 && nextMaxGen > prevMaxGen) {
+              activeGenNum = nextMaxGen;
+              const activeG = nextTree.byNum[activeGenNum];
               const missingCache = activeG && Array.isArray(activeG.cells) && activeG.cells.some(
                 (c) => c.status === "ready" && !previewCache.has(String(c.key || "").toUpperCase())
               );
               if (missingCache) pollPending = true;
             }
+            lastMaxGenSeen = nextMaxGen;
           }
         }
         const removed = Array.isArray(sc.removed) ? sc.removed : [];
@@ -1798,34 +2685,56 @@ def render_mcp_app_html() -> str:
     const raw = (promptInput.value || "").trim();
     if (!raw) return;
     const cur = currentGen();
-    const genNum = cur ? cur.gen : 1;
+    const genNum = cur ? cur.gen : activeGenNum;
+    const baseCount = Math.max(1, Math.min(16, (cur && (cur.count || (cur.cells && cur.cells.length))) || 4));
+    const promptTags = extractKeysFromText(raw, gridState, genNum, baseCount);
+    const plan = resolveReplyPlanPure(
+      { message: raw, gen: genNum, tags: promptTags, count: baseCount },
+      gridState,
+      baseCount
+    );
+    if (plan.mode === "blocked") {
+      setNotice(plan.notice || ("Generation limit (" + MAX_GEN + ") reached. Reset the grid to continue."), true);
+      return;
+    }
 
     const submitEpoch = ++stateEpoch;
     promptInput.value = "";
     selectedKeys = [];
     userTyped = false;
     syncModelContext();
-    applyOptimistic(raw);
+    applyOptimistic(raw, plan);
     lastStateSig = stateSignature(gridState);
     setNotice("Staging spinners...", false);
 
     if (hasServerTools()) {
       try {
+        const submitArgs = {
+          message: raw,
+          gen: genNum,
+          tags: promptTags
+        };
+        if (
+          (plan.mode === "keep_and_regenerate" || plan.mode === "branch_all") &&
+          plan.parent_gen !== null &&
+          plan.parent_gen !== undefined
+        ) {
+          submitArgs.parent_gen = plan.parent_gen;
+        }
         const stageRes = await rpcRequest("tools/call", {
           name: "app_submit_reply",
-          arguments: {
-            message: raw,
-            gen: genNum,
-            tags: extractKeysFromText(raw)
-          }
+          arguments: submitArgs
         });
         if (stageRes && stageRes.structuredContent && submitEpoch === stateEpoch) {
           gridState = stageRes.structuredContent;
           const tGen = gridState.plan && Number(gridState.plan.target_gen || 0);
           if (tGen > 0 && Array.isArray(gridState.generations)) {
-            const matchIdx = gridState.generations.findIndex((g) => Number(g.gen || 1) === tGen);
-            if (matchIdx >= 0) activeGenIdx = matchIdx;
+            if (gridState.generations.some((g) => Number(g.gen || 1) === tGen)) {
+              activeGenNum = tGen;
+            }
           }
+          const syncedTree = deriveGenerationTree(gridState.generations || []);
+          lastMaxGenSeen = syncedTree.maxGen;
           lastStateSig = stateSignature(gridState);
           render();
         }
@@ -1950,13 +2859,15 @@ def render_mcp_app_html() -> str:
     if (msg.method === "ui/notifications/tool-result") {
       const sc = msg.params && msg.params.structuredContent;
       if (sc && typeof sc === "object") {
-        const prevGenCount = (gridState && Array.isArray(gridState.generations)) ? gridState.generations.length : 0;
-        const nextGenCount = Array.isArray(sc.generations) ? sc.generations.length : 0;
+        const prevMaxGen = lastMaxGenSeen;
+        const nextTree = deriveGenerationTree(sc.generations || []);
+        const nextMaxGen = nextTree.maxGen;
         stateEpoch++;
         gridState = sc;
-        if (nextGenCount > prevGenCount && nextGenCount > 1) {
-          activeGenIdx = nextGenCount - 1;
+        if (nextTree.generations.length > 1 && (prevMaxGen === 0 || nextMaxGen > prevMaxGen)) {
+          activeGenNum = nextMaxGen;
         }
+        lastMaxGenSeen = nextMaxGen;
         lastStateSig = stateSignature(sc);
         render();
         requestImmediatePoll();

@@ -233,7 +233,8 @@ class FlashDesignGridMcpServer:
                     "properties": {
                         "topic": {"type": "string", "description": "Design prompt topic."},
                         "count": {"type": "integer", "minimum": 1, "maximum": 16, "description": "Number of variations (1-16)."},
-                        "gen": {"type": "integer", "minimum": 1, "maximum": 9, "description": "Generation number (default 1)."},
+                        "gen": {"type": "integer", "minimum": 1, "maximum": 99, "description": "Generation number (default 1)."},
+                        "parent_gen": {"type": "integer", "minimum": 1, "maximum": 99, "description": "Optional parent generation number."},
                         "artifact_type": {"type": "string", "enum": ["html", "svg"], "description": "Artifact type (html or svg)."},
                         "targets": {
                             "type": "array",
@@ -250,9 +251,9 @@ class FlashDesignGridMcpServer:
                 "description": (
                     "Non-destructively spawn the next generation (Gen N+1) keeping keep_keys untouched "
                     "in their original slot letters (e.g. keep 1A, 1B -> creates Gen 2 carrying 1A, 1B "
-                    "with emerald Kept badges and new targets 2C, 2D while leaving Gen 1 completely untouched "
+                    "with quiet slate Kept badges and new targets 2C, 2D while leaving Gen 1 completely untouched "
                     "on disk). Works across generations (e.g. keep 1A, 2D -> Gen 3 with 3B, 3C). "
-                    "Returns target_keys/targets, slots, generation, and HTML/SVG excerpts of kept cells."
+                    "Returns target_keys/targets, slots, generation, parent_gen, path, and HTML/SVG excerpts of kept cells."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -263,7 +264,8 @@ class FlashDesignGridMcpServer:
                             "description": "Cell keys to keep untouched (e.g. ['1A', '2B']).",
                         },
                         "instruction": {"type": "string", "description": "User keep-and-regenerate instruction."},
-                        "gen": {"type": "integer", "minimum": 1, "maximum": 9, "description": "Optional active generation (default latest)."},
+                        "gen": {"type": "integer", "minimum": 1, "maximum": 99, "description": "Optional active generation (default latest)."},
+                        "parent_gen": {"type": "integer", "minimum": 1, "maximum": 99, "description": "Optional explicit parent generation to branch from."},
                         "count": {"type": "integer", "minimum": 1, "maximum": 16, "description": "Optional slot count (1-16)."},
                     },
                     "required": ["keep_keys"],
@@ -337,7 +339,8 @@ class FlashDesignGridMcpServer:
                     "type": "object",
                     "properties": {
                         "message": {"type": "string"},
-                        "gen": {"type": "integer", "minimum": 1, "maximum": 9},
+                        "gen": {"type": "integer", "minimum": 1, "maximum": 99},
+                        "parent_gen": {"type": "integer", "minimum": 1, "maximum": 99},
                         "tags": {"type": "array", "items": {"type": "string"}},
                     },
                     "required": ["message"],
@@ -361,7 +364,7 @@ class FlashDesignGridMcpServer:
                         "gen": {
                             "type": "integer",
                             "minimum": 1,
-                            "maximum": 9,
+                            "maximum": 99,
                             "description": "Optional generation number to return previews for.",
                         },
                         "known_mtimes": {
@@ -439,14 +442,20 @@ class FlashDesignGridMcpServer:
     def _handle_stage_generation(self, args: dict[str, Any]) -> dict[str, Any]:
         srv = self.ensure_server()
         topic = str(args.get("topic") or "Parallel Design Exploration").strip()
-        gen = max(1, min(9, int(args.get("gen") or 1)))
+        gen = max(1, min(grid_server.MAX_GEN, int(args.get("gen") or 1)))
+        raw_parent = args.get("parent_gen")
+        explicit_parent: int | None = None
+        if raw_parent is not None and str(raw_parent).strip() != "":
+            pg_int = int(raw_parent)
+            if 1 <= pg_int < gen:
+                explicit_parent = pg_int
         artifact_type = "svg" if str(args.get("artifact_type") or "html").lower() == "svg" else "html"
         raw_targets = args.get("targets")
         if isinstance(raw_targets, list) and raw_targets:
             targets = [
                 str(k).strip().lstrip("@").upper()
                 for k in raw_targets
-                if grid_server.CELL_KEY_RE.match(str(k).strip().lstrip("@").upper())
+                if grid_server.parse_cell_key(k)
             ]
             count = len(targets)
         else:
@@ -469,13 +478,14 @@ class FlashDesignGridMcpServer:
             if gen > 1:
                 for t_key in targets:
                     manifest["briefs"].setdefault(t_key, {})
+            resolved_parent = explicit_parent if explicit_parent is not None else ((gen - 1) if gen > 1 else None)
             grid_server.ensure_generation_record(
                 manifest,
                 gen_num=gen,
                 slots=targets,
                 kept_keys=[],
                 target_keys=targets,
-                parent_gen=(gen - 1) if gen > 1 else None,
+                parent_gen=resolved_parent,
                 instruction=topic,
                 base_count=int(manifest.get("count") or count),
             )
@@ -491,12 +501,16 @@ class FlashDesignGridMcpServer:
         )
         srv.refresh_disk_fingerprint()
         srv._broadcast_state()
+        full_st = self._full_state()
+        gen_entry = next((g for g in full_st.get("generations") or [] if int(g.get("gen") or 0) == gen), {})
         ext = "svg" if artifact_type == "svg" else "html"
         target_paths = {t_key: str(self.workspace_dir / f"{t_key}.{ext}") for t_key in targets}
         out = {
             "mode": "generate",
             "topic": topic,
             "gen": gen,
+            "parent_gen": gen_entry.get("parent_gen"),
+            "path": list(gen_entry.get("path") or [gen]),
             "artifact_type": artifact_type,
             "watch_dir": str(self.workspace_dir),
             "targets": targets,
@@ -518,7 +532,7 @@ class FlashDesignGridMcpServer:
         keep_keys = [
             str(k).strip().lstrip("@").upper()
             for k in raw_keep
-            if grid_server.CELL_KEY_RE.match(str(k).strip().lstrip("@").upper())
+            if grid_server.parse_cell_key(k)
         ]
         if not keep_keys:
             return _tool_err("keep_keys must contain at least one valid cell key (e.g. 1A, 2B).")
@@ -533,12 +547,16 @@ class FlashDesignGridMcpServer:
                 "keep_keys": keep_keys,
                 "mode": "keep_and_regenerate",
                 "gen": args.get("gen"),
+                "parent_gen": args.get("parent_gen"),
                 "count": args.get("count"),
                 "message": instruction,
             },
             state,
             default_count=srv.default_count,
         )
+        if plan.get("mode") == "blocked":
+            return _tool_err(str(plan.get("notice") or f"Generation limit ({grid_server.MAX_GEN}) reached. Reset the grid to continue."))
+
         clean_keep = plan["keep"]
         targets = plan["targets"]
         target_gen = int(plan["target_gen"])
@@ -576,6 +594,7 @@ class FlashDesignGridMcpServer:
                     f"new card{'s' if len(targets) != 1 else ''}"
                 ),
                 backend_label="Antigravity",
+                staged_handoff=False,
             )
             if targets
             else srv.current_worker_status()
@@ -600,13 +619,21 @@ class FlashDesignGridMcpServer:
                 }
             )
 
+        updated_state = self._full_state()
+        target_entry = next(
+            (g for g in updated_state.get("generations") or [] if int(g.get("gen") or 0) == target_gen),
+            {},
+        )
+        target_path = list(target_entry.get("path") or [target_gen])
+
         art_ext = "svg" if str(manifest.get("artifact_type") or "html").lower() == "svg" else "html"
         target_paths = {t_key: str(self.workspace_dir / f"{t_key}.{art_ext}") for t_key in targets}
         out = {
             "mode": "keep_and_regenerate",
             "generation": target_gen,
             "target_gen": target_gen,
-            "parent_gen": parent_gen,
+            "parent_gen": target_entry.get("parent_gen", parent_gen),
+            "path": target_path,
             "count": len(slots),
             "slots": slots,
             "watch_dir": str(self.workspace_dir),
@@ -760,15 +787,32 @@ class FlashDesignGridMcpServer:
         msg = str(args.get("message") or "").strip()
         if not msg:
             return _tool_err("message must not be empty.")
-        payload = {
+        payload: dict[str, Any] = {
             "scope": f"All {srv.default_count}",
-            "gen": int(args.get("gen") or 1),
             "message": msg,
             "tags": list(args.get("tags") or []),
             "dispatch_mode": "now",
         }
-        grid_server.dispatch_reply(self.workspace_dir, payload, standalone=True)
-        plan = srv.resolve_reply_plan(payload)
+        raw_gen = args.get("gen")
+        if raw_gen is not None and str(raw_gen).strip() != "":
+            payload["gen"] = max(1, min(grid_server.MAX_GEN, int(raw_gen)))
+        raw_parent = args.get("parent_gen")
+        if raw_parent is not None and str(raw_parent).strip() != "":
+            payload["parent_gen"] = max(1, min(grid_server.MAX_GEN, int(raw_parent)))
+
+        pre_state = srv.current_state()
+        plan = grid_server.resolve_reply_plan(payload, pre_state, default_count=srv.default_count)
+        if plan.get("mode") == "blocked":
+            state = self._full_state()
+            state["plan"] = plan
+            return _tool_ok(str(plan.get("notice") or "Generation limit reached."), state)
+
+        dispatch_payload = dict(payload)
+        if "gen" not in dispatch_payload:
+            dispatch_payload["gen"] = int(pre_state.get("max_gen") or 1)
+        if plan["mode"] in ("keep_and_regenerate", "branch_all") and plan.get("parent_gen") is not None:
+            dispatch_payload.setdefault("parent_gen", plan.get("parent_gen"))
+        grid_server.dispatch_reply(self.workspace_dir, dispatch_payload, standalone=True)
         target_gen = int(plan.get("target_gen") or 1)
         plan_slots = list(plan.get("slots") or [])
         manifest_path = self.workspace_dir / "grid_manifest.json"
@@ -788,20 +832,21 @@ class FlashDesignGridMcpServer:
                     base_count=base_count,
                 )
                 manifest["status"] = "running" if plan["targets"] else "ready"
-            elif target_gen > 1 and plan["mode"] in ("generate", "regenerate_all"):
+            elif plan["mode"] in ("branch_all", "generate", "regenerate_all") and plan_slots:
                 manifest.setdefault("briefs", {})
                 for t_key in plan.get("targets") or []:
                     manifest["briefs"].setdefault(t_key, {})
                 grid_server.ensure_generation_record(
                     manifest,
                     gen_num=target_gen,
-                    slots=list(plan.get("targets") or []),
-                    kept_keys=[],
+                    slots=plan_slots,
+                    kept_keys=list(plan.get("keep") or []),
                     target_keys=list(plan.get("targets") or []),
                     parent_gen=plan.get("parent_gen"),
                     instruction=msg,
-                    base_count=max(1, min(16, int(manifest.get("count") or srv.default_count or 16))),
+                    base_count=max(1, min(16, int(manifest.get("count") or srv.default_count or len(plan_slots)))),
                 )
+                manifest["status"] = "running" if plan["targets"] else "ready"
             _atomic_write_json(manifest_path, manifest)
         worker_msg = ""
         if plan["mode"] == "keep_and_regenerate" and plan["targets"]:
@@ -809,6 +854,9 @@ class FlashDesignGridMcpServer:
                 f"Gen {target_gen} · {len(plan['keep'])} kept · generating {len(plan['targets'])} "
                 f"new card{'s' if len(plan['targets']) != 1 else ''}"
             )
+        elif plan["mode"] == "branch_all" and plan["targets"]:
+            pg = plan.get("parent_gen")
+            worker_msg = f"Gen {target_gen} from Gen {pg} · generating {len(plan['targets'])} cards"
         srv.stage_reply_workers(
             targets=plan["targets"],
             kept_keys=plan["keep"],
@@ -816,6 +864,7 @@ class FlashDesignGridMcpServer:
             message=worker_msg,
             phase="working",
             backend_label="Antigravity",
+            staged_handoff=True,
         )
         srv.refresh_disk_fingerprint()
         srv._broadcast_state()
@@ -913,7 +962,7 @@ class FlashDesignGridMcpServer:
         target_gen: int | None = None
         if raw_gen is not None and str(raw_gen).strip() != "":
             try:
-                target_gen = max(1, min(9, int(raw_gen)))
+                target_gen = max(1, min(grid_server.MAX_GEN, int(raw_gen)))
             except (TypeError, ValueError):
                 target_gen = None
 
