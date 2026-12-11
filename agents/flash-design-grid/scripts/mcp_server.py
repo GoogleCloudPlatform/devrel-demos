@@ -74,14 +74,14 @@ def _tool_err(message: str) -> dict[str, Any]:
 
 def _atomic_write_json(path: pathlib.Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.parent / f".{path.name}.{threading.get_ident()}.tmp"
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
 
 
 def _atomic_write_text(path: pathlib.Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.parent / f".{path.name}.{threading.get_ident()}.tmp"
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
     tmp.write_text(content, encoding="utf-8")
     tmp.replace(path)
 
@@ -236,9 +236,11 @@ class FlashDesignGridMcpServer:
                 "name": "stage_keep_and_regenerate",
                 "title": "Stage Keep and Regenerate",
                 "description": (
-                    "Lock kept cell keys (same-gen like 1A, 1B or cross-gen like 1A, 2B), immediately show "
-                    "spinners on all other slots in the active generation, and return kept cell HTML/SVG excerpts "
-                    "plus the exact list of target cell keys to generate."
+                    "Non-destructively spawn the next generation (Gen N+1) keeping keep_keys untouched "
+                    "in their original slot letters (e.g. keep 1A, 1B -> creates Gen 2 carrying 1A, 1B "
+                    "with emerald Kept badges and new targets 2C, 2D while leaving Gen 1 completely untouched "
+                    "on disk). Works across generations (e.g. keep 1A, 2D -> Gen 3 with 3B, 3C). "
+                    "Returns target_keys/targets, slots, generation, and HTML/SVG excerpts of kept cells."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -260,7 +262,7 @@ class FlashDesignGridMcpServer:
                 "name": "write_design_cell",
                 "title": "Write Design Cell",
                 "description": (
-                    "Atomically write HTML or SVG markup for a cell key (e.g. 1C), update grid_manifest.json, "
+                    "Atomically write HTML or SVG markup for a cell key (e.g. 1A, 2C, 3B), update grid_manifest.json, "
                     "clear that cell's spinner in live worker telemetry, and trigger SSE browser refresh."
                 ),
                 "inputSchema": {
@@ -380,14 +382,15 @@ class FlashDesignGridMcpServer:
         count = args.get("count")
         if topic or count is not None:
             manifest_path = self.workspace_dir / "grid_manifest.json"
-            manifest = grid_server._read_manifest(self.workspace_dir)
-            if topic:
-                manifest["topic"] = topic
-            if count is not None:
-                clamped = max(1, min(16, int(count)))
-                manifest["count"] = clamped
-                srv.default_count = clamped
-            _atomic_write_json(manifest_path, manifest)
+            with grid_server.manifest_file_lock(self.workspace_dir):
+                manifest = grid_server._read_manifest(self.workspace_dir)
+                if topic:
+                    manifest["topic"] = topic
+                if count is not None:
+                    clamped = max(1, min(16, int(count)))
+                    manifest["count"] = clamped
+                    srv.default_count = clamped
+                _atomic_write_json(manifest_path, manifest)
             srv._broadcast_state()
 
         state = self._full_state()
@@ -427,20 +430,31 @@ class FlashDesignGridMcpServer:
 
         srv.default_count = count if gen == 1 else srv.default_count
         manifest_path = self.workspace_dir / "grid_manifest.json"
-        manifest = grid_server._read_manifest(self.workspace_dir) if gen > 1 else {}
-        manifest.setdefault("briefs", {})
-        manifest.setdefault("revisions", {})
-        manifest.setdefault("cell_times_s", {})
-        manifest.setdefault("lineage_edges", [])
-        manifest["topic"] = topic
-        manifest["status"] = "running"
-        manifest["count"] = max(1, min(16, int(manifest.get("count") or count)))
-        manifest["artifact_type"] = artifact_type
-        manifest["kept_keys"] = []
-        if gen > 1:
-            for t_key in targets:
-                manifest["briefs"].setdefault(t_key, {})
-        _atomic_write_json(manifest_path, manifest)
+        with grid_server.manifest_file_lock(self.workspace_dir):
+            manifest = grid_server._read_manifest(self.workspace_dir) if gen > 1 else {}
+            manifest.setdefault("briefs", {})
+            manifest.setdefault("revisions", {})
+            manifest.setdefault("cell_times_s", {})
+            manifest.setdefault("lineage_edges", [])
+            manifest["topic"] = topic
+            manifest["status"] = "running"
+            manifest["count"] = max(1, min(16, int(manifest.get("count") or count)))
+            manifest["artifact_type"] = artifact_type
+            manifest["kept_keys"] = []
+            if gen > 1:
+                for t_key in targets:
+                    manifest["briefs"].setdefault(t_key, {})
+            grid_server.ensure_generation_record(
+                manifest,
+                gen_num=gen,
+                slots=targets,
+                kept_keys=[],
+                target_keys=targets,
+                parent_gen=(gen - 1) if gen > 1 else None,
+                instruction=topic,
+                base_count=int(manifest.get("count") or count),
+            )
+            _atomic_write_json(manifest_path, manifest)
 
         worker_snap = srv.stage_reply_workers(
             targets=targets,
@@ -495,20 +509,44 @@ class FlashDesignGridMcpServer:
         )
         clean_keep = plan["keep"]
         targets = plan["targets"]
+        target_gen = int(plan["target_gen"])
+        parent_gen = plan.get("parent_gen")
+        slots = list(plan.get("slots") or [])
 
         manifest_path = self.workspace_dir / "grid_manifest.json"
-        manifest = grid_server._read_manifest(self.workspace_dir)
-        manifest["status"] = "running"
-        manifest["kept_keys"] = clean_keep
-        _atomic_write_json(manifest_path, manifest)
+        with grid_server.manifest_file_lock(self.workspace_dir):
+            manifest = grid_server._read_manifest(self.workspace_dir)
+            manifest.setdefault("briefs", {})
+            manifest["status"] = "running" if targets else "ready"
+            manifest["kept_keys"] = clean_keep
+            base_count = max(1, min(16, int(manifest.get("count") or args.get("count") or srv.default_count or len(slots) or 4)))
+            if slots:
+                grid_server.ensure_generation_record(
+                    manifest,
+                    gen_num=target_gen,
+                    slots=slots,
+                    kept_keys=clean_keep,
+                    target_keys=targets,
+                    parent_gen=parent_gen,
+                    instruction=instruction,
+                    base_count=base_count,
+                )
+            _atomic_write_json(manifest_path, manifest)
 
-        worker_snap = srv.stage_reply_workers(
-            targets=targets,
-            kept_keys=clean_keep,
-            mode="keep_and_regenerate",
-            phase="working",
-            message=f"Keeping {', '.join('@' + k for k in clean_keep[:4])} · regenerating {len(targets)} cards",
-            backend_label="Antigravity",
+        worker_snap = (
+            srv.stage_reply_workers(
+                targets=targets,
+                kept_keys=clean_keep,
+                mode="keep_and_regenerate",
+                phase="working",
+                message=(
+                    f"Gen {target_gen} · {len(clean_keep)} kept · generating {len(targets)} "
+                    f"new card{'s' if len(targets) != 1 else ''}"
+                ),
+                backend_label="Antigravity",
+            )
+            if targets
+            else srv.current_worker_status()
         )
         srv._broadcast_state()
 
@@ -531,18 +569,27 @@ class FlashDesignGridMcpServer:
 
         out = {
             "mode": "keep_and_regenerate",
+            "generation": target_gen,
+            "target_gen": target_gen,
+            "parent_gen": parent_gen,
+            "count": len(slots),
+            "slots": slots,
             "keep_keys": clean_keep,
             "targets": targets,
-            "target_gen": plan["target_gen"],
+            "target_keys": targets,
             "instruction": instruction,
             "kept_cells": kept_cells,
             "live_url": srv.public_base_url,
             "worker_run": worker_snap,
         }
-        return _tool_ok(
-            f"Locked {', '.join(clean_keep)} and staged spinners on {len(targets)} targets: {', '.join(targets)}.",
-            out,
+        summary_msg = (
+            f"Staged Gen {target_gen} ({len(clean_keep)}/{len(slots)} ready, slots: {', '.join(slots)}). "
+            f"Left earlier generations untouched. Keep {', '.join(clean_keep)} as is and write "
+            f"new cell keys {', '.join(targets)} using write_design_cell."
+            if targets
+            else f"All {len(clean_keep)} slot(s) kept in Gen {target_gen}; unlock at least one slot to regenerate."
         )
+        return _tool_ok(summary_msg, out)
 
     def _handle_write_design_cell(self, args: dict[str, Any]) -> dict[str, Any]:
         srv = self.ensure_server()
@@ -569,30 +616,37 @@ class FlashDesignGridMcpServer:
                 pass
 
         manifest_path = self.workspace_dir / "grid_manifest.json"
-        manifest = grid_server._read_manifest(self.workspace_dir)
-        manifest.setdefault("briefs", {})
-        manifest.setdefault("revisions", {})
-        manifest.setdefault("cell_times_s", {})
-        manifest.setdefault("lineage_edges", [])
-        manifest.setdefault("topic", "Parallel Design Exploration")
-        manifest["artifact_type"] = art_type
+        with grid_server.manifest_file_lock(self.workspace_dir):
+            manifest = grid_server._read_manifest(self.workspace_dir)
+            manifest.setdefault("briefs", {})
+            manifest.setdefault("revisions", {})
+            manifest.setdefault("cell_times_s", {})
+            manifest.setdefault("lineage_edges", [])
+            manifest.setdefault("topic", "Parallel Design Exploration")
+            manifest["artifact_type"] = art_type
 
-        prev_brief = dict(manifest["briefs"].get(cell_key) or {})
-        prev_brief["name"] = name
-        if args.get("accent"):
-            prev_brief["accent"] = str(args["accent"]).strip()
-        if args.get("lineage"):
-            prev_brief["lineage"] = str(args["lineage"]).strip()
-        if args.get("parent"):
-            parent = str(args["parent"]).strip().lstrip("@").upper()
-            prev_brief["parent"] = parent
-            manifest["lineage_edges"].append({"from": parent, "to": cell_key, "lineage": prev_brief.get("lineage") or f"from {parent}"})
-        manifest["briefs"][cell_key] = prev_brief
-        manifest["revisions"][cell_key] = int(manifest["revisions"].get(cell_key) or 0) + 1
-        worker_snap = srv.mark_worker_cell_done(cell_key, step="Ready")
-        if worker_snap.get("phase") == "done":
-            manifest["status"] = "ready"
-        _atomic_write_json(manifest_path, manifest)
+            prev_brief = dict(manifest["briefs"].get(cell_key) or {})
+            prev_brief["name"] = name
+            if args.get("accent"):
+                prev_brief["accent"] = str(args["accent"]).strip()
+            if args.get("lineage"):
+                prev_brief["lineage"] = str(args["lineage"]).strip()
+            elif not prev_brief.get("lineage"):
+                cm = grid_server.CELL_KEY_RE.match(cell_key)
+                if cm:
+                    g_meta = (manifest.get("generations") or {}).get(cm.group(1))
+                    if isinstance(g_meta, dict) and g_meta.get("kept_keys"):
+                        prev_brief["lineage"] = f"inspired by {', '.join(g_meta['kept_keys'][:3])}"
+            if args.get("parent"):
+                parent = str(args["parent"]).strip().lstrip("@").upper()
+                prev_brief["parent"] = parent
+                manifest["lineage_edges"].append({"from": parent, "to": cell_key, "lineage": prev_brief.get("lineage") or f"from {parent}"})
+            manifest["briefs"][cell_key] = prev_brief
+            manifest["revisions"][cell_key] = int(manifest["revisions"].get(cell_key) or 0) + 1
+            worker_snap = srv.mark_worker_cell_done(cell_key, step="Ready")
+            if worker_snap.get("phase") == "done":
+                manifest["status"] = "ready"
+            _atomic_write_json(manifest_path, manifest)
         srv._broadcast_state()
 
         out = {
@@ -629,32 +683,33 @@ class FlashDesignGridMcpServer:
 
     def _handle_reset_grid(self, args: dict[str, Any]) -> dict[str, Any]:
         srv = self.ensure_server()
-        for entry in list(self.workspace_dir.iterdir()):
-            if entry.name == ".grid_server.json":
-                continue
-            if entry.is_dir():
-                shutil.rmtree(entry, ignore_errors=True)
-            else:
-                try:
-                    entry.unlink()
-                except OSError:
-                    pass
-        self._ack_reply_count = 0
+        with grid_server.manifest_file_lock(self.workspace_dir):
+            for entry in list(self.workspace_dir.iterdir()):
+                if entry.name in (".grid_server.json", ".grid_manifest.lock"):
+                    continue
+                if entry.is_dir():
+                    shutil.rmtree(entry, ignore_errors=True)
+                else:
+                    try:
+                        entry.unlink()
+                    except OSError:
+                        pass
+            self._ack_reply_count = 0
 
-        topic = str(args.get("topic") or "").strip()
-        count = args.get("count")
-        if count is not None:
-            srv.default_count = max(1, min(16, int(count)))
-        if topic or count is not None:
-            _atomic_write_json(
-                self.workspace_dir / "grid_manifest.json",
-                {
-                    "topic": topic or "Parallel Design Exploration",
-                    "count": srv.default_count,
-                    "status": "idle",
-                    "kept_keys": [],
-                },
-            )
+            topic = str(args.get("topic") or "").strip()
+            count = args.get("count")
+            if count is not None:
+                srv.default_count = max(1, min(16, int(count)))
+            if topic or count is not None:
+                _atomic_write_json(
+                    self.workspace_dir / "grid_manifest.json",
+                    {
+                        "topic": topic or "Parallel Design Exploration",
+                        "count": srv.default_count,
+                        "status": "idle",
+                        "kept_keys": [],
+                    },
+                )
         srv.apply_worker_event({"phase": "idle", "kept_keys": []})
         srv._broadcast_state()
         state = self._full_state()
@@ -674,21 +729,54 @@ class FlashDesignGridMcpServer:
         }
         grid_server.dispatch_reply(self.workspace_dir, payload, standalone=True)
         plan = srv.resolve_reply_plan(payload)
+        target_gen = int(plan.get("target_gen") or 1)
+        plan_slots = list(plan.get("slots") or [])
+        manifest_path = self.workspace_dir / "grid_manifest.json"
+        with grid_server.manifest_file_lock(self.workspace_dir):
+            manifest = grid_server._read_manifest(self.workspace_dir)
+            manifest["kept_keys"] = list(plan["keep"])
+            if plan["mode"] == "keep_and_regenerate" and plan_slots:
+                base_count = max(1, min(16, int(manifest.get("count") or srv.default_count or len(plan_slots))))
+                grid_server.ensure_generation_record(
+                    manifest,
+                    gen_num=target_gen,
+                    slots=plan_slots,
+                    kept_keys=plan["keep"],
+                    target_keys=plan["targets"],
+                    parent_gen=plan.get("parent_gen"),
+                    instruction=msg,
+                    base_count=base_count,
+                )
+                manifest["status"] = "running" if plan["targets"] else "ready"
+            elif target_gen > 1 and plan["mode"] in ("generate", "regenerate_all"):
+                manifest.setdefault("briefs", {})
+                for t_key in plan.get("targets") or []:
+                    manifest["briefs"].setdefault(t_key, {})
+                grid_server.ensure_generation_record(
+                    manifest,
+                    gen_num=target_gen,
+                    slots=list(plan.get("targets") or []),
+                    kept_keys=[],
+                    target_keys=list(plan.get("targets") or []),
+                    parent_gen=plan.get("parent_gen"),
+                    instruction=msg,
+                    base_count=max(1, min(16, int(manifest.get("count") or srv.default_count or 16))),
+                )
+            _atomic_write_json(manifest_path, manifest)
+        worker_msg = ""
+        if plan["mode"] == "keep_and_regenerate" and plan["targets"]:
+            worker_msg = (
+                f"Gen {target_gen} · {len(plan['keep'])} kept · generating {len(plan['targets'])} "
+                f"new card{'s' if len(plan['targets']) != 1 else ''}"
+            )
         srv.stage_reply_workers(
             targets=plan["targets"],
             kept_keys=plan["keep"],
             mode=plan["mode"],
+            message=worker_msg,
             phase="working",
             backend_label="Antigravity",
         )
-        manifest_path = self.workspace_dir / "grid_manifest.json"
-        manifest = grid_server._read_manifest(self.workspace_dir)
-        manifest["kept_keys"] = list(plan["keep"])
-        if int(plan.get("target_gen") or 1) > 1:
-            manifest.setdefault("briefs", {})
-            for t_key in plan.get("targets") or []:
-                manifest["briefs"].setdefault(t_key, {})
-        _atomic_write_json(manifest_path, manifest)
         srv._broadcast_state()
         state = self._full_state()
         state["plan"] = plan
@@ -732,6 +820,7 @@ class FlashDesignGridMcpServer:
 
         present_ready: set[str] = set()
         candidates: list[dict[str, Any]] = []
+        seen_candidates: set[str] = set()
         for g in state.get("generations") or []:
             g_num = int(g.get("gen") or 1)
             for cell in g.get("cells") or []:
@@ -739,7 +828,8 @@ class FlashDesignGridMcpServer:
                 if cell.get("status") != "ready" or not grid_server.CELL_KEY_RE.match(ck):
                     continue
                 present_ready.add(ck)
-                if target_gen is None or g_num == target_gen:
+                if (target_gen is None or g_num == target_gen) and ck not in seen_candidates:
+                    seen_candidates.add(ck)
                     candidates.append(cell)
 
         removed = sorted(k for k in known_tokens.keys() if k not in present_ready)

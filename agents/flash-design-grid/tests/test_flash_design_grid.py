@@ -297,7 +297,7 @@ class KeepAndRegenerateUnitTests(unittest.TestCase):
         self.assertEqual(plan_followup["keep"], [])
         self.assertEqual(plan_followup["targets"], [f"1{c}" for c in "ABCDEFGH"])
 
-        # 3. Same-gen auto-filled keep prompt -> keep 1A, 1B; target 1C..1P
+        # 3. Same-gen auto-filled keep prompt -> non-destructive Gen 2 carrying 1A, 1B and targeting 2C..2P
         ready_16 = self._make_state({1: 16}, ready=True)
         plan_keep_same = grid_server.resolve_reply_plan(
             {"message": "@1A @1B Keep these and give me more like them", "gen": 1, "count": 16},
@@ -305,25 +305,119 @@ class KeepAndRegenerateUnitTests(unittest.TestCase):
             default_count=16,
         )
         self.assertEqual(plan_keep_same["mode"], "keep_and_regenerate")
+        self.assertEqual(plan_keep_same["target_gen"], 2)
         self.assertEqual(plan_keep_same["keep"], ["1A", "1B"])
+        self.assertEqual(plan_keep_same["slots"][:4], ["1A", "1B", "2C", "2D"])
         self.assertNotIn("1A", plan_keep_same["targets"])
         self.assertNotIn("1B", plan_keep_same["targets"])
-        self.assertEqual(plan_keep_same["targets"], [f"1{c}" for c in "CDEFGHIJKLMNOP"])
+        self.assertEqual(plan_keep_same["targets"], [f"2{c}" for c in "CDEFGHIJKLMNOP"])
 
-        # 4. Cross-gen natural language without @ prefix -> keep 1A and 2B
-        multi_gen = self._make_state({1: 8, 2: 8}, ready=True)
+        # 4. Cross-gen natural language without @ prefix -> Gen 3 keeping 1A (slot A) and 2D (slot D)
+        gen2_state = {
+            "topic": "Test Topic",
+            "existing_ready_count": 6,
+            "generations": [
+                {
+                    "gen": 1,
+                    "count": 4,
+                    "ready_count": 4,
+                    "own_ready_count": 4,
+                    "slots": ["1A", "1B", "1C", "1D"],
+                    "cells": [{"key": k, "gen": 1, "origin_gen": 1, "status": "ready"} for k in ("1A", "1B", "1C", "1D")],
+                },
+                {
+                    "gen": 2,
+                    "count": 4,
+                    "ready_count": 4,
+                    "own_ready_count": 2,
+                    "kept_keys": ["1A", "1B"],
+                    "slots": ["1A", "1B", "2C", "2D"],
+                    "cells": [
+                        {"key": "1A", "gen": 2, "origin_gen": 1, "status": "ready", "kept": True},
+                        {"key": "1B", "gen": 2, "origin_gen": 1, "status": "ready", "kept": True},
+                        {"key": "2C", "gen": 2, "origin_gen": 2, "status": "ready", "kept": False},
+                        {"key": "2D", "gen": 2, "origin_gen": 2, "status": "ready", "kept": False},
+                    ],
+                },
+            ],
+        }
         plan_keep_cross = grid_server.resolve_reply_plan(
-            {"message": "keep 1A and 2B", "gen": 2, "count": 8},
-            multi_gen,
-            default_count=8,
+            {"message": "keep 1A and 2D", "gen": 2, "count": 4},
+            gen2_state,
+            default_count=4,
         )
         self.assertEqual(plan_keep_cross["mode"], "keep_and_regenerate")
-        self.assertEqual(plan_keep_cross["keep"], ["1A", "2B"])
-        self.assertNotIn("1A", plan_keep_cross["targets"])
-        self.assertNotIn("2B", plan_keep_cross["targets"])
-        self.assertEqual(plan_keep_cross["targets"], ["2A", "2C", "2D", "2E", "2F", "2G", "2H"])
+        self.assertEqual(plan_keep_cross["target_gen"], 3)
+        self.assertEqual(plan_keep_cross["keep"], ["1A", "2D"])
+        self.assertEqual(plan_keep_cross["slots"], ["1A", "3B", "3C", "2D"])
+        self.assertEqual(plan_keep_cross["targets"], ["3B", "3C"])
 
-        # 5. Targeted edit without keep intent -> revise ONLY 1B
+        # 4b. Round 4: keep 2D and 3C from Gen 3 -> Gen 4 with [4A, 4B, 3C, 2D]
+        gen3_state = {
+            "topic": "Test Topic",
+            "existing_ready_count": 8,
+            "generations": gen2_state["generations"]
+            + [
+                {
+                    "gen": 3,
+                    "count": 4,
+                    "ready_count": 4,
+                    "own_ready_count": 2,
+                    "kept_keys": ["1A", "2D"],
+                    "slots": ["1A", "3B", "3C", "2D"],
+                    "cells": [
+                        {"key": "1A", "gen": 3, "origin_gen": 1, "status": "ready", "kept": True},
+                        {"key": "3B", "gen": 3, "origin_gen": 3, "status": "ready", "kept": False},
+                        {"key": "3C", "gen": 3, "origin_gen": 3, "status": "ready", "kept": False},
+                        {"key": "2D", "gen": 3, "origin_gen": 2, "status": "ready", "kept": True},
+                    ],
+                }
+            ],
+        }
+        plan_gen4 = grid_server.resolve_reply_plan(
+            {"message": "@2D @3C Keep these and give me more like them", "gen": 3, "count": 4},
+            gen3_state,
+            default_count=4,
+        )
+        self.assertEqual(plan_gen4["mode"], "keep_and_regenerate")
+        self.assertEqual(plan_gen4["target_gen"], 4)
+        self.assertEqual(plan_gen4["keep"], ["2D", "3C"])
+        self.assertEqual(plan_gen4["slots"], ["4A", "4B", "3C", "2D"])
+        self.assertEqual(plan_gen4["targets"], ["4A", "4B"])
+
+        # 4c. Calling resolve_reply_plan again while Gen 2 is staged (0 own ready cells) reuses Gen 2
+        staged_gen2_state = {
+            "topic": "Test Topic",
+            "existing_ready_count": 4,
+            "generations": [
+                gen2_state["generations"][0],
+                {
+                    "gen": 2,
+                    "count": 4,
+                    "ready_count": 2,
+                    "own_ready_count": 0,
+                    "kept_keys": ["1A", "1B"],
+                    "parent_gen": 1,
+                    "slots": ["1A", "1B", "2C", "2D"],
+                    "cells": [
+                        {"key": "1A", "gen": 2, "origin_gen": 1, "status": "ready", "kept": True},
+                        {"key": "1B", "gen": 2, "origin_gen": 1, "status": "ready", "kept": True},
+                        {"key": "2C", "gen": 2, "origin_gen": 2, "status": "pending", "kept": False},
+                        {"key": "2D", "gen": 2, "origin_gen": 2, "status": "pending", "kept": False},
+                    ],
+                },
+            ],
+        }
+        plan_reuse = grid_server.resolve_reply_plan(
+            {"keep_keys": ["1A", "1B"], "mode": "keep_and_regenerate", "message": "Keep 1A and 1B", "count": 4},
+            staged_gen2_state,
+            default_count=4,
+        )
+        self.assertEqual(plan_reuse["target_gen"], 2)
+        self.assertEqual(plan_reuse["slots"], ["1A", "1B", "2C", "2D"])
+        self.assertEqual(plan_reuse["targets"], ["2C", "2D"])
+
+        # 5. Targeted edit without keep intent -> revise ONLY 1B in place
         plan_revise = grid_server.resolve_reply_plan(
             {"message": "@1B make button emerald", "gen": 1, "count": 8},
             ready_state,
@@ -332,6 +426,7 @@ class KeepAndRegenerateUnitTests(unittest.TestCase):
         self.assertEqual(plan_revise["mode"], "revise")
         self.assertEqual(plan_revise["keep"], [])
         self.assertEqual(plan_revise["targets"], ["1B"])
+        self.assertEqual(plan_revise["target_gen"], 1)
 
         # 6. Explicit keep_keys must NOT be polluted by target cells mentioned in instruction
         ready_4 = self._make_state({1: 4}, ready=True)
@@ -348,8 +443,9 @@ class KeepAndRegenerateUnitTests(unittest.TestCase):
         )
         self.assertEqual(plan_explicit_keep["mode"], "keep_and_regenerate")
         self.assertEqual(plan_explicit_keep["keep"], ["1A", "1B"])
-        self.assertEqual(plan_explicit_keep["targets"], ["1C", "1D"])
-        self.assertEqual(plan_explicit_keep["target_gen"], 1)
+        self.assertEqual(plan_explicit_keep["slots"], ["1A", "1B", "2C", "2D"])
+        self.assertEqual(plan_explicit_keep["targets"], ["2C", "2D"])
+        self.assertEqual(plan_explicit_keep["target_gen"], 2)
 
         # 7. Natural language keep-vs-target clause split
         plan_clause_split = grid_server.resolve_reply_plan(
@@ -363,7 +459,8 @@ class KeepAndRegenerateUnitTests(unittest.TestCase):
         )
         self.assertEqual(plan_clause_split["mode"], "keep_and_regenerate")
         self.assertEqual(plan_clause_split["keep"], ["1A", "1B"])
-        self.assertEqual(plan_clause_split["targets"], ["1C", "1D"])
+        self.assertEqual(plan_clause_split["slots"], ["1A", "1B", "2C", "2D"])
+        self.assertEqual(plan_clause_split["targets"], ["2C", "2D"])
 
         # 8. Keep-vs-target split with "rewrite" verb and earlier "for" in keep clause
         plan_rewrite_split = grid_server.resolve_reply_plan(
@@ -377,51 +474,152 @@ class KeepAndRegenerateUnitTests(unittest.TestCase):
         )
         self.assertEqual(plan_rewrite_split["mode"], "keep_and_regenerate")
         self.assertEqual(plan_rewrite_split["keep"], ["1A", "1B"])
-        self.assertEqual(plan_rewrite_split["targets"], ["1C", "1D"])
+        self.assertEqual(plan_rewrite_split["slots"], ["1A", "1B", "2C", "2D"])
+        self.assertEqual(plan_rewrite_split["targets"], ["2C", "2D"])
 
-    def test_regenerate_around_keepers_preserves_cross_gen_bytes(self) -> None:
+    def test_regenerate_around_keepers_preserves_gen1_and_spawns_gen2_gen3(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = pathlib.Path(tmp)
             backend = DeterministicFakeBackend(plan_delay_s=0.01, cell_delay_s=0.01)
 
+            # Round 1: Gen 1 (1A, 1B, 1C, 1D)
             run_grid.run_design_grid(
                 topic="Coffee bar",
                 out_dir=out_dir,
-                count=8,
+                count=4,
                 gen=1,
                 backend=backend,
             )
-            run_grid.run_design_grid(
-                topic="Coffee bar gen 2",
-                out_dir=out_dir,
-                count=8,
-                gen=2,
-                backend=backend,
+            gen1_hashes = {
+                k: hashlib.sha256((out_dir / f"{k}.html").read_bytes()).hexdigest()
+                for k in ("1A", "1B", "1C", "1D")
+            }
+
+            # Round 2: Keep 1A and 1B -> spawns Gen 2 with [1A, 1B, 2C, 2D], leaving 1C & 1D untouched!
+            st1 = grid_server.scan_workspace_state(out_dir, default_count=4)
+            plan2 = grid_server.resolve_reply_plan(
+                {"message": "keep 1A and 1B and explore warmer espresso tones", "gen": 1, "count": 4},
+                st1,
+                default_count=4,
             )
+            self.assertEqual(plan2["target_gen"], 2)
+            self.assertEqual(plan2["slots"], ["1A", "1B", "2C", "2D"])
+            self.assertEqual(plan2["targets"], ["2C", "2D"])
 
-            pre_1a = (out_dir / "1A.html").read_bytes()
-            pre_2b = (out_dir / "2B.html").read_bytes()
-            pre_2a = (out_dir / "2A.html").read_bytes()
-            pre_1a_sha = hashlib.sha256(pre_1a).hexdigest()
-            pre_2b_sha = hashlib.sha256(pre_2b).hexdigest()
-
-            res = run_grid.regenerate_around_keepers(
+            res2 = run_grid.regenerate_around_keepers(
                 out_dir=out_dir,
-                keep_keys=["1A", "2B"],
-                target_keys=["2A", "2C", "2D", "2E", "2F", "2G", "2H"],
-                instruction="keep 1A and 2B and explore warmer espresso tones",
+                keep_keys=plan2["keep"],
+                target_keys=plan2["targets"],
+                instruction=plan2["instruction"],
                 backend=backend,
+                target_gen=plan2["target_gen"],
+                slots=plan2["slots"],
+                parent_gen=plan2["parent_gen"],
             )
-            self.assertEqual(res["kept_keys"], ["1A", "2B"])
-            self.assertEqual(res["regenerated_cells"], ["2A", "2C", "2D", "2E", "2F", "2G", "2H"])
+            self.assertEqual(res2["generation"], 2)
+            self.assertEqual(res2["kept_keys"], ["1A", "1B"])
+            self.assertEqual(res2["regenerated_cells"], ["2C", "2D"])
+            self.assertEqual(res2["slots"], ["1A", "1B", "2C", "2D"])
 
-            # Kept files must be 100% byte-identical.
-            self.assertEqual(hashlib.sha256((out_dir / "1A.html").read_bytes()).hexdigest(), pre_1a_sha)
-            self.assertEqual(hashlib.sha256((out_dir / "2B.html").read_bytes()).hexdigest(), pre_2b_sha)
-            # Non-kept targets must be updated.
-            post_2a = (out_dir / "2A.html").read_bytes()
-            self.assertNotEqual(post_2a, pre_2a)
-            self.assertIn(b"warmer espresso tones", post_2a)
+            # ALL of Gen 1 (1A, 1B, 1C, 1D) must remain 100% byte-identical on disk!
+            for k, sha in gen1_hashes.items():
+                self.assertEqual(hashlib.sha256((out_dir / f"{k}.html").read_bytes()).hexdigest(), sha)
+            self.assertTrue((out_dir / "2C.html").is_file())
+            self.assertTrue((out_dir / "2D.html").is_file())
+            self.assertIn(b"warmer espresso tones", (out_dir / "2C.html").read_bytes())
+
+            # Round 3: Keep 1A and 2D -> spawns Gen 3 with [1A, 3B, 3C, 2D]
+            st2 = grid_server.scan_workspace_state(out_dir, default_count=4)
+            self.assertEqual([g["gen"] for g in st2["generations"]], [1, 2])
+            self.assertEqual([c["key"] for c in st2["generations"][1]["cells"]], ["1A", "1B", "2C", "2D"])
+            self.assertEqual(st2["generations"][1]["kept_keys"], ["1A", "1B"])
+
+            pre_2c_sha = hashlib.sha256((out_dir / "2C.html").read_bytes()).hexdigest()
+            pre_2d_sha = hashlib.sha256((out_dir / "2D.html").read_bytes()).hexdigest()
+            plan3 = grid_server.resolve_reply_plan(
+                {"message": "keep 1A and 2D and try Nordic minimalist layouts", "gen": 2, "count": 4},
+                st2,
+                default_count=4,
+            )
+            self.assertEqual(plan3["target_gen"], 3)
+            self.assertEqual(plan3["slots"], ["1A", "3B", "3C", "2D"])
+            self.assertEqual(plan3["targets"], ["3B", "3C"])
+
+            res3 = run_grid.regenerate_around_keepers(
+                out_dir=out_dir,
+                keep_keys=plan3["keep"],
+                target_keys=plan3["targets"],
+                instruction=plan3["instruction"],
+                backend=backend,
+                target_gen=plan3["target_gen"],
+                slots=plan3["slots"],
+                parent_gen=plan3["parent_gen"],
+            )
+            self.assertEqual(res3["generation"], 3)
+            self.assertEqual(res3["slots"], ["1A", "3B", "3C", "2D"])
+            self.assertEqual(res3["regenerated_cells"], ["3B", "3C"])
+
+            # Gen 1 (1A-1D) AND Gen 2 (2C, 2D) stay 100% byte-identical on disk!
+            for k, sha in gen1_hashes.items():
+                self.assertEqual(hashlib.sha256((out_dir / f"{k}.html").read_bytes()).hexdigest(), sha)
+            self.assertEqual(hashlib.sha256((out_dir / "2C.html").read_bytes()).hexdigest(), pre_2c_sha)
+            self.assertEqual(hashlib.sha256((out_dir / "2D.html").read_bytes()).hexdigest(), pre_2d_sha)
+            self.assertTrue((out_dir / "3B.html").is_file())
+            self.assertTrue((out_dir / "3C.html").is_file())
+
+    def test_concurrent_8way_write_design_cell_manifest_safety(self) -> None:
+        import concurrent.futures
+        import mcp_server
+
+        with tempfile.TemporaryDirectory() as tmp:
+            watch_dir = pathlib.Path(tmp)
+            server = mcp_server.FlashDesignGridMcpServer(workspace_dir=watch_dir, host="127.0.0.1", port=0, default_count=8)
+            try:
+                server.handle_request(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": "stage_generation", "arguments": {"topic": "Parallel Stress", "count": 8, "gen": 1}},
+                    }
+                )
+                keys = [f"1{ch}" for ch in "ABCDEFGH"]
+
+                def write_one(cid: str) -> dict[str, Any]:
+                    resp = server.handle_request(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": ord(cid[1]),
+                            "method": "tools/call",
+                            "params": {
+                                "name": "write_design_cell",
+                                "arguments": {
+                                    "cell_key": cid,
+                                    "name": f"Parallel Card {cid}",
+                                    "accent": "#3fb950",
+                                    "content": f"<!DOCTYPE html><html><body><h1>Card {cid}</h1></body></html>",
+                                },
+                            },
+                        }
+                    )
+                    assert resp is not None
+                    return resp["result"]
+
+                with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                    results = list(pool.map(write_one, keys))
+                for r in results:
+                    self.assertFalse(r.get("isError", False))
+
+                manifest = grid_server._read_manifest(watch_dir)
+                for cid in keys:
+                    self.assertTrue((watch_dir / f"{cid}.html").is_file())
+                    self.assertEqual(manifest["briefs"][cid]["name"], f"Parallel Card {cid}")
+                    self.assertEqual(manifest["revisions"][cid], 1)
+                state = server._full_state()
+                self.assertEqual(state["generations"][0]["ready_count"], 8)
+                self.assertEqual(state["worker_run"]["phase"], "done")
+            finally:
+                server.shutdown()
 
 
 class McpServerSubprocessTests(unittest.TestCase):
@@ -628,7 +826,7 @@ class McpServerSubprocessTests(unittest.TestCase):
                 self.assertEqual(list(prev_delta["result"]["structuredContent"]["previews"].keys()), ["1C"])
                 self.assertIn("Card 1C Updated", prev_delta["result"]["structuredContent"]["previews"]["1C"])
 
-                # 6. stage_keep_and_regenerate
+                # 6. stage_keep_and_regenerate -> spawns non-destructive Gen 2 with [1A, 1B, 2C, 2D]
                 keep_resp = send_rpc(
                     {
                         "jsonrpc": "2.0",
@@ -646,10 +844,31 @@ class McpServerSubprocessTests(unittest.TestCase):
                     }
                 )
                 keep_sc = keep_resp["result"]["structuredContent"]
+                self.assertEqual(keep_sc["generation"], 2)
+                self.assertEqual(keep_sc["target_gen"], 2)
                 self.assertEqual(keep_sc["keep_keys"], ["1A", "1B"])
-                self.assertEqual(keep_sc["targets"], ["1C", "1D"])
+                self.assertEqual(keep_sc["targets"], ["2C", "2D"])
+                self.assertEqual(keep_sc["target_keys"], ["2C", "2D"])
+                self.assertEqual(keep_sc["slots"], ["1A", "1B", "2C", "2D"])
                 self.assertEqual([c["key"] for c in keep_sc["kept_cells"]], ["1A", "1B"])
                 self.assertIn("Card 1A", keep_sc["kept_cells"][0]["excerpt"])
+
+                # 6b. app_get_previews(gen=2) returns carried-over 1A/1B even before 2C/2D are written
+                prev_gen2 = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 905,
+                        "method": "tools/call",
+                        "params": {"name": "app_get_previews", "arguments": {"gen": 2, "known_mtimes": {}}},
+                    }
+                )
+                prev_gen2_sc = prev_gen2["result"]["structuredContent"]
+                self.assertEqual(sorted(prev_gen2_sc["previews"].keys()), ["1A", "1B"])
+                gen2_meta = prev_gen2_sc["state"]["generations"][1]
+                self.assertEqual(gen2_meta["gen"], 2)
+                self.assertEqual(gen2_meta["ready_count"], 2)
+                self.assertEqual(gen2_meta["count"], 4)
+                self.assertEqual([c["key"] for c in gen2_meta["cells"]], ["1A", "1B", "2C", "2D"])
 
                 # 7. get_grid_state
                 state_resp = send_rpc(
@@ -787,50 +1006,39 @@ class PlaywrightBrowserE2ETests(unittest.TestCase):
                     self.assertIn("synthwave", (watch_dir / "1A.html").read_text(encoding="utf-8").lower())
                     self.assertIn("synthwave", (watch_dir / "1H.html").read_text(encoding="utf-8").lower())
 
-                    # --- Flow C: Click 2 cards to verify auto-fill, then cross-gen Keep 1A and 2B ---
+                    # --- Flow C: Click 1A & 1B -> non-destructive Gen 2 carrying 1A/1B + new 2C..2H ---
+                    gen1_hashes = {
+                        f"1{ch}": hashlib.sha256((watch_dir / f"1{ch}.html").read_bytes()).hexdigest()
+                        for ch in "ABCDEFGH"
+                    }
+                    page.evaluate("() => { window.__ref1A = document.querySelector('.tile[data-tile-key=\"1A\"] iframe.cell-iframe'); }")
                     page.click('.tile[data-tile-key="1A"]')
                     page.click('.tile[data-tile-key="1B"]')
                     auto_text = page.evaluate("() => document.getElementById('bottomPromptInput').value")
                     self.assertEqual(auto_text, "@1A @1B Keep these and give me more like them")
-                    # Clear selection before switching to multi-gen test
-                    page.click("#clearScopeBtn")
-
-                    # Generate Gen 2 (2A..2H) so both 1A and 2B exist on disk
-                    run_grid.run_design_grid(
-                        topic="Synthwave studio gen 2",
-                        out_dir=watch_dir,
-                        count=8,
-                        gen=2,
-                        backend=DeterministicFakeBackend(plan_delay_s=0.01, cell_delay_s=0.01),
-                    )
-                    page.wait_for_selector('.gen-tab[data-gen-idx="1"]', timeout=5000)
-                    page.click('.gen-tab[data-gen-idx="1"]')
-                    page.wait_for_selector('.tile[data-tile-key="2B"]', timeout=5000)
-
-                    pre_1a_sha = hashlib.sha256((watch_dir / "1A.html").read_bytes()).hexdigest()
-                    pre_2b_sha = hashlib.sha256((watch_dir / "2B.html").read_bytes()).hexdigest()
-                    pre_2a_sha = hashlib.sha256((watch_dir / "2A.html").read_bytes()).hexdigest()
-
-                    # Type natural language without @ prefix: "keep 1A and 2B and give me more like them"
-                    page.click("#bottomPromptInput")
-                    page.keyboard.type("keep 1A and 2B and give me more like them")
                     page.click("#sendReplyBtn")
 
                     # Verify IMMEDIATELY while runner is in flight:
-                    # 2B is kept (is-kept, ZERO spinner), while 2A and 2C..2H have visible spinner overlays!
-                    page.wait_for_selector('.tile[data-tile-key="2B"][data-kept="true"]', timeout=3000)
-                    page.wait_for_selector('.tile[data-tile-key="2A"][data-regenerating="true"] .tile-spinner', timeout=3000)
+                    # Auto-switched to Gen 2 with 1A/1B kept (ZERO spinner, same iframe node!), 2C..2H spinning!
+                    page.wait_for_selector('.gen-tab.active[data-gen-num="2"]', timeout=4000)
+                    page.wait_for_selector('.tile[data-tile-key="1A"][data-kept="true"]', timeout=4000)
+                    page.wait_for_selector('.tile[data-tile-key="1B"][data-kept="true"]', timeout=4000)
+                    page.wait_for_selector('.tile[data-tile-key="2C"][data-regenerating="true"] .tile-spinner', timeout=4000)
 
-                    kept_2b_spinners = page.locator('.tile[data-tile-key="2B"] .tile-regen-overlay').count()
-                    self.assertEqual(kept_2b_spinners, 0, "Kept card 2B must NOT show a spinner overlay")
-                    kept_2b_badge_visible = page.locator('.tile[data-tile-key="2B"] .kept-pill').is_visible()
-                    self.assertTrue(kept_2b_badge_visible, "Kept card 2B must show visible Kept badge")
+                    same_1a_iframe = page.evaluate(
+                        "() => window.__ref1A !== null && window.__ref1A === document.querySelector('.tile[data-tile-key=\"1A\"] iframe.cell-iframe')"
+                    )
+                    self.assertTrue(same_1a_iframe, "Kept 1A iframe must stay mounted in place across Gen 1 -> Gen 2 with zero reload")
 
-                    for other_key in ("2A", "2C", "2D", "2E", "2F", "2G", "2H"):
+                    for k_kept in ("1A", "1B"):
+                        self.assertEqual(page.locator(f'.tile[data-tile-key="{k_kept}"] .tile-regen-overlay').count(), 0)
+                        self.assertTrue(page.locator(f'.tile[data-tile-key="{k_kept}"] .kept-pill').is_visible())
+
+                    for other_key in ("2C", "2D", "2E", "2F", "2G", "2H"):
                         self.assertGreaterEqual(
                             page.locator(f'.tile[data-tile-key="{other_key}"] .tile-regen-overlay .tile-spinner').count(),
                             1,
-                            f"Non-kept card {other_key} should be spinning",
+                            f"New Gen 2 card {other_key} should be spinning",
                         )
 
                     # Header timing badge must reflect live in-flight progress (not stale previous timing)
@@ -842,19 +1050,39 @@ class PlaywrightBrowserE2ETests(unittest.TestCase):
                     # Capture 2x PNG desktop screenshot during live spinning state
                     page.screenshot(path=str(shot_dir / "fdg-public-desktop-spinning.png"), full_page=False)
 
-                    # Wait for keep-and-regenerate run to finish
+                    # Wait for Gen 2 keep-and-regenerate run to finish
                     page.wait_for_function(
                         "() => document.querySelectorAll('#designGrid .tile-regen-overlay').length === 0 && "
-                        "document.getElementById('agentStatusBar').dataset.phase === 'done'",
+                        "document.getElementById('agentStatusBar').dataset.phase === 'done' && "
+                        "document.querySelectorAll('#designGrid iframe.cell-iframe').length === 8",
                         timeout=15000,
                     )
                     timing_badge_done = page.locator("#splitTimingBadge").inner_text()
                     self.assertIn("Total:", timing_badge_done)
 
-                    # Verify kept files on disk are 100% unchanged and other cards updated
-                    self.assertEqual(hashlib.sha256((watch_dir / "1A.html").read_bytes()).hexdigest(), pre_1a_sha)
-                    self.assertEqual(hashlib.sha256((watch_dir / "2B.html").read_bytes()).hexdigest(), pre_2b_sha)
-                    self.assertNotEqual(hashlib.sha256((watch_dir / "2A.html").read_bytes()).hexdigest(), pre_2a_sha)
+                    # ALL 8 Gen 1 files on disk (including 1C..1H!) must remain 100% byte-identical!
+                    for k_g1, sha_g1 in gen1_hashes.items():
+                        self.assertEqual(hashlib.sha256((watch_dir / f"{k_g1}.html").read_bytes()).hexdigest(), sha_g1)
+                    for k_g2 in ("2C", "2D", "2E", "2F", "2G", "2H"):
+                        self.assertTrue((watch_dir / f"{k_g2}.html").is_file())
+
+                    # Flow D: Cross-gen keep 1A and 2D -> spawns Gen 3 keeping 1A (slot A) and 2D (slot D)
+                    pre_2d_sha = hashlib.sha256((watch_dir / "2D.html").read_bytes()).hexdigest()
+                    page.click("#bottomPromptInput")
+                    page.keyboard.type("keep 1A and 2D and give me more like them")
+                    page.click("#sendReplyBtn")
+                    page.wait_for_selector('.gen-tab.active[data-gen-num="3"]', timeout=4000)
+                    page.wait_for_selector('.tile[data-tile-key="1A"][data-kept="true"]', timeout=4000)
+                    page.wait_for_selector('.tile[data-tile-key="2D"][data-kept="true"]', timeout=4000)
+                    page.wait_for_selector('.tile[data-tile-key="3B"][data-regenerating="true"] .tile-spinner', timeout=4000)
+                    page.wait_for_function(
+                        "() => document.querySelectorAll('#designGrid .tile-regen-overlay').length === 0 && "
+                        "document.getElementById('agentStatusBar').dataset.phase === 'done'",
+                        timeout=15000,
+                    )
+                    self.assertEqual(hashlib.sha256((watch_dir / "2D.html").read_bytes()).hexdigest(), pre_2d_sha)
+                    self.assertTrue((watch_dir / "3B.html").is_file())
+                    self.assertTrue((watch_dir / "3C.html").is_file())
 
                     # Capture 2x PNG desktop screenshot after completion
                     page.screenshot(path=str(shot_dir / "fdg-public-desktop-done.png"), full_page=False)
@@ -866,9 +1094,9 @@ class PlaywrightBrowserE2ETests(unittest.TestCase):
                     mpage.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
                     mpage.on("pageerror", lambda err: page_errors.append(str(err)))
                     mpage.goto(base_url, wait_until="networkidle")
-                    mpage.wait_for_selector('.gen-tab[data-gen-idx="1"]', timeout=5000)
-                    mpage.click('.gen-tab[data-gen-idx="1"]')
-                    mpage.wait_for_selector('.tile[data-tile-key="2B"]', timeout=5000)
+                    mpage.wait_for_selector('.gen-tab[data-gen-num="2"]', timeout=5000)
+                    mpage.click('.gen-tab[data-gen-num="2"]')
+                    mpage.wait_for_selector('.tile[data-tile-key="2C"]', timeout=5000)
 
                     # Initial hydration must not flash completed cards with .is-just-done
                     just_done_on_load = mpage.locator("#designGrid .tile.is-just-done").count()
@@ -1178,7 +1406,16 @@ window.__mountApp = function(docHtml) {
                     )
                     app_frame.locator("#promptInput").fill("")
 
-                    # (f) Click 1A and 1B to keep them -> emits ui/update-model-context -> Send -> spinners on 1C & 1D
+                    # (f) Round 2 (Side pane Send): Keep 1A and 1B -> spawns Gen 2 (2/4, 2 kept) with [1A, 1B, 2C, 2D]
+                    # leaving Gen 1 (1A..1D) 100% untouched on disk AND preserving 1A's iframe DOM node (zero flicker)!
+                    gen1_hashes = {
+                        k: hashlib.sha256((watch_dir / f"{k}.html").read_bytes()).hexdigest()
+                        for k in ("1A", "1B", "1C", "1D")
+                    }
+                    app_child.evaluate(
+                        "() => { window.__ref1A = document.querySelector('.card[data-card-key=\"1A\"] iframe.card-iframe'); }"
+                    )
+
                     app_frame.locator('.card[data-card-key="1A"]').click()
                     app_frame.locator('.card[data-card-key="1B"]').click()
                     self.assertEqual(
@@ -1193,14 +1430,27 @@ window.__mountApp = function(docHtml) {
                     self.assertEqual(last_ctx_labels, ["@1A", "@1B"])
 
                     app_frame.locator("#sendBtn").click()
+                    app_frame.locator('.gen-btn.active[data-gen-num="2"]').filter(has_text="Gen 2 (2/4)").wait_for(
+                        state="visible", timeout=4000
+                    )
+                    app_frame.locator('.gen-btn.active[data-gen-num="2"] .gen-kept-tag').filter(has_text="2 kept").wait_for(
+                        state="visible", timeout=4000
+                    )
                     app_frame.locator('.card[data-card-key="1A"][data-kept="true"]').wait_for(timeout=4000)
                     app_frame.locator('.card[data-card-key="1B"][data-kept="true"]').wait_for(timeout=4000)
-                    app_frame.locator('.card[data-card-key="1C"][data-regenerating="true"] .card-spinner').wait_for(state="visible", timeout=4000)
-                    app_frame.locator('.card[data-card-key="1D"][data-regenerating="true"] .card-spinner').wait_for(state="visible", timeout=4000)
+                    app_frame.locator('.card[data-card-key="2C"][data-regenerating="true"] .card-spinner').wait_for(state="visible", timeout=4000)
+                    app_frame.locator('.card[data-card-key="2D"][data-regenerating="true"] .card-spinner').wait_for(state="visible", timeout=4000)
                     self.assertEqual(app_frame.locator('.card[data-card-key="1A"] .card-regen-overlay').count(), 0)
                     self.assertEqual(app_frame.locator('.card[data-card-key="1B"] .card-regen-overlay').count(), 0)
                     self.assertEqual(app_frame.locator('.card[data-card-key="1A"] .card-badge').inner_text(), "Kept")
                     self.assertEqual(app_frame.locator('.card[data-card-key="1B"] .card-badge').inner_text(), "Kept")
+
+                    # Anti-flicker guarantee: 1A's <iframe srcdoc> node stayed identical with renderCount === "1"
+                    same_1a_iframe = app_child.evaluate(
+                        "() => { const cur = document.querySelector('.card[data-card-key=\"1A\"] iframe.card-iframe'); "
+                        "return cur !== null && cur === window.__ref1A && cur.dataset.renderCount === '1'; }"
+                    )
+                    self.assertTrue(same_1a_iframe, "1A iframe must stay mounted in place without reloading on Gen 1 -> Gen 2")
 
                     # Wait for ui/message completion notice
                     app_frame.locator("#noticeText").filter(has_text="Sent to chat").wait_for(state="visible", timeout=4000)
@@ -1211,112 +1461,230 @@ window.__mountApp = function(docHtml) {
                         sent_msg["content"],
                         [{"type": "text", "text": "@1A @1B Keep these and give me more like them"}],
                     )
-                    self.assertEqual(app_frame.locator("#noticeText").inner_text(), "Sent to chat")
                     self.assertIn("app_submit_reply", host_events["tool_calls"])
 
                     page.screenshot(path=str(shot_dir / "fdg-sidepane-spinning.png"), full_page=False)
 
-                    # (g) Live auto-poll updates 1C visually and clears its spinner when write_design_cell writes it
-                    server.handle_request(
+                    # Chat agent executes stage_keep_and_regenerate -> must REUSE staged Gen 2 (not jump to Gen 3!)
+                    stage_g2 = server.handle_request(
                         {
                             "jsonrpc": "2.0",
-                            "id": 99,
+                            "id": 98,
                             "method": "tools/call",
                             "params": {
-                                "name": "write_design_cell",
-                                "arguments": {
-                                    "cell_key": "1C",
-                                    "name": "Velvet Crema 1C",
-                                    "accent": "#3fb950",
-                                    "content": (
-                                        "<!DOCTYPE html><html><body style='background:#081611;color:#e6edf3;"
-                                        "font-family:sans-serif;padding:48px'><h1>Velvet Crema Live Update</h1></body></html>"
-                                    ),
-                                },
+                                "name": "stage_keep_and_regenerate",
+                                "arguments": {"keep_keys": ["1A", "1B"], "instruction": "More warm editorial options"},
                             },
                         }
                     )
-                    updated_1c_inner = app_frame.frame_locator('.card[data-card-key="1C"] iframe.card-iframe').locator("h1")
-                    updated_1c_inner.filter(has_text="Velvet Crema Live Update").wait_for(state="visible", timeout=5000)
-                    self.assertEqual(app_frame.locator('.card[data-card-key="1C"] .card-regen-overlay').count(), 0)
+                    assert stage_g2 is not None
+                    stage_g2_sc = stage_g2["result"]["structuredContent"]
+                    self.assertEqual(stage_g2_sc["generation"], 2)
+                    self.assertEqual(stage_g2_sc["slots"], ["1A", "1B", "2C", "2D"])
+                    self.assertEqual(stage_g2_sc["target_keys"], ["2C", "2D"])
 
-                    # (g2) True Gen 2 creation + auto-switch tab + cross-gen keep 1A and 2B
-                    server.handle_request(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": 101,
-                            "method": "tools/call",
-                            "params": {
-                                "name": "stage_generation",
-                                "arguments": {"topic": "Artisan Espresso Lab", "count": 4, "gen": 2},
-                            },
-                        }
-                    )
-                    app_frame.locator(".gen-btn", has_text="Gen 2").wait_for(state="visible", timeout=5000)
-                    for gid in ("2A", "2B", "2C", "2D"):
+                    # (g) Write 2C and 2D -> Gen 2 becomes (4/4) while Gen 1 stays (4/4) completely untouched!
+                    for gid, title, bg in (
+                        ("2C", "Velvet Crema 2C", "#081611"),
+                        ("2D", "Copper Roast 2D", "#1b100c"),
+                    ):
                         server.handle_request(
                             {
                                 "jsonrpc": "2.0",
-                                "id": 110 + ord(gid[1]),
+                                "id": 99 + ord(gid[1]),
                                 "method": "tools/call",
                                 "params": {
                                     "name": "write_design_cell",
                                     "arguments": {
                                         "cell_key": gid,
-                                        "name": f"Derived {gid}",
-                                        "lineage": "inspired by 1A",
-                                        "content": f"<!DOCTYPE html><html><body style='background:#0d1a26;color:#e6edf3;padding:48px'><h1>Gen2 {gid}</h1></body></html>",
+                                        "name": title,
+                                        "accent": "#3fb950",
+                                        "content": (
+                                            f"<!DOCTYPE html><html><body style='background:{bg};color:#e6edf3;"
+                                            f"font-family:sans-serif;padding:48px'><h1>{title} Live</h1></body></html>"
+                                        ),
                                     },
                                 },
                             }
                         )
-                    app_frame.locator(".gen-btn.active", has_text="Gen 2 (4/4)").wait_for(state="visible", timeout=6000)
-                    g2_inner = app_frame.frame_locator('.card[data-card-key="2B"] iframe.card-iframe').locator("h1")
-                    g2_inner.filter(has_text="Gen2 2B").wait_for(state="visible", timeout=6000)
+                    app_frame.locator('.gen-btn.active[data-gen-num="2"]').filter(has_text="Gen 2 (4/4)").wait_for(
+                        state="visible", timeout=6000
+                    )
+                    app_frame.frame_locator('.card[data-card-key="2C"] iframe.card-iframe').locator("h1").filter(
+                        has_text="Velvet Crema 2C Live"
+                    ).wait_for(state="visible", timeout=5000)
+                    self.assertEqual(app_frame.locator('.card[data-card-key="2C"] .card-regen-overlay').count(), 0)
+                    self.assertEqual(app_frame.locator('.card[data-card-key="2D"] .card-regen-overlay').count(), 0)
 
-                    # Cross-gen keep: tag 1A on Gen 1, switch to Gen 2, tag 2B, Send -> 2B kept, 2A/2C/2D spinning
-                    # Rewrite 1C once more to verify revision counter badge ("rev 2") displays on revised cards
-                    app_frame.locator(".gen-btn", has_text="Gen 1").click()
+                    # Verify 1A iframe STILL stayed untouched after poll ticks & Gen 2 completion
+                    same_1a_after_poll = app_child.evaluate(
+                        "() => { const cur = document.querySelector('.card[data-card-key=\"1A\"] iframe.card-iframe'); "
+                        "return cur !== null && cur === window.__ref1A && cur.dataset.renderCount === '1'; }"
+                    )
+                    self.assertTrue(same_1a_after_poll, "1A iframe must never reload during polling ticks")
+
+                    # Verify ALL Gen 1 files (1A, 1B, 1C, 1D) are byte-identical on disk and viewable in Gen 1 tab
+                    for k_g1, sha_g1 in gen1_hashes.items():
+                        self.assertEqual(hashlib.sha256((watch_dir / f"{k_g1}.html").read_bytes()).hexdigest(), sha_g1)
+                    app_frame.locator('.gen-btn[data-gen-num="1"]').click()
+                    app_frame.locator('.card[data-card-key="1C"] iframe.card-iframe').wait_for(state="visible", timeout=4000)
+                    orig_1c_pill = app_frame.frame_locator('.card[data-card-key="1C"] iframe.card-iframe').locator(".pill").inner_text(timeout=4000)
+                    self.assertIn("1C", orig_1c_pill)
+                    # Lightbox works on original Gen 1 1C too
+                    app_frame.locator('.card[data-card-key="1C"] .card-zoom-btn').click()
+                    self.assertEqual(app_frame.locator("#lbKey").inner_text(), "1C")
+                    app_frame.locator("#lbCloseBtn").click()
+                    app_frame.locator('.gen-btn[data-gen-num="2"]').click()
+                    app_frame.locator('.card[data-card-key="2D"] iframe.card-iframe').wait_for(state="visible", timeout=4000)
+
+                    # (g2) Round 3 (Main chat directly): keep 1A and 2D -> spawns Gen 3 with [1A, 3B, 3C, 2D]
+                    pre_2c_sha = hashlib.sha256((watch_dir / "2C.html").read_bytes()).hexdigest()
+                    pre_2d_sha = hashlib.sha256((watch_dir / "2D.html").read_bytes()).hexdigest()
+                    stage_g3 = server.handle_request(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": 201,
+                            "method": "tools/call",
+                            "params": {
+                                "name": "stage_keep_and_regenerate",
+                                "arguments": {"keep_keys": ["1A", "2D"], "instruction": "Keep 1A and 2D, try Nordic styles"},
+                            },
+                        }
+                    )
+                    assert stage_g3 is not None
+                    stage_g3_sc = stage_g3["result"]["structuredContent"]
+                    self.assertEqual(stage_g3_sc["generation"], 3)
+                    self.assertEqual(stage_g3_sc["slots"], ["1A", "3B", "3C", "2D"])
+                    self.assertEqual(stage_g3_sc["target_keys"], ["3B", "3C"])
+
+                    app_frame.locator('.gen-btn.active[data-gen-num="3"]').filter(has_text="Gen 3 (2/4)").wait_for(
+                        state="visible", timeout=6000
+                    )
+                    app_frame.locator('.card[data-card-key="1A"][data-kept="true"]').wait_for(timeout=4000)
+                    app_frame.locator('.card[data-card-key="2D"][data-kept="true"]').wait_for(timeout=4000)
+                    app_frame.locator('.card[data-card-key="3B"][data-regenerating="true"] .card-spinner').wait_for(state="visible", timeout=4000)
+                    app_frame.locator('.card[data-card-key="3C"][data-regenerating="true"] .card-spinner').wait_for(state="visible", timeout=4000)
+                    for gid, title in (("3B", "Nordic Frost 3B"), ("3C", "Slate Mono 3C")):
+                        server.handle_request(
+                            {
+                                "jsonrpc": "2.0",
+                                "id": 210 + ord(gid[1]),
+                                "method": "tools/call",
+                                "params": {
+                                    "name": "write_design_cell",
+                                    "arguments": {
+                                        "cell_key": gid,
+                                        "name": title,
+                                        "content": f"<!DOCTYPE html><html><body style='background:#0d1a26;color:#e6edf3;padding:48px'><h1>{title}</h1></body></html>",
+                                    },
+                                },
+                            }
+                        )
+                    app_frame.locator('.gen-btn.active[data-gen-num="3"]').filter(has_text="Gen 3 (4/4)").wait_for(
+                        state="visible", timeout=6000
+                    )
+
+                    # (g3) Round 4 (Side pane Send on Gen 3): click 2D and 3C -> Send -> spawns Gen 4 with [4A, 4B, 3C, 2D]
+                    pre_3b_sha = hashlib.sha256((watch_dir / "3B.html").read_bytes()).hexdigest()
+                    pre_3c_sha = hashlib.sha256((watch_dir / "3C.html").read_bytes()).hexdigest()
+                    app_frame.locator('.card[data-card-key="2D"]').click()
+                    app_frame.locator('.card[data-card-key="3C"]').click()
+                    self.assertEqual(
+                        app_frame.locator("#promptInput").input_value(),
+                        "@2D @3C Keep these and give me more like them",
+                    )
+                    app_frame.locator("#sendBtn").click()
+                    app_frame.locator('.gen-btn.active[data-gen-num="4"]').filter(has_text="Gen 4 (2/4)").wait_for(
+                        state="visible", timeout=4000
+                    )
+                    app_frame.locator('.card[data-card-key="4A"][data-regenerating="true"] .card-spinner').wait_for(state="visible", timeout=4000)
+                    app_frame.locator('.card[data-card-key="4B"][data-regenerating="true"] .card-spinner').wait_for(state="visible", timeout=4000)
+                    app_frame.locator('.card[data-card-key="3C"][data-kept="true"]').wait_for(timeout=4000)
+                    app_frame.locator('.card[data-card-key="2D"][data-kept="true"]').wait_for(timeout=4000)
+
+                    # Chat agent calls stage_keep_and_regenerate -> reuses Gen 4, writes 4A & 4B
+                    stage_g4 = server.handle_request(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": 220,
+                            "method": "tools/call",
+                            "params": {
+                                "name": "stage_keep_and_regenerate",
+                                "arguments": {"keep_keys": ["2D", "3C"], "instruction": "Final polish"},
+                            },
+                        }
+                    )
+                    assert stage_g4 is not None
+                    self.assertEqual(stage_g4["result"]["structuredContent"]["generation"], 4)
+                    self.assertEqual(stage_g4["result"]["structuredContent"]["slots"], ["4A", "4B", "3C", "2D"])
+                    self.assertEqual(stage_g4["result"]["structuredContent"]["target_keys"], ["4A", "4B"])
+                    for gid, title in (("4A", "Espresso Gold 4A"), ("4B", "Warm Linen 4B")):
+                        server.handle_request(
+                            {
+                                "jsonrpc": "2.0",
+                                "id": 225 + ord(gid[1]),
+                                "method": "tools/call",
+                                "params": {
+                                    "name": "write_design_cell",
+                                    "arguments": {
+                                        "cell_key": gid,
+                                        "name": title,
+                                        "content": f"<!DOCTYPE html><html><body style='background:#15110d;color:#f6f1e8;padding:48px'><h1>{title}</h1></body></html>",
+                                    },
+                                },
+                            }
+                        )
+                    app_frame.locator('.gen-btn.active[data-gen-num="4"]').filter(has_text="Gen 4 (4/4)").wait_for(
+                        state="visible", timeout=6000
+                    )
+
+                    # Verify all 4 tabs show exact slot orders and ZERO drift on disk across Gen 1..4!
+                    expected_by_gen = {
+                        1: ["1A", "1B", "1C", "1D"],
+                        2: ["1A", "1B", "2C", "2D"],
+                        3: ["1A", "3B", "3C", "2D"],
+                        4: ["4A", "4B", "3C", "2D"],
+                    }
+                    for gnum, exp_keys in expected_by_gen.items():
+                        app_frame.locator(f'.gen-btn[data-gen-num="{gnum}"]').click()
+                        actual_keys = app_child.evaluate(
+                            "() => Array.from(document.querySelectorAll('#cardGrid .card')).map(el => el.dataset.cardKey)"
+                        )
+                        self.assertEqual(actual_keys, exp_keys, f"Gen {gnum} slot mismatch")
+
+                    for k_g1, sha_g1 in gen1_hashes.items():
+                        self.assertEqual(hashlib.sha256((watch_dir / f"{k_g1}.html").read_bytes()).hexdigest(), sha_g1)
+                    self.assertEqual(hashlib.sha256((watch_dir / "2C.html").read_bytes()).hexdigest(), pre_2c_sha)
+                    self.assertEqual(hashlib.sha256((watch_dir / "2D.html").read_bytes()).hexdigest(), pre_2d_sha)
+                    self.assertEqual(hashlib.sha256((watch_dir / "3B.html").read_bytes()).hexdigest(), pre_3b_sha)
+                    self.assertEqual(hashlib.sha256((watch_dir / "3C.html").read_bytes()).hexdigest(), pre_3c_sha)
+
+                    # Targeted single-card revision updates 2C in place (rev 2) without spawning Gen 5
+                    app_frame.locator('.gen-btn[data-gen-num="2"]').click()
                     server.handle_request(
                         {
                             "jsonrpc": "2.0",
-                            "id": 100,
+                            "id": 240,
                             "method": "tools/call",
                             "params": {
                                 "name": "write_design_cell",
                                 "arguments": {
-                                    "cell_key": "1C",
-                                    "name": "Velvet Crema 1C v2",
+                                    "cell_key": "2C",
+                                    "name": "Velvet Crema 2C v2",
                                     "content": "<!DOCTYPE html><html><body style='background:#081611;color:#e6edf3;padding:48px'><h1>Velvet Crema Rev 2</h1></body></html>",
                                 },
                             },
                         }
                     )
                     app_frame.locator("#refreshBtn").click()
-                    app_frame.locator('.card[data-card-key="1C"] .card-meta').filter(has_text="rev 2").wait_for(
+                    app_frame.locator('.card[data-card-key="2C"] .card-meta').filter(has_text="rev 2").wait_for(
                         state="visible", timeout=4000
                     )
-                    app_frame.locator('.card[data-card-key="1A"]').click()
-                    app_frame.locator(".gen-btn", has_text="Gen 2").click()
-                    app_frame.locator('.card[data-card-key="2B"]').click()
-                    self.assertEqual(
-                        app_frame.locator("#promptInput").input_value(),
-                        "@1A @2B Keep these and give me more like them",
-                    )
-                    app_frame.locator("#sendBtn").click()
-                    app_frame.locator('.card[data-card-key="2B"][data-kept="true"]').wait_for(timeout=4000)
-                    self.assertEqual(app_frame.locator('.card[data-card-key="2B"] .card-regen-overlay').count(), 0)
-                    for other_g2 in ("2A", "2C", "2D"):
-                        app_frame.locator(f'.card[data-card-key="{other_g2}"][data-regenerating="true"] .card-spinner').wait_for(
-                            state="visible", timeout=4000
-                        )
-                    app_frame.locator(".gen-btn", has_text="Gen 1").click()
-                    app_frame.locator('.card[data-card-key="1A"][data-kept="true"]').wait_for(timeout=4000)
-                    self.assertEqual(app_frame.locator('.card[data-card-key="1A"] .card-regen-overlay').count(), 0)
+                    self.assertEqual(app_frame.locator(".gen-btn").count(), 4)
 
                     # (h) Check {isError: true} from ui/message shows error notice (does NOT claim "Sent to chat")
                     host_events["force_message_error"] = True
-                    app_frame.locator("#promptInput").fill("@1D make border emerald")
+                    app_frame.locator("#promptInput").fill("@2D make border emerald")
                     app_frame.locator("#sendBtn").click()
                     app_frame.locator("#noticeText.err").wait_for(state="visible", timeout=4000)
                     self.assertNotIn("Sent to chat", app_frame.locator("#noticeText").inner_text())

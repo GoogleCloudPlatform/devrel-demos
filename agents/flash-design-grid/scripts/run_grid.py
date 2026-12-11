@@ -1534,6 +1534,7 @@ def run_design_grid(
         "effort": {"planner": p_eff, "builder": b_eff},
         "conversation_id": conversation_id or existing_manifest.get("conversation_id") or "",
         "kept_keys": [],
+        "generations": dict(existing_manifest.get("generations") or {}) if gen > 1 else {},
         "briefs": dict(existing_manifest.get("briefs") or {}),
         "revisions": dict(existing_manifest.get("revisions") or {}),
         "cell_times_s": dict(existing_manifest.get("cell_times_s") or {}),
@@ -1541,6 +1542,16 @@ def run_design_grid(
         "lineage_edges": list(existing_manifest.get("lineage_edges") or []),
         "timing": {"workers": num_workers},
     }
+    grid_server.ensure_generation_record(
+        manifest,
+        gen_num=gen,
+        slots=expected_ids,
+        kept_keys=[],
+        target_keys=expected_ids,
+        parent_gen=(gen - 1) if gen > 1 else None,
+        instruction=topic,
+        base_count=existing_manifest.get("count", clamped_count) if gen > 1 else clamped_count,
+    )
     _atomic_write_json(manifest_path, manifest)
 
     adapter = resolve_backend_adapter(
@@ -1783,6 +1794,9 @@ def regenerate_around_keepers(
     run_id: str = "",
     export_snapshot: pathlib.Path | None = None,
     live_url: str = "",
+    target_gen: int | None = None,
+    slots: list[str] | None = None,
+    parent_gen: int | None = None,
 ) -> dict[str, Any]:
     """Preserve `keep_keys` untouched on disk and regenerate `target_keys` inspired by them."""
     eff_cfg = resolve_effort_config(effort=effort, planner_effort=planner_effort, builder_effort=builder_effort)
@@ -1845,6 +1859,33 @@ def regenerate_around_keepers(
 
     manifest["status"] = "running"
     manifest["kept_keys"] = clean_keep
+    resolved_target_gen = int(target_gen or 0)
+    if resolved_target_gen <= 0 and clean_targets:
+        first_tm = grid_server.CELL_KEY_RE.match(clean_targets[0])
+        if first_tm:
+            resolved_target_gen = int(first_tm.group(1))
+    if resolved_target_gen >= 1:
+        recorded_slots = list(slots or [])
+        if not recorded_slots:
+            base_cnt = max(1, min(16, int(manifest.get("count") or (len(clean_keep) + len(clean_targets)) or 16)))
+            recorded_slots, _, _ = grid_server.build_generation_slots(
+                next_gen=resolved_target_gen,
+                slot_count=base_cnt,
+                keep_keys=clean_keep,
+                explicit_target_letters=[
+                    t[-1] for t in clean_targets if grid_server.CELL_KEY_RE.match(t)
+                ],
+            )
+        grid_server.ensure_generation_record(
+            manifest,
+            gen_num=resolved_target_gen,
+            slots=recorded_slots,
+            kept_keys=clean_keep,
+            target_keys=clean_targets,
+            parent_gen=parent_gen,
+            instruction=instruction,
+            base_count=int(manifest.get("count") or len(recorded_slots) or 16),
+        )
     _atomic_write_json(manifest_path, manifest)
 
     chosen_worker_model = (
@@ -2044,8 +2085,10 @@ def regenerate_around_keepers(
 
     return {
         "mode": "keep_and_regenerate",
+        "generation": resolved_target_gen or None,
         "kept_keys": clean_keep,
         "regenerated_cells": clean_targets,
+        "slots": list(manifest.get("generations", {}).get(str(resolved_target_gen), {}).get("slots") or []),
         "instruction": instruction,
         "backend": adapter.backend_label,
         "elapsed_s": elapsed_s,
@@ -2435,6 +2478,9 @@ def main(argv: list[str] | None = None) -> int:
             builder_effort=args.builder_effort,
             export_snapshot=snap_path,
             live_url=args.live_url,
+            target_gen=plan.get("target_gen"),
+            slots=plan.get("slots"),
+            parent_gen=plan.get("parent_gen"),
         )
         print(json.dumps(keep_res, indent=2), flush=True)
         return 0

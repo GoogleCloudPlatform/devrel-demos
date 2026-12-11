@@ -267,8 +267,13 @@
     const genHtml = gens.length > 1
       ? gens.map((g, idx) => {
           const activeCls = idx === state.genIndex ? "active" : "";
-          const summary = cleanCopy(g.summary || "");
-          return `<button class="gen-tab ${activeCls}" data-gen-idx="${idx}" type="button">
+          const readyCnt = Number(g.ready_count || 0);
+          const totalCnt = Number(g.count || (g.cells && g.cells.length) || 0);
+          const keptCnt = Number(g.kept_count || (Array.isArray(g.kept_keys) ? g.kept_keys.length : 0) || 0);
+          const summary = keptCnt > 0
+            ? `${readyCnt}/${totalCnt} · ${keptCnt} kept`
+            : cleanCopy(g.summary || `${readyCnt}/${totalCnt}`);
+          return `<button class="gen-tab ${activeCls}" data-gen-idx="${idx}" data-gen-num="${g.gen}" type="button">
             <span>${escapeHtml(g.label)}</span>
             <span class="gen-tab-lineage">${escapeHtml(summary)}</span>
           </button>`;
@@ -278,9 +283,9 @@
 
     tabsEl.querySelectorAll("[data-gen-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.genIndex = Number(btn.dataset.genIdx);
-        state.renderedSig = {};
-        document.getElementById("designGrid").innerHTML = "";
+        const nextIdx = Number(btn.dataset.genIdx);
+        if (nextIdx === state.genIndex) return;
+        state.genIndex = nextIdx;
         renderAll(false);
       });
     });
@@ -331,7 +336,7 @@
       isSelected ? "selected" : ""
     ].filter(Boolean).join(" ");
 
-    const lineageHtml = (cell.gen > 1 || cell.parent)
+    const lineageHtml = (cell.gen > 1 || cell.parent || cell.kept || cell.carried_over)
       ? `<span class="tile-lineage-badge">${escapeHtml(cell.lineage)}</span>`
       : "";
 
@@ -432,35 +437,59 @@
     const cells = visibleCells();
     syncGridLayoutStyles(grid, spec);
 
-    const validKeys = new Set(cells.map((c) => c.key));
-    Array.from(grid.querySelectorAll("[data-cell-unit]")).forEach((el) => {
-      if (!validKeys.has(el.dataset.cellUnit)) {
-        delete state.renderedSig[el.dataset.cellUnit];
-        el.remove();
+    // Slot-by-slot reconciliation preserves mounted kept iframes IN PLACE across Gen 1 -> Gen 2 switches
+    // and SSE ticks so unchanged cards never reload or flicker white.
+    while (grid.children.length > cells.length) {
+      const stale = grid.lastElementChild;
+      if (stale && stale.dataset && stale.dataset.cellUnit) {
+        delete state.renderedSig[stale.dataset.cellUnit];
       }
-    });
+      if (stale) stale.remove();
+    }
 
     cells.forEach((cell, idx) => {
       const sig = `${cell.status}:${cell.mtime_ns}:${cell.revision}:${cell.name}:${cell.error || ""}`;
       const prevSig = state.renderedSig[cell.key];
-      const existing = grid.querySelector(`[data-cell-unit="${cell.key}"]`);
+      const existingAtSlot = grid.children[idx] || null;
+      const sameKeyAtSlot = Boolean(existingAtSlot && existingAtSlot.dataset && existingAtSlot.dataset.cellUnit === cell.key);
 
-      if (!existing) {
-        const shouldAnimate = Boolean(allowPopAnimation && cell.status === "ready");
-        const fresh = buildCellUnitElement(cell, shouldAnimate);
-        if (idx < grid.children.length) {
-          grid.insertBefore(fresh, grid.children[idx]);
-        } else {
-          grid.appendChild(fresh);
+      if (sameKeyAtSlot && prevSig === sig) {
+        // Keep the existing iframe untouched; only update lightweight lineage badge text if needed.
+        const showLineage = Boolean(cell.gen > 1 || cell.parent || cell.kept || cell.carried_over);
+        let linEl = existingAtSlot.querySelector(".tile-lineage-badge");
+        if (showLineage && cell.lineage) {
+          if (!linEl) {
+            const cluster = existingAtSlot.querySelector(".badge-cluster");
+            if (cluster) {
+              linEl = document.createElement("span");
+              linEl.className = "tile-lineage-badge";
+              cluster.appendChild(linEl);
+            }
+          }
+          if (linEl && linEl.textContent !== cleanCopy(cell.lineage)) {
+            linEl.textContent = cleanCopy(cell.lineage);
+          }
+        } else if (linEl && !showLineage) {
+          linEl.remove();
         }
-        state.renderedSig[cell.key] = sig;
-      } else if (prevSig !== sig) {
-        const wasReady = prevSig && prevSig.startsWith("ready:");
-        const becameReadyOrRevised = cell.status === "ready" && (allowPopAnimation || wasReady);
-        const fresh = buildCellUnitElement(cell, Boolean(becameReadyOrRevised));
-        existing.replaceWith(fresh);
-        state.renderedSig[cell.key] = sig;
+        return;
       }
+
+      const shouldAnimate = Boolean(
+        allowPopAnimation &&
+        cell.status === "ready" &&
+        (!sameKeyAtSlot ? !cell.carried_over : true)
+      );
+      const fresh = buildCellUnitElement(cell, shouldAnimate);
+      if (existingAtSlot) {
+        if (existingAtSlot.dataset && existingAtSlot.dataset.cellUnit && existingAtSlot.dataset.cellUnit !== cell.key) {
+          delete state.renderedSig[existingAtSlot.dataset.cellUnit];
+        }
+        existingAtSlot.replaceWith(fresh);
+      } else {
+        grid.appendChild(fresh);
+      }
+      state.renderedSig[cell.key] = sig;
     });
 
     syncSelectionAndBottomBar();
@@ -543,9 +572,9 @@
 
     tree.querySelectorAll("[data-rail-gen]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.genIndex = Number(btn.dataset.railGen);
-        state.renderedSig = {};
-        document.getElementById("designGrid").innerHTML = "";
+        const nextIdx = Number(btn.dataset.railGen);
+        if (nextIdx === state.genIndex) return;
+        state.genIndex = nextIdx;
         renderAll(false);
       });
     });
@@ -1787,9 +1816,17 @@
     const d = workerState.data;
     const phase = (d && d.phase) || "idle";
     const isRunActive = phase === "planning" || phase === "working" || phase === "waiting";
-    const keptList = (d && Array.isArray(d.kept_keys) && phase !== "idle")
-      ? d.kept_keys
-      : ((state.serverData && Array.isArray(state.serverData.kept_keys)) ? state.serverData.kept_keys : []);
+    const curGen = currentGenObj();
+    let keptList = [];
+    if (curGen && Array.isArray(curGen.kept_keys)) {
+      keptList = curGen.kept_keys;
+    } else if (curGen && Array.isArray(curGen.cells) && curGen.cells.some((c) => c.kept)) {
+      keptList = curGen.cells.filter((c) => c.kept).map((c) => c.key);
+    } else if (((state.serverData && state.serverData.generations) || []).length <= 1) {
+      keptList = (d && Array.isArray(d.kept_keys) && phase !== "idle")
+        ? d.kept_keys
+        : ((state.serverData && Array.isArray(state.serverData.kept_keys)) ? state.serverData.kept_keys : []);
+    }
     const keptSet = new Set(keptList.map((k) => String(k || "").toUpperCase()));
 
     const activeByKey = new Map();
@@ -2095,6 +2132,61 @@
     toastTimer = setTimeout(() => el.classList.remove("visible"), 3400);
   }
 
+  function genHasOwnReadyClient(g) {
+    if (!g) return false;
+    if (typeof g.own_ready_count === "number") return g.own_ready_count > 0;
+    const gNum = Number(g.gen || 1);
+    const cells = Array.isArray(g.cells) ? g.cells : [];
+    return cells.some((c) => c.status === "ready" && Number(String(c.key || "")[0] || 0) === gNum);
+  }
+
+  function buildNextGenSlotsClient(nextGen, slotCount, keepKeys, sourceSlots, explicitTargetLetters) {
+    const letters = "ABCDEFGHIJKLMNOP";
+    const cleanKeep = [];
+    (keepKeys || []).forEach((raw) => {
+      const k = String(raw || "").trim().toUpperCase();
+      if (/^[1-9][A-P]$/.test(k) && !cleanKeep.includes(k)) cleanKeep.push(k);
+    });
+    const n = Math.max(1, Math.min(16, Math.max(slotCount || 1, cleanKeep.length)));
+    const placed = new Array(n).fill(null);
+    const overflow = [];
+    cleanKeep.forEach((kk) => {
+      const idx = letters.indexOf(kk[1]);
+      if (idx >= 0 && idx < n && placed[idx] === null) placed[idx] = kk;
+      else overflow.push(kk);
+    });
+    overflow.forEach((kk) => {
+      for (let i = 0; i < n; i++) {
+        if (placed[i] === null) { placed[i] = kk; break; }
+      }
+    });
+    const expSet = (explicitTargetLetters && explicitTargetLetters.length)
+      ? new Set(explicitTargetLetters.map((ch) => String(ch || "").toUpperCase()))
+      : null;
+    const keepSet = new Set(cleanKeep);
+    const srcList = Array.isArray(sourceSlots) ? sourceSlots : [];
+    const slots = [];
+    const targets = [];
+    for (let i = 0; i < n; i++) {
+      if (placed[i] !== null) {
+        slots.push(placed[i]);
+        continue;
+      }
+      const letter = letters[i];
+      if (expSet && !expSet.has(letter)) {
+        const prior = i < srcList.length ? String(srcList[i] || "").toUpperCase() : "";
+        if (/^[1-9][A-P]$/.test(prior) && !slots.includes(prior) && !keepSet.has(prior)) {
+          slots.push(prior);
+          continue;
+        }
+      }
+      const newKey = String(nextGen) + letter;
+      slots.push(newKey);
+      if (!keepSet.has(newKey)) targets.push(newKey);
+    }
+    return { slots, targets, keep: cleanKeep };
+  }
+
   function resolveClientReplyPlan(rawMessage) {
     const msg = cleanCopy((rawMessage || "").replace(/\s+/g, " ").trim());
     const g = currentGenObj();
@@ -2119,7 +2211,7 @@
     if (existingReadyCount === 0) {
       const targets = [];
       for (let i = 0; i < slotCount; i++) targets.push("1" + letters[i]);
-      return { mode: "generate", keep: [], targets, targetGen: 1 };
+      return { mode: "generate", keep: [], targets, slots: targets.slice(), targetGen: 1 };
     }
 
     if (tagged.length > 0 && KEEP_INTENT_RE.test(msg)) {
@@ -2137,33 +2229,111 @@
           explicitTargets = afterKeys.filter((k) => !tmpKeep.has(k));
         }
       }
-      const keepSet = new Set(keep);
-      let targetGen = explicitNextGen !== null ? explicitNextGen : (Number(g.gen) || 1);
-      let targets = explicitTargets.slice();
-      if (!targets.length) {
-        for (let i = 0; i < slotCount; i++) {
-          const slot = String(targetGen) + letters[i];
-          if (!keepSet.has(slot)) targets.push(slot);
-        }
-        if (!targets.length && targetGen < 9) {
-          targetGen += 1;
-          for (let i = 0; i < slotCount; i++) {
-            const slot = String(targetGen) + letters[i];
-            if (!keepSet.has(slot)) targets.push(slot);
-          }
-        }
-      }
-      return { mode: "keep_and_regenerate", keep, targets, targetGen };
+      const latestGenObj = gens.find((item) => Number(item.gen || 1) === maxGen) || null;
+      const reusing = explicitNextGen === null && maxGen > 1 && latestGenObj && !genHasOwnReadyClient(latestGenObj);
+      const targetGen = explicitNextGen !== null ? explicitNextGen : (reusing ? maxGen : Math.min(9, maxGen + 1));
+      const parentObj = reusing
+        ? (gens.find((item) => Number(item.gen || 1) === Number(latestGenObj.parent_gen || Math.max(1, targetGen - 1))) || g)
+        : g;
+      const sourceSlots = (parentObj && Array.isArray(parentObj.slots) && parentObj.slots.length)
+        ? parentObj.slots
+        : ((parentObj && Array.isArray(parentObj.cells)) ? parentObj.cells.map((c) => c.key) : []);
+      const expLetters = explicitTargets.length ? explicitTargets.map((k) => k[1]).filter(Boolean) : null;
+      const built = buildNextGenSlotsClient(targetGen, slotCount, keep, sourceSlots, expLetters);
+      return {
+        mode: "keep_and_regenerate",
+        keep: built.keep,
+        targets: built.targets,
+        slots: built.slots,
+        targetGen,
+        parentGen: parentObj ? Number(parentObj.gen || 1) : Math.max(1, targetGen - 1)
+      };
     }
 
     if (tagged.length > 0) {
-      return { mode: "revise", keep: [], targets: tagged.slice(), targetGen: Number(g.gen) || 1 };
+      return { mode: "revise", keep: [], targets: tagged.slice(), slots: [], targetGen: Number(g.gen) || 1 };
     }
 
     const targetGen = explicitNextGen !== null ? explicitNextGen : (Number(g.gen) || 1);
     const targets = [];
     for (let i = 0; i < slotCount; i++) targets.push(String(targetGen) + letters[i]);
-    return { mode: "regenerate_all", keep: [], targets, targetGen };
+    return { mode: "regenerate_all", keep: [], targets, slots: targets.slice(), targetGen };
+  }
+
+  function applyOptimisticGenerationIfNeeded(plan) {
+    if (!state.serverData || !plan || plan.mode !== "keep_and_regenerate" || !Array.isArray(plan.slots) || !plan.slots.length) {
+      return;
+    }
+    const gens = Array.isArray(state.serverData.generations) ? state.serverData.generations : [];
+    const targetGen = Number(plan.targetGen || 2);
+    const keepSet = new Set((plan.keep || []).map((k) => String(k || "").toUpperCase()));
+    const letters = "ABCDEFGHIJKLMNOP";
+    const newCells = plan.slots.map((sk, idx) => {
+      const slotLetter = letters[idx] || sk[1] || "A";
+      const originGen = Number(sk[0] || targetGen);
+      const isKept = keepSet.has(sk);
+      const found = findCellByKey(sk);
+      if (found && found.cell && (isKept || originGen !== targetGen)) {
+        return {
+          ...found.cell,
+          key: sk,
+          gen: targetGen,
+          origin_gen: originGen,
+          letter: slotLetter,
+          slot_letter: slotLetter,
+          kept: isKept,
+          carried_over: originGen !== targetGen,
+          kept_from_gen: (isKept && originGen !== targetGen) ? originGen : null,
+          lineage: isKept ? `Kept from Gen ${originGen}` : `Carried from Gen ${originGen}`
+        };
+      }
+      return {
+        key: sk,
+        gen: targetGen,
+        origin_gen: targetGen,
+        letter: slotLetter,
+        slot_letter: slotLetter,
+        v_alias: "v" + (idx + 1),
+        name: "Variation " + sk,
+        accent: "",
+        kind: (state.serverData && state.serverData.artifact_type) || "html",
+        status: "pending",
+        kept: false,
+        carried_over: false,
+        kept_from_gen: null,
+        lineage: `inspired by ${(plan.keep || []).slice(0, 3).join(", ")}`,
+        revision: 0,
+        mtime_ns: 0,
+        preview_url: `/sites/${sk}/`,
+        open_url: `/sites/${sk}/`
+      };
+    });
+    const readyInNew = newCells.filter((c) => c.status === "ready").length;
+    const genRecord = {
+      gen: targetGen,
+      label: `Gen ${targetGen}`,
+      summary: `${keepSet.size} kept · ${Math.max(0, plan.slots.length - keepSet.size)} new`,
+      count: plan.slots.length,
+      ready_count: readyInNew,
+      own_ready_count: 0,
+      kept_count: keepSet.size,
+      kept_keys: Array.from(keepSet),
+      slots: plan.slots.slice(),
+      target_keys: (plan.targets || []).slice(),
+      parent_gen: plan.parentGen || Math.max(1, targetGen - 1),
+      cells: newCells
+    };
+    const existingIdx = gens.findIndex((item) => Number(item.gen || 1) === targetGen);
+    if (existingIdx >= 0) {
+      gens[existingIdx] = genRecord;
+      state.genIndex = existingIdx;
+    } else {
+      gens.push(genRecord);
+      gens.sort((a, b) => Number(a.gen || 1) - Number(b.gen || 1));
+      state.genIndex = gens.findIndex((item) => Number(item.gen || 1) === targetGen);
+    }
+    state.serverData.generations = gens;
+    renderAll(false);
   }
 
   function applyOptimisticReplyWorkers(targetKeys, keptKeys, planMode) {
@@ -2219,14 +2389,15 @@
       state.selectedModel ||
       DEFAULT_MODEL
     );
+    const { _optimisticPlan: optimisticPlan, ...wirePayload } = payload || {};
     const fullPayload = {
-      ...payload,
+      ...wirePayload,
       model: chosenModel,
       dispatch_mode: dispatchMode,
       now: dispatchMode !== "queue",
       queue: dispatchMode === "queue",
       cli_flag: dispatchMode === "queue" ? "--queue" : "--now",
-      attachments: Array.isArray(payload.attachments) ? payload.attachments : []
+      attachments: Array.isArray(wirePayload.attachments) ? wirePayload.attachments : []
     };
 
     window.__lastDispatchedReply = cleanFormatted;
@@ -2250,6 +2421,9 @@
 
     const currentPhase = (workerState.data && workerState.data.phase) || "idle";
     const isRunActive = currentPhase === "planning" || currentPhase === "working";
+    if (optimisticPlan && !(dispatchMode === "queue" && isRunActive)) {
+      applyOptimisticGenerationIfNeeded(optimisticPlan);
+    }
     if (targetKeys && targetKeys.length && !(dispatchMode === "queue" && isRunActive)) {
       applyOptimisticReplyWorkers(targetKeys, keptKeys || [], planMode || "");
     }
@@ -2317,7 +2491,8 @@
         mode: plan.mode,
         dispatch_mode: "now",
         model: (dockModelSelectEl && dockModelSelectEl.value) || state.selectedModel,
-        attachments: []
+        attachments: [],
+        _optimisticPlan: plan
       },
       plan.targets,
       plan.keep,
@@ -2392,7 +2567,8 @@
         mode: plan.mode,
         model: chosenModel,
         dispatch_mode: mode,
-        attachments: attsToSend
+        attachments: attsToSend,
+        _optimisticPlan: plan
       },
       plan.targets,
       plan.keep,
@@ -2512,8 +2688,17 @@
         gridEl.innerHTML = "";
       }
     }
+    const prevGenCount = (state.serverData && Array.isArray(state.serverData.generations))
+      ? state.serverData.generations.length
+      : 0;
+    const nextGenCount = (newState && Array.isArray(newState.generations))
+      ? newState.generations.length
+      : 0;
     const allowPop = state.hadInitialLoad && !isWorkspaceReset;
     state.serverData = newState;
+    if (!isWorkspaceReset && prevGenCount > 0 && nextGenCount > prevGenCount) {
+      state.genIndex = nextGenCount - 1;
+    }
     state.hadInitialLoad = true;
     if (newState && newState.worker_run) {
       applyIncomingWorkers(newState.worker_run);

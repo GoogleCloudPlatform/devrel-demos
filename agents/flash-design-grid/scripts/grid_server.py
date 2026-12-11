@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import datetime as dt
 import html
 import http.server
@@ -31,7 +32,12 @@ import socket
 import threading
 import time
 import urllib.parse
-from typing import Any
+from typing import Any, Iterator
+
+try:
+    import fcntl as _fcntl
+except ImportError:  # Windows fallback
+    _fcntl = None  # type: ignore[assignment]
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parents[1]
 
@@ -521,6 +527,186 @@ def choose_available_port(preferred_port: int, host: str = "127.0.0.1", max_scan
         return int(sock.getsockname()[1])
 
 
+_MANIFEST_THREAD_LOCKS_GUARD = threading.Lock()
+_MANIFEST_THREAD_LOCKS: dict[str, threading.RLock] = {}
+
+
+def _get_manifest_thread_lock(watch_dir: pathlib.Path) -> threading.RLock:
+    key = str(pathlib.Path(watch_dir).resolve())
+    with _MANIFEST_THREAD_LOCKS_GUARD:
+        lock = _MANIFEST_THREAD_LOCKS.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _MANIFEST_THREAD_LOCKS[key] = lock
+        return lock
+
+
+@contextlib.contextmanager
+def manifest_file_lock(watch_dir: pathlib.Path) -> Iterator[None]:
+    """Serialize read-modify-write mutations to grid_manifest.json across threads and processes."""
+    resolved = pathlib.Path(watch_dir).resolve()
+    resolved.mkdir(parents=True, exist_ok=True)
+    tlock = _get_manifest_thread_lock(resolved)
+    with tlock:
+        if _fcntl is None:
+            yield
+            return
+        lock_path = resolved / ".grid_manifest.lock"
+        fh = open(lock_path, "a+", encoding="utf-8")
+        try:
+            _fcntl.flock(fh.fileno(), _fcntl.LOCK_EX)
+            yield
+        finally:
+            try:
+                _fcntl.flock(fh.fileno(), _fcntl.LOCK_UN)
+            except OSError:
+                pass
+            fh.close()
+
+
+def _atomic_write_json(path: pathlib.Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
+def build_generation_slots(
+    next_gen: int,
+    slot_count: int,
+    keep_keys: list[str] | tuple[str, ...],
+    source_slots: list[str] | None = None,
+    explicit_target_letters: list[str] | set[str] | None = None,
+) -> tuple[list[str], list[str], list[str]]:
+    """Build ordered slot assignments for a derived non-destructive generation.
+
+    Each kept key retains its original identifier (`1A`, `2D`, ...) in the slot matching
+    its letter (`A`..`P`). Colliding letters (e.g. `1A` and `2A`) or keys outside
+    `slot_count` overflow into the first open slot so no keeper is ever dropped or
+    overwritten. Unlocked slots receive fresh keys `{next_gen}{letter}` (`2C`, `2D`, ...).
+    When `explicit_target_letters` is given, only those slot letters become new targets
+    and unmentioned non-kept slots carry forward their prior `source_slots` entries.
+    """
+    clamped_gen = max(1, min(9, int(next_gen or 1)))
+    clean_keep: list[str] = []
+    for raw_k in keep_keys or []:
+        ck = str(raw_k or "").strip().lstrip("@").upper()
+        if CELL_KEY_RE.match(ck) and ck not in clean_keep:
+            clean_keep.append(ck)
+
+    n = max(1, min(16, max(int(slot_count or 1), len(clean_keep))))
+    placed: list[str | None] = [None] * n
+    overflow: list[str] = []
+    for kk in clean_keep:
+        m = CELL_KEY_RE.match(kk)
+        if not m:
+            continue
+        idx = ALL_LETTERS.index(m.group(2))
+        if idx < n and placed[idx] is None:
+            placed[idx] = kk
+        else:
+            overflow.append(kk)
+
+    for kk in overflow:
+        for i in range(n):
+            if placed[i] is None:
+                placed[i] = kk
+                break
+
+    exp_letters: set[str] | None = None
+    if explicit_target_letters:
+        cleaned_letters = {
+            str(ch).strip().upper()
+            for ch in explicit_target_letters
+            if str(ch).strip().upper() in ALL_LETTERS
+        }
+        if cleaned_letters:
+            exp_letters = cleaned_letters
+
+    src_list = list(source_slots or [])
+    keep_set = set(clean_keep)
+    slots_out: list[str] = []
+    targets_out: list[str] = []
+    for i in range(n):
+        existing = placed[i]
+        if existing is not None:
+            slots_out.append(existing)
+            continue
+        letter = ALL_LETTERS[i]
+        if exp_letters is not None and letter not in exp_letters:
+            prior = str(src_list[i]).strip().upper() if i < len(src_list) else ""
+            if prior and CELL_KEY_RE.match(prior) and prior not in slots_out and prior not in keep_set:
+                slots_out.append(prior)
+                continue
+        new_key = f"{clamped_gen}{letter}"
+        slots_out.append(new_key)
+        if new_key not in keep_set:
+            targets_out.append(new_key)
+
+    return slots_out, targets_out, clean_keep
+
+
+def ensure_generation_record(
+    manifest: dict[str, Any],
+    gen_num: int,
+    slots: list[str],
+    kept_keys: list[str] | None = None,
+    target_keys: list[str] | None = None,
+    parent_gen: int | None = None,
+    instruction: str = "",
+    base_count: int | None = None,
+) -> dict[str, Any]:
+    """Persist explicit per-generation slot mapping inside `manifest['generations']`."""
+    gens_meta = manifest.get("generations")
+    if not isinstance(gens_meta, dict):
+        gens_meta = {}
+        manifest["generations"] = gens_meta
+
+    clamped_gen = max(1, min(9, int(gen_num or 1)))
+    if clamped_gen > 1 and "1" not in gens_meta:
+        g1_cnt = max(1, min(16, int(base_count or manifest.get("count") or len(slots) or 16)))
+        g1_slots = [f"1{ALL_LETTERS[i]}" for i in range(g1_cnt)]
+        gens_meta["1"] = {
+            "gen": 1,
+            "count": g1_cnt,
+            "slots": g1_slots,
+            "kept_keys": [],
+            "target_keys": list(g1_slots),
+            "parent_gen": None,
+            "instruction": "",
+        }
+
+    clean_slots: list[str] = []
+    for raw_k in slots or []:
+        ck = str(raw_k or "").strip().lstrip("@").upper()
+        if CELL_KEY_RE.match(ck) and ck not in clean_slots:
+            clean_slots.append(ck)
+
+    clean_kept: list[str] = []
+    for raw_k in kept_keys or []:
+        ck = str(raw_k or "").strip().lstrip("@").upper()
+        if CELL_KEY_RE.match(ck) and ck not in clean_kept:
+            clean_kept.append(ck)
+
+    clean_targets: list[str] = []
+    for raw_k in target_keys or []:
+        ck = str(raw_k or "").strip().lstrip("@").upper()
+        if CELL_KEY_RE.match(ck) and ck not in clean_targets:
+            clean_targets.append(ck)
+
+    entry = {
+        "gen": clamped_gen,
+        "count": len(clean_slots),
+        "slots": clean_slots,
+        "kept_keys": clean_kept,
+        "target_keys": clean_targets,
+        "parent_gen": int(parent_gen) if parent_gen and int(parent_gen) != clamped_gen else None,
+        "instruction": _sanitize_copy(str(instruction or "").strip()),
+    }
+    gens_meta[str(clamped_gen)] = entry
+    return entry
+
+
 def _read_manifest(watch_dir: pathlib.Path) -> dict[str, Any]:
     manifest_path = watch_dir / "grid_manifest.json"
     if not manifest_path.is_file():
@@ -616,6 +802,16 @@ def scan_workspace_state(
         for k in kept_keys_raw
         if CELL_KEY_RE.match(str(k).strip().upper())
     ]
+    generations_meta_raw = manifest.get("generations")
+    generations_meta: dict[str, dict[str, Any]] = (
+        {
+            str(k): v
+            for k, v in generations_meta_raw.items()
+            if isinstance(v, dict) and str(k).isdigit() and 1 <= int(str(k)) <= 9
+        }
+        if isinstance(generations_meta_raw, dict)
+        else {}
+    )
     timing: dict[str, Any] = dict(manifest.get("timing") or {})
     run_status = str(manifest.get("status") or "idle")
     artifact_type = str(manifest.get("artifact_type") or "html")
@@ -640,15 +836,59 @@ def scan_workspace_state(
         if m:
             discovered_by_gen.setdefault(int(m.group(1)), set()).add(m.group(2))
 
+    for g_key, g_meta in generations_meta.items():
+        g_num = int(g_key)
+        discovered_by_gen.setdefault(g_num, set())
+        for sk in g_meta.get("slots") or []:
+            sm = CELL_KEY_RE.match(str(sk).strip().upper())
+            if sm and int(sm.group(1)) == g_num:
+                discovered_by_gen[g_num].add(sm.group(2))
+
     now_s = time.time()
     generations_out: list[dict[str, Any]] = []
     seen_edges = {(e.get("from"), e.get("to")) for e in lineage_edges if isinstance(e, dict)}
+    has_explicit_gen_meta = bool(generations_meta)
 
     for gen_num in sorted(discovered_by_gen.keys()):
         found_letters = discovered_by_gen[gen_num]
-        max_letter_idx = max((ALL_LETTERS.index(ch) + 1 for ch in found_letters), default=0)
-        gen_count = max(configured_count if gen_num == 1 else max_letter_idx, max_letter_idx)
-        gen_count = max(1, min(16, gen_count))
+        g_meta = generations_meta.get(str(gen_num))
+        raw_slots = g_meta.get("slots") if isinstance(g_meta, dict) else None
+        slot_keys: list[str] = []
+        if isinstance(raw_slots, list) and raw_slots:
+            for raw_sk in raw_slots:
+                sk = str(raw_sk or "").strip().upper()
+                if CELL_KEY_RE.match(sk) and sk not in slot_keys:
+                    slot_keys.append(sk)
+            # Include any on-disk cells for this generation whose letter is outside recorded slots.
+            used_slots = len(slot_keys)
+            for ch in sorted(found_letters):
+                cand = f"{gen_num}{ch}"
+                ch_idx = ALL_LETTERS.index(ch)
+                if cand not in slot_keys and ch_idx >= used_slots:
+                    slot_keys.append(cand)
+            gen_kept_keys = [
+                str(k).strip().upper()
+                for k in (g_meta.get("kept_keys") or [])
+                if CELL_KEY_RE.match(str(k).strip().upper())
+            ]
+            gen_target_keys = [
+                str(k).strip().upper()
+                for k in (g_meta.get("target_keys") or [])
+                if CELL_KEY_RE.match(str(k).strip().upper())
+            ]
+            parent_gen = g_meta.get("parent_gen")
+            gen_count = max(1, min(16, len(slot_keys)))
+            slot_keys = slot_keys[:gen_count]
+        else:
+            max_letter_idx = max((ALL_LETTERS.index(ch) + 1 for ch in found_letters), default=0)
+            gen_count = max(configured_count if gen_num == 1 else max_letter_idx, max_letter_idx)
+            gen_count = max(1, min(16, gen_count))
+            slot_keys = [f"{gen_num}{ALL_LETTERS[i]}" for i in range(gen_count)]
+            gen_kept_keys = [] if has_explicit_gen_meta else [k for k in kept_keys if k in slot_keys]
+            gen_target_keys = list(slot_keys)
+            parent_gen = (gen_num - 1) if gen_num > 1 else None
+
+        gen_kept_set = set(gen_kept_keys)
         layout = compute_grid_layout(
             gen_count,
             preset=manifest.get("preset") if gen_num == 1 else None,
@@ -656,17 +896,31 @@ def scan_workspace_state(
         )
 
         cells_out: list[dict[str, Any]] = []
-        for idx in range(gen_count):
-            letter = ALL_LETTERS[idx]
-            key = f"{gen_num}{letter}"
+        for idx, key in enumerate(slot_keys):
+            slot_letter = ALL_LETTERS[idx] if idx < len(ALL_LETTERS) else key[-1]
+            km = CELL_KEY_RE.match(key)
+            origin_gen = int(km.group(1)) if km else gen_num
+            carried_over = origin_gen != gen_num
+            is_kept_cell = key in gen_kept_set
             b_meta = briefs_map.get(key) or {}
             default_name = DEFAULT_STYLE_NAMES[idx % len(DEFAULT_STYLE_NAMES)]
             name = str(b_meta.get("name") or default_name)
             parent = b_meta.get("parent")
-            lineage = str(
-                b_meta.get("lineage")
-                or (f"from {parent}" if parent else (f"Gen {gen_num} seed" if gen_num == 1 else f"from {gen_num - 1}{letter}"))
-            )
+            if is_kept_cell and carried_over:
+                lineage = f"Kept from Gen {origin_gen}"
+            elif carried_over:
+                lineage = f"Carried from Gen {origin_gen}"
+            elif b_meta.get("lineage"):
+                lineage = str(b_meta["lineage"])
+            elif parent:
+                lineage = f"from {parent}"
+            elif gen_num == 1:
+                lineage = "Gen 1 seed"
+            elif gen_kept_keys:
+                keep_hint = ", ".join(gen_kept_keys[:3])
+                lineage = f"inspired by {keep_hint}"
+            else:
+                lineage = f"from {gen_num - 1}{slot_letter}"
             if parent and (parent, key) not in seen_edges:
                 lineage_edges.append({"from": parent, "to": key, "lineage": lineage})
                 seen_edges.add((parent, key))
@@ -720,13 +974,17 @@ def scan_workspace_state(
                 {
                     "key": key,
                     "gen": gen_num,
-                    "letter": letter,
+                    "origin_gen": origin_gen,
+                    "letter": slot_letter,
+                    "slot_letter": slot_letter,
                     "v_alias": f"v{idx + 1}",
                     "name": name,
                     "accent": str(b_meta.get("accent") or ""),
                     "kind": kind if status == "ready" else artifact_type,
                     "status": status,
-                    "kept": key in kept_keys,
+                    "kept": is_kept_cell,
+                    "carried_over": carried_over,
+                    "kept_from_gen": origin_gen if (is_kept_cell and carried_over) else None,
                     "recovered": recovered,
                     "parent": parent,
                     "lineage": lineage,
@@ -743,10 +1001,15 @@ def scan_workspace_state(
             )
 
         ready_in_gen = sum(1 for c in cells_out if c["status"] == "ready")
-        summary_label = str(
-            manifest.get(f"gen_{gen_num}_summary")
-            or (f"{gen_count} Variations" if gen_num == 1 else f"Derived Gen {gen_num}")
+        own_ready_in_gen = sum(1 for c in cells_out if c["status"] == "ready" and c["origin_gen"] == gen_num)
+        kept_in_gen_cnt = len(gen_kept_keys)
+        new_in_gen_cnt = max(0, gen_count - kept_in_gen_cnt)
+        default_summary = (
+            f"{kept_in_gen_cnt} kept · {new_in_gen_cnt} new"
+            if kept_in_gen_cnt > 0
+            else (f"{gen_count} Variations" if gen_num == 1 else f"Derived Gen {gen_num}")
         )
+        summary_label = str(manifest.get(f"gen_{gen_num}_summary") or default_summary)
         generations_out.append(
             {
                 "gen": gen_num,
@@ -754,14 +1017,20 @@ def scan_workspace_state(
                 "summary": summary_label,
                 "count": gen_count,
                 "ready_count": ready_in_gen,
+                "own_ready_count": own_ready_in_gen,
+                "kept_count": kept_in_gen_cnt,
+                "kept_keys": list(gen_kept_keys),
+                "slots": list(slot_keys),
+                "target_keys": list(gen_target_keys),
+                "parent_gen": parent_gen,
                 "layout": layout,
                 "cells": cells_out,
             }
         )
 
-    gen1 = generations_out[0]
+    latest_gen = generations_out[-1]
     existing_ready = _count_existing_ready_cells(watch_dir)
-    badge_text = _format_timing_badge(timing, run_status, gen1["ready_count"], gen1["count"])
+    badge_text = _format_timing_badge(timing, run_status, latest_gen["ready_count"], latest_gen["count"])
     timing_out = {
         "plan_s": timing.get("plan_s"),
         "flash_build_s": timing.get("flash_build_s"),
@@ -911,11 +1180,30 @@ def resolve_reply_plan(
             "mode": "generate",
             "keep": [],
             "targets": targets,
+            "slots": list(targets),
             "target_gen": 1,
+            "parent_gen": None,
             "instruction": message,
         }
 
+    def _gen_has_own_ready(gen_dict: dict[str, Any] | None) -> bool:
+        if not isinstance(gen_dict, dict):
+            return False
+        g_num = int(gen_dict.get("gen") or 1)
+        if "own_ready_count" in gen_dict:
+            return int(gen_dict.get("own_ready_count") or 0) > 0
+        for cell in gen_dict.get("cells") or []:
+            if cell.get("status") != "ready":
+                continue
+            ck = str(cell.get("key") or "").upper()
+            cm = CELL_KEY_RE.match(ck)
+            if cm and int(cm.group(1)) == g_num:
+                return True
+        return False
+
     # Mode 2: User mentioned/tagged >= 1 cell AND expressed keep/more-like intent.
+    # Non-destructive: keeps prior generations untouched and creates Gen N+1 carrying
+    # kept keys by slot letter (reusing a staged Gen N if zero new files exist on disk yet).
     explicit_keep_mode = str(payload.get("mode") or "").strip().lower() == "keep_and_regenerate"
     if tagged and (explicit_keep_mode or bool(explicit_keep) or has_keep_intent(message)):
         explicit_targets: list[str] = []
@@ -939,35 +1227,71 @@ def resolve_reply_plan(
             else:
                 keep = list(tagged)
 
-        keep_set = set(keep)
-        target_gen = explicit_next_gen if explicit_next_gen is not None else active_gen
-        if explicit_targets:
-            targets = explicit_targets
+        latest_gen_obj = next((g for g in generations if int(g.get("gen") or 1) == max_existing_gen), None)
+        reusing_staged_gen = (
+            explicit_next_gen is None
+            and max_existing_gen > 1
+            and latest_gen_obj is not None
+            and not _gen_has_own_ready(latest_gen_obj)
+        )
+        if explicit_next_gen is not None:
+            target_gen = explicit_next_gen
+        elif reusing_staged_gen:
+            target_gen = max_existing_gen
         else:
-            active_slots = [f"{target_gen}{ALL_LETTERS[i]}" for i in range(slot_count)]
-            targets = [slot for slot in active_slots if slot not in keep_set]
-            if not targets and target_gen < 9:
-                target_gen = target_gen + 1
-                targets = [
-                    f"{target_gen}{ALL_LETTERS[i]}"
-                    for i in range(slot_count)
-                    if f"{target_gen}{ALL_LETTERS[i]}" not in keep_set
-                ]
+            target_gen = min(9, max_existing_gen + 1)
+
+        if reusing_staged_gen and isinstance(latest_gen_obj, dict):
+            prev_parent = latest_gen_obj.get("parent_gen")
+            parent_gen = int(prev_parent) if prev_parent and int(prev_parent) != target_gen else max(1, target_gen - 1)
+            source_obj = next((g for g in generations if int(g.get("gen") or 1) == parent_gen), gen_obj)
+        else:
+            parent_gen = active_gen if active_gen != target_gen else max(1, target_gen - 1)
+            source_obj = gen_obj
+
+        source_slots: list[str] = []
+        if isinstance(source_obj, dict):
+            if isinstance(source_obj.get("slots"), list) and source_obj["slots"]:
+                source_slots = [str(s).strip().upper() for s in source_obj["slots"]]
+            else:
+                source_slots = [str(c.get("key") or "").upper() for c in (source_obj.get("cells") or [])]
+
+        explicit_letters: list[str] | None = None
+        if explicit_targets:
+            explicit_letters = []
+            for ek in explicit_targets:
+                em = CELL_KEY_RE.match(ek)
+                if em and em.group(2) not in explicit_letters:
+                    explicit_letters.append(em.group(2))
+
+        slots, targets, clean_keep = build_generation_slots(
+            next_gen=target_gen,
+            slot_count=slot_count,
+            keep_keys=keep,
+            source_slots=source_slots,
+            explicit_target_letters=explicit_letters,
+        )
         return {
             "mode": "keep_and_regenerate",
-            "keep": keep,
+            "keep": clean_keep,
             "targets": targets,
+            "slots": slots,
             "target_gen": target_gen,
+            "parent_gen": parent_gen,
             "instruction": message,
         }
 
     # Mode 3: User mentioned/tagged >= 1 cell WITHOUT keep intent -> targeted revise in place.
     if tagged:
+        first_match = CELL_KEY_RE.match(tagged[0])
+        rev_gen = int(first_match.group(1)) if first_match else active_gen
         return {
             "mode": "revise",
             "keep": [],
             "targets": list(tagged),
-            "target_gen": active_gen,
+            "slots": [],
+            "target_gen": rev_gen,
+            "parent_gen": None,
             "instruction": message,
         }
 
@@ -978,7 +1302,9 @@ def resolve_reply_plan(
         "mode": "regenerate_all",
         "keep": [],
         "targets": targets,
+        "slots": list(targets),
         "target_gen": target_gen,
+        "parent_gen": (target_gen - 1) if target_gen > 1 else None,
         "instruction": message,
     }
 
@@ -1311,6 +1637,7 @@ class StudioSheetServer:
         self._worker_lock = threading.Lock()
         self._worker_seq = 0
         self._worker_run: dict[str, Any] = default_worker_run_state(self._count_ready_slots())
+        self._staged_target_baseline: dict[str, tuple[int, int]] = {}
         self._live_runner_lock = threading.Lock()
         self._live_queue_lock = threading.Lock()
         self._live_queue_cond = threading.Condition(self._live_queue_lock)
@@ -1715,6 +2042,29 @@ class StudioSheetServer:
                             reset_snap = self._snapshot_worker_locked(int(time.time() * 1000))
                     if reset_snap is not None:
                         self._broadcast_workers(reset_snap)
+                else:
+                    completed_keys: list[str] = []
+                    with self._worker_lock:
+                        awaiting = bool(self._worker_run.get("_awaiting_runner"))
+                        cur_phase = str(self._worker_run.get("phase") or "idle")
+                        if awaiting and cur_phase in ("working", "waiting", "planning"):
+                            for w in self._worker_run.get("workers") or []:
+                                wk = str(w.get("key") or "").upper()
+                                st_label = str(w.get("status") or "").upper()
+                                if not wk or st_label in ("DONE", "ERROR"):
+                                    continue
+                                base = self._staged_target_baseline.get(wk)
+                                kind, src_p = _locate_cell_source(self.watch_dir, wk)
+                                if kind != "missing" and src_p is not None and src_p.is_file():
+                                    try:
+                                        fstat = src_p.stat()
+                                        sig = (int(fstat.st_mtime_ns), int(fstat.st_size))
+                                        if base is None or sig != base:
+                                            completed_keys.append(wk)
+                                    except OSError:
+                                        pass
+                    for ck in completed_keys:
+                        self.mark_worker_cell_done(ck, step="Ready")
                 self._broadcast_state()
             now_ms = int(time.time() * 1000)
             expired_snap: dict[str, Any] | None = None
@@ -1749,6 +2099,17 @@ class StudioSheetServer:
         clean_targets = [t for t in (targets or []) if t not in keep_set]
         if not clean_targets:
             return None
+        baseline: dict[str, tuple[int, int]] = {}
+        for tk in clean_targets:
+            kind, src_p = _locate_cell_source(self.watch_dir, tk)
+            if kind != "missing" and src_p is not None and src_p.is_file():
+                try:
+                    fst = src_p.stat()
+                    baseline[tk] = (int(fst.st_mtime_ns), int(fst.st_size))
+                except OSError:
+                    pass
+        with self._worker_lock:
+            self._staged_target_baseline = baseline
         now_ms = int(time.time() * 1000)
         tag_str = ", ".join(f"@{k}" for k in clean_targets[:4])
         if len(clean_targets) > 4:
@@ -1837,6 +2198,9 @@ class StudioSheetServer:
                     attachments=job.get("attachments") or [],
                     run_id=run_id,
                     backend=self._backend,
+                    target_gen=job.get("target_gen"),
+                    slots=job.get("slots"),
+                    parent_gen=job.get("parent_gen"),
                 )
             else:
                 run_grid_mod.revise_cells_batch(
@@ -1968,6 +2332,9 @@ class StudioSheetServer:
         model: str = "",
         attachments: list[dict[str, Any]] | None = None,
         dispatch_mode: str = "now",
+        target_gen: int | None = None,
+        slots: list[str] | None = None,
+        parent_gen: int | None = None,
     ) -> None:
         """Enqueue serialized live regeneration around kept cards."""
         clean_keep = [k for k in keep_keys if CELL_KEY_RE.match(k)]
@@ -1979,11 +2346,15 @@ class StudioSheetServer:
         run_id = f"live-keep-{now_ms}"
         keep_str = ", ".join(f"@{k}" for k in clean_keep[:4])
         mode = "queue" if dispatch_mode == "queue" else "now"
+        gen_tag = f"Gen {target_gen} · " if target_gen else ""
         job = {
             "kind": "keep_and_regenerate",
             "run_id": run_id,
             "keep_keys": clean_keep,
             "targets": clean_targets,
+            "target_gen": target_gen,
+            "slots": list(slots or []),
+            "parent_gen": parent_gen,
             "instruction": instruction,
             "model": str(model or ""),
             "attachments": list(attachments or []),
@@ -2000,7 +2371,7 @@ class StudioSheetServer:
                 "orchestrator": {
                     "label": getattr(self._backend, "backend_label", DEFAULT_BACKEND_LABEL),
                     "status": "WORKING",
-                    "message": f"Keeping {keep_str} · planning {len(clean_targets)} new variations",
+                    "message": f"{gen_tag}Keeping {keep_str} · planning {len(clean_targets)} new variations",
                     "started_ms": now_ms,
                 },
                 "workers": [{"key": k, "status": "QUEUED", "step": "Regenerating..."} for k in clean_targets],
@@ -2252,11 +2623,32 @@ class StudioSheetServer:
                     kept_keys = plan["keep"]
                     plan_mode = plan["mode"]
                     target_gen = plan["target_gen"]
+                    plan_slots = list(plan.get("slots") or [])
+                    parent_gen = plan.get("parent_gen")
                     msg_txt = str(payload.get("message") or payload.get("formatted") or result.get("formatted") or "").strip()
+
+                    if plan_mode == "keep_and_regenerate" and plan_slots:
+                        manifest_path = outer.watch_dir / "grid_manifest.json"
+                        with manifest_file_lock(outer.watch_dir):
+                            manifest = _read_manifest(outer.watch_dir)
+                            manifest["kept_keys"] = list(kept_keys)
+                            ensure_generation_record(
+                                manifest,
+                                gen_num=target_gen,
+                                slots=plan_slots,
+                                kept_keys=kept_keys,
+                                target_keys=targets,
+                                parent_gen=parent_gen,
+                                instruction=msg_txt,
+                                base_count=int(manifest.get("count") or outer.default_count or len(plan_slots)),
+                            )
+                            _atomic_write_json(manifest_path, manifest)
 
                     result["plan"] = plan
                     result["targets"] = targets
                     result["kept_keys"] = kept_keys
+                    result["slots"] = plan_slots
+                    result["generation"] = target_gen
 
                     if outer.enable_live_runner:
                         run_grid_mod = _import_run_grid()
@@ -2296,6 +2688,9 @@ class StudioSheetServer:
                                 model=chosen_model,
                                 attachments=saved_atts,
                                 dispatch_mode=dispatch_mode,
+                                target_gen=target_gen,
+                                slots=plan_slots,
+                                parent_gen=parent_gen,
                             )
                             result["dispatched"] = True
                             result["mode"] = "live_runner"
@@ -2318,7 +2713,7 @@ class StudioSheetServer:
                             mode=plan_mode,
                             phase="waiting",
                             message=(
-                                f"Queued for Antigravity · keeping {', '.join('@' + k for k in kept_keys[:3])}"
+                                f"Gen {target_gen} · Queued keeping {', '.join('@' + k for k in kept_keys[:3])}"
                                 if kept_keys
                                 else f"Queued for Antigravity · {len(targets)} card{'s' if len(targets) != 1 else ''}"
                             ),

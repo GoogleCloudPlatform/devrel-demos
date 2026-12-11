@@ -43,9 +43,14 @@ Flash Design Grid supports three workflows so you can work with zero API key ins
 Clicking cards or mentioning cell IDs routes cleanly into four deterministic actions:
 
 - **Initial prompt on an empty grid**: Spins and generates all visible slots (`1A..1P`).
-- **Keep favorite cards (`keep 1A and 2B`, `@1A @1B Keep these and give me more like them`)**: Locks the kept cards with an emerald `Kept` badge, leaves their files on disk untouched, and immediately shows animated spinner overlays on every other slot while regenerating inspired variations. Works for both same-generation (`1A, 1B`) and cross-generation (`1A, 2B`) picks.
-- **Targeted cell edit (`@1B make the primary button emerald`, `make 1C dark mode`)**: Revises only the mentioned cell in place.
+- **Keep favorite cards (`keep 1A and 1B`, `@1A @1B Keep these and give me more like them`, `keep 1A and 2D`)**: Non-destructively spawns the next generation (`Gen 2`, `Gen 3`, ...) while leaving earlier generations 100% untouched on disk and in their tabs. Kept cards stay mounted in their original slot letters (`1A`, `1B`) with emerald `Kept` badges and zero spinner flicker, while unlocked slots spin and write brand-new keys (`2C`, `2D`, or `3B`, `3C`).
+- **Targeted cell edit (`@2C make the primary button emerald`, `make 1B dark mode`)**: Revises only the mentioned cell in place (`rev 2` badge) without spawning a new generation.
 - **Untagged follow-up (`Now design a minimalist bookstore instead`)**: Regenerates all slots with the new direction, or branches to `Gen 2` when you mention `gen 2` or `new generation`.
+
+## Parallel Subagents and Model Options
+
+- **Antigravity MCP App Mode (Zero API Key)**: Fans out up to 8 parallel subagents (`TypeName="self"`) using `Model="flash"` by default, with file-locked manifest updates so concurrent `write_design_cell` calls never collide. `invoke_subagent` only accepts the four enum values `flash`, `pro`, `flash_lite`, and `inherit` (no cross-provider model names): say `"use pro"` or `"use flash_lite"` for those tiers, or switch your main chat to Gemini 4 Neon, Claude Opus, or Claude Sonnet and say `"use inherit"` so every subagent runs on that exact model.
+- **Standalone Browser / CLI Mode (`GEMINI_API_KEY`)**: Uses `gemini-3.8-flash` by default (configurable in the dock dropdown or via `GEMINI_PLANNER_MODEL` / `GEMINI_WORKER_MODEL`).
 
 ## Quick Start (Standalone Browser Mode)
 

@@ -188,6 +188,9 @@ def render_mcp_app_html() -> str:
     min-width: 0;
   }
   .gen-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     border: 1px solid var(--fdg-border);
     background: var(--fdg-surface);
     color: var(--fdg-muted);
@@ -202,6 +205,16 @@ def render_mcp_app_html() -> str:
     background: rgba(88, 166, 255, 0.14);
     border-color: var(--fdg-blue);
     color: var(--fdg-blue);
+  }
+  .gen-kept-tag {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(63, 185, 80, 0.16);
+    border: 1px solid rgba(63, 185, 80, 0.48);
+    color: var(--fdg-green-text);
+    line-height: 1.45;
   }
   .status-pill {
     font-family: var(--fdg-font-mono);
@@ -302,6 +315,15 @@ def render_mcp_app_html() -> str:
     color: #ffffff;
     white-space: nowrap;
   }
+  .card-badge.is-selected-kept {
+    background: #1f6feb;
+    border-color: var(--fdg-blue);
+    color: #ffffff;
+  }
+  .card.is-kept.selected {
+    border-color: var(--fdg-blue);
+    box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.85);
+  }
   .card-zoom-btn {
     border: 1px solid var(--fdg-border);
     background: var(--fdg-bg);
@@ -339,8 +361,12 @@ def render_mcp_app_html() -> str:
     border: 0;
     transform-origin: top left;
     pointer-events: none;
-    background: #0d1117;
+    background: var(--fdg-stage-bg);
     display: block;
+    transition: opacity 0.12s ease;
+  }
+  .card-iframe.is-loading {
+    opacity: 0;
   }
   .card-iframe.is-svg {
     width: 100%;
@@ -666,6 +692,8 @@ def render_mcp_app_html() -> str:
   const POLL_ACTIVE_MS = 1500;
   const POLL_IDLE_MS = 4000;
   const KEEP_RE = /\b(?:keep|keeps|keeping|kept|more\s+like|like\s+(?:it|them|this|these)|preserve|preserving|lock|locking|retain|retaining|regenerate\s+(?:the\s+)?(?:rest|others|remaining)|replace\s+(?:the\s+)?(?:rest|others|remaining)|redo\s+(?:the\s+)?(?:rest|others|remaining)|inspired\s+by|similar\s+to|favorites?|favourites?|keepers?)\b/i;
+  const NEXT_GEN_RE = /\b(?:new\s+generation|next\s+gen(?:eration)?|gen\s*([2-9]))\b/i;
+  const ALL_LETTERS = "ABCDEFGHIJKLMNOP";
   const SPLIT_CLAUSE_RE = /\b(?:regenerate|replace|rewrite|restyle|redesign|recreate|revise|remake|refresh|update|redo|change|edit|modify)\b/i;
   const SPLIT_FOR_RE = /\bfor\b/i;
 
@@ -676,7 +704,6 @@ def render_mcp_app_html() -> str:
   let tornDown = false;
   let gridState = null;
   let activeGenIdx = 0;
-  let renderedGenNum = null;
   let selectedKeys = [];
   let userTyped = false;
   let pollInFlight = false;
@@ -686,13 +713,14 @@ def render_mcp_app_html() -> str:
   let pollFailedOnce = false;
   let stateEpoch = 0;
   let lastStateSig = "";
+  let lastTabsSig = "";
   let lastReportedHeight = 0;
   let lightboxKey = null;
 
   // Map<cellKey, { token: string, html: string, kind: "html"|"svg" }>
   const previewCache = new Map();
-  // Map<cellKey, { card, keyEl, badgeEl, zoomBtn, stageEl, iframeEl, placeholderEl, overlayEl, regenTxtEl, nameEl, metaEl, swatchEl, renderedToken }>
-  const cardNodes = new Map();
+  // Ordered slot entries matching cardGridEl children so unchanged kept cards stay in-place (zero iframe reload).
+  let slotEntries = [];
 
   const topicPill = document.getElementById("topicPill");
   const genTabsEl = document.getElementById("genTabs");
@@ -855,15 +883,21 @@ def render_mcp_app_html() -> str:
 
   function scaleCardIframe(entry) {
     if (!entry || !entry.iframeEl || !entry.stageEl) return;
-    if (entry.iframeEl.classList.contains("is-svg")) {
+    const isSvg = entry.iframeEl.classList.contains("is-svg");
+    if (isSvg) {
+      if (entry.lastScaleKey === "svg") return;
       entry.iframeEl.style.width = "100%";
       entry.iframeEl.style.height = "100%";
       entry.iframeEl.style.transform = "";
+      entry.lastScaleKey = "svg";
       return;
     }
     const w = entry.stageEl.clientWidth;
     const h = entry.stageEl.clientHeight;
     if (!w || !h) return;
+    const scaleKey = w + "x" + h;
+    if (entry.lastScaleKey === scaleKey) return;
+    entry.lastScaleKey = scaleKey;
     const scale = w / VIRTUAL_SITE_W;
     entry.iframeEl.style.width = VIRTUAL_SITE_W + "px";
     entry.iframeEl.style.height = Math.max(420, Math.round(h / scale)) + "px";
@@ -872,9 +906,9 @@ def render_mcp_app_html() -> str:
 
   function scaleAllIframes() {
     updateGridColumns();
-    cardNodes.forEach((entry) => {
-      scaleCardIframe(entry);
-    });
+    for (let i = 0; i < slotEntries.length; i++) {
+      scaleCardIframe(slotEntries[i]);
+    }
   }
 
   function createCardNode(key) {
@@ -955,8 +989,63 @@ def render_mcp_app_html() -> str:
       nameEl,
       metaEl,
       swatchEl,
-      renderedToken: null
+      renderedToken: null,
+      lastScaleKey: ""
     };
+  }
+
+  function genKeptSet(g, workerRun) {
+    if (g && Array.isArray(g.kept_keys)) {
+      return new Set(g.kept_keys.map((k) => String(k || "").toUpperCase()));
+    }
+    const cells = (g && Array.isArray(g.cells)) ? g.cells : [];
+    const flagged = cells.filter((c) => Boolean(c.kept)).map((c) => String(c.key || "").toUpperCase());
+    if (flagged.length) return new Set(flagged);
+    const gens = (gridState && gridState.generations) || [];
+    if (gens.length <= 1) {
+      const legacy = (workerRun && workerRun.kept_keys && workerRun.kept_keys.length)
+        ? workerRun.kept_keys
+        : ((gridState && gridState.kept_keys) || []);
+      return new Set(legacy.map((k) => String(k || "").toUpperCase()));
+    }
+    return new Set();
+  }
+
+  function renderGenTabs(gens) {
+    const sig = gens.map((g, idx) => {
+      const keptCnt = Number(g.kept_count || (Array.isArray(g.kept_keys) ? g.kept_keys.length : 0) || 0);
+      return idx + ":" + g.gen + ":" + (g.ready_count || 0) + "/" + g.count + ":" + keptCnt + ":" + (idx === activeGenIdx ? "1" : "0");
+    }).join("|");
+    if (sig === lastTabsSig) return;
+    lastTabsSig = sig;
+    genTabsEl.textContent = "";
+    gens.forEach((g, idx) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.genNum = String(g.gen);
+      b.dataset.genIdx = String(idx);
+      b.className = "gen-btn" + (idx === activeGenIdx ? " active" : "");
+      const lbl = document.createElement("span");
+      lbl.textContent = g.label + " (" + (g.ready_count || 0) + "/" + g.count + ")";
+      b.appendChild(lbl);
+      const keptCnt = Number(g.kept_count || (Array.isArray(g.kept_keys) ? g.kept_keys.length : 0) || 0);
+      if (keptCnt > 0) {
+        const tag = document.createElement("span");
+        tag.className = "gen-kept-tag";
+        tag.textContent = keptCnt + " kept";
+        b.appendChild(tag);
+      }
+      b.addEventListener("click", () => {
+        if (activeGenIdx === idx) return;
+        activeGenIdx = idx;
+        render();
+        const target = currentGen();
+        if (target && Array.isArray(target.cells) && target.cells.some((c) => c.status === "ready" && !previewCache.has(c.key))) {
+          requestImmediatePoll();
+        }
+      });
+      genTabsEl.appendChild(b);
+    });
   }
 
   function renderSelectedChips() {
@@ -985,42 +1074,31 @@ def render_mcp_app_html() -> str:
     const workerRun = (gridState && gridState.worker_run) || {};
     const phase = String(workerRun.phase || "idle");
     const isActive = isWorkerActive();
-    const keptSet = new Set(
-      (workerRun.kept_keys && workerRun.kept_keys.length
-        ? workerRun.kept_keys
-        : (gridState && gridState.kept_keys)) || []
-    );
+    const keptSet = genKeptSet(cur, workerRun);
     const activeWorkerMap = new Map();
     if (isActive && Array.isArray(workerRun.workers)) {
       workerRun.workers.forEach((w) => {
         const st = String(w.status || "").toUpperCase();
         if (w.key && st !== "DONE" && st !== "ERROR") {
-          activeWorkerMap.set(w.key, w);
+          activeWorkerMap.set(String(w.key).toUpperCase(), w);
         }
       });
     }
 
     topicPill.textContent = (gridState && gridState.topic) || "Studio Sheet";
-    statusPill.textContent = (workerRun.orchestrator && workerRun.orchestrator.message) || "Studio Sheet Ready";
+    const keptCountCur = cur ? Number(cur.kept_count || keptSet.size || 0) : 0;
+    const defaultStatus = (cur && keptCountCur > 0 && !isActive)
+      ? (cur.label + " \u00b7 " + keptCountCur + " kept (" + (cur.ready_count || 0) + "/" + cur.count + ")")
+      : ((workerRun.orchestrator && workerRun.orchestrator.message) || "Studio Sheet Ready");
+    statusPill.textContent = isActive
+      ? ((workerRun.orchestrator && workerRun.orchestrator.message) || "Generating...")
+      : defaultStatus;
     statusPill.className = "status-pill" + (isActive ? " working" : (phase === "done" ? " done" : ""));
 
-    genTabsEl.textContent = "";
-    gens.forEach((g, idx) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "gen-btn" + (idx === activeGenIdx ? " active" : "");
-      b.textContent = g.label + " (" + (g.ready_count || 0) + "/" + g.count + ")";
-      b.addEventListener("click", () => {
-        activeGenIdx = idx;
-        render();
-        requestImmediatePoll();
-      });
-      genTabsEl.appendChild(b);
-    });
+    renderGenTabs(gens);
 
     if (!cur || !cur.cells || !cur.cells.length) {
-      cardNodes.clear();
-      renderedGenNum = null;
+      slotEntries = [];
       cardGridEl.textContent = "";
       const empty = document.createElement("div");
       empty.className = "empty-state";
@@ -1028,41 +1106,44 @@ def render_mcp_app_html() -> str:
       cardGridEl.appendChild(empty);
       updateGridColumns();
     } else {
-      if (renderedGenNum !== cur.gen) {
-        cardNodes.clear();
-        cardGridEl.textContent = "";
-        renderedGenNum = cur.gen;
-      } else {
-        const emptyEl = cardGridEl.querySelector(".empty-state");
-        if (emptyEl) emptyEl.remove();
-      }
-
-      const validKeys = new Set(cur.cells.map((c) => c.key));
-      Array.from(cardNodes.keys()).forEach((existingKey) => {
-        if (!validKeys.has(existingKey)) {
-          const stale = cardNodes.get(existingKey);
-          if (stale && stale.card.parentNode) stale.card.remove();
-          cardNodes.delete(existingKey);
-        }
-      });
+      const emptyEl = cardGridEl.querySelector(".empty-state");
+      if (emptyEl) emptyEl.remove();
 
       updateGridColumns();
 
-      cur.cells.forEach((cell) => {
-        const key = cell.key;
-        const isKept = keptSet.has(key);
+      // Reconcile slot-by-slot so carried-over kept cards (e.g. 1A, 1B at slots A, B) stay
+      // mounted IN PLACE across Gen 1 -> Gen 2 -> Gen 3 tab switches with zero iframe reload.
+      while (slotEntries.length > cur.cells.length) {
+        const removed = slotEntries.pop();
+        if (removed && removed.card && removed.card.parentNode) {
+          removed.card.remove();
+        }
+      }
+
+      cur.cells.forEach((cell, idx) => {
+        const key = String(cell.key || "").toUpperCase();
+        const isKept = Boolean(cell.kept) || keptSet.has(key);
         const isSelected = selectedKeys.includes(key);
         const activeW = !isKept ? activeWorkerMap.get(key) : null;
         const isRegen = Boolean(activeW);
         const isReady = cell.status === "ready";
         const cached = previewCache.get(key) || null;
 
-        let entry = cardNodes.get(key);
+        let entry = slotEntries[idx];
         if (!entry) {
           entry = createCardNode(key);
-          cardNodes.set(key, entry);
+          slotEntries[idx] = entry;
           cardGridEl.appendChild(entry.card);
+        } else if (entry.key !== key) {
+          const fresh = createCardNode(key);
+          entry.card.replaceWith(fresh.card);
+          slotEntries[idx] = fresh;
+          entry = fresh;
         }
+
+        const slotLetter = cell.slot_letter || cell.letter || ALL_LETTERS[idx] || "";
+        const originGen = cell.origin_gen || Number(key[0] || cur.gen || 1);
+        const carriedOver = Boolean(cell.carried_over || (originGen !== cur.gen));
 
         entry.card.className =
           "card" +
@@ -1072,14 +1153,24 @@ def render_mcp_app_html() -> str:
         entry.card.dataset.kept = isKept ? "true" : "false";
         entry.card.dataset.regenerating = isRegen ? "true" : "false";
         entry.card.dataset.status = cell.status || "pending";
+        entry.card.dataset.slotLetter = slotLetter;
+        entry.card.dataset.originGen = String(originGen);
+        entry.card.dataset.carriedOver = carriedOver ? "true" : "false";
 
-        if (isKept) {
+        if (isKept && isSelected) {
+          entry.badgeEl.className = "card-badge is-selected-kept";
+          entry.badgeEl.textContent = "Kept \u00b7 \u2713";
+          entry.badgeEl.hidden = false;
+        } else if (isKept) {
+          entry.badgeEl.className = "card-badge";
           entry.badgeEl.textContent = "Kept";
           entry.badgeEl.hidden = false;
         } else if (isSelected) {
+          entry.badgeEl.className = "card-badge";
           entry.badgeEl.textContent = "Tagged";
           entry.badgeEl.hidden = false;
         } else {
+          entry.badgeEl.className = "card-badge";
           entry.badgeEl.hidden = true;
         }
 
@@ -1087,9 +1178,21 @@ def render_mcp_app_html() -> str:
         const kindLabel = cell.kind === "svg" ? "SVG" : "HTML";
         const revNum = Number(cell.revision || 0);
         const revPart = revNum > 1 ? (" \u00b7 rev " + revNum) : "";
-        entry.metaEl.textContent = isReady
-          ? (cell.lineage ? (kindLabel + revPart + " \u00b7 " + cell.lineage) : (kindLabel + revPart + " \u00b7 Ready"))
-          : (cell.status === "error" ? (cell.error || "Error") : "Pending");
+        let metaStr = "";
+        if (isReady) {
+          if (isKept && carriedOver) {
+            metaStr = kindLabel + revPart + " \u00b7 Kept from Gen " + originGen;
+          } else if (cell.lineage) {
+            metaStr = kindLabel + revPart + " \u00b7 " + cell.lineage;
+          } else {
+            metaStr = kindLabel + revPart + " \u00b7 Ready";
+          }
+        } else if (cell.status === "error") {
+          metaStr = cell.error || "Error";
+        } else {
+          metaStr = isRegen ? "Generating new slot " + key : "Pending";
+        }
+        entry.metaEl.textContent = metaStr;
         entry.swatchEl.style.background = /^#[0-9a-f]{3,8}$/i.test(cell.accent || "") ? cell.accent : "#58a6ff";
 
         if (isReady && cached && cached.html) {
@@ -1098,18 +1201,33 @@ def render_mcp_app_html() -> str:
           entry.placeholderEl.textContent = "";
           if (!entry.iframeEl) {
             const ifr = document.createElement("iframe");
-            ifr.className = "card-iframe" + (cached.kind === "svg" ? " is-svg" : "");
+            ifr.className = "card-iframe is-loading" + (cached.kind === "svg" ? " is-svg" : "");
             ifr.setAttribute("sandbox", "allow-scripts");
             ifr.setAttribute("tabindex", "-1");
             ifr.setAttribute("title", "Preview " + key);
+            ifr.dataset.renderCount = "0";
+            ifr.addEventListener("load", () => {
+              ifr.classList.remove("is-loading");
+            });
             entry.stageEl.insertBefore(ifr, entry.placeholderEl);
             entry.iframeEl = ifr;
+            entry.lastScaleKey = "";
           } else {
-            entry.iframeEl.className = "card-iframe" + (cached.kind === "svg" ? " is-svg" : "");
+            const wantSvg = cached.kind === "svg";
+            if (entry.iframeEl.classList.contains("is-svg") !== wantSvg) {
+              entry.iframeEl.classList.toggle("is-svg", wantSvg);
+              entry.lastScaleKey = "";
+            }
           }
           if (entry.renderedToken !== cached.token) {
+            const prevCount = Number(entry.iframeEl.dataset.renderCount || "0");
+            entry.iframeEl.dataset.renderCount = String(prevCount + 1);
             entry.iframeEl.srcdoc = cached.html;
             entry.renderedToken = cached.token;
+            const targetIfr = entry.iframeEl;
+            setTimeout(() => {
+              if (targetIfr) targetIfr.classList.remove("is-loading");
+            }, 220);
           }
           scaleCardIframe(entry);
         } else {
@@ -1118,6 +1236,7 @@ def render_mcp_app_html() -> str:
             entry.iframeEl.remove();
             entry.iframeEl = null;
             entry.renderedToken = null;
+            entry.lastScaleKey = "";
           }
           entry.placeholderEl.hidden = false;
           entry.placeholderEl.textContent = "";
@@ -1134,7 +1253,7 @@ def render_mcp_app_html() -> str:
             entry.placeholderEl.appendChild(lbl);
           } else {
             entry.placeholderEl.className = "card-placeholder";
-            entry.placeholderEl.textContent = "Slot " + key + " waiting";
+            entry.placeholderEl.textContent = isRegen ? "" : ("Slot " + key + " waiting");
           }
         }
 
@@ -1186,23 +1305,27 @@ def render_mcp_app_html() -> str:
       return;
     }
     const workerRun = (gridState && gridState.worker_run) || {};
-    const keptSet = new Set(
-      (workerRun.kept_keys && workerRun.kept_keys.length
-        ? workerRun.kept_keys
-        : (gridState && gridState.kept_keys)) || []
-    );
-    const isKept = keptSet.has(lightboxKey);
+    const cur = currentGen();
+    const keptSet = genKeptSet(cur, workerRun);
+    const isKept = Boolean(cell && cell.kept) || keptSet.has(lightboxKey);
     const isSel = selectedKeys.includes(lightboxKey);
 
     lbKeyEl.textContent = lightboxKey;
     lbTitleEl.textContent = (cell && cell.name) || ("Variation " + lightboxKey);
-    if (isKept) {
+    if (isKept && isSel) {
+      lbBadgeEl.className = "card-badge is-selected-kept";
+      lbBadgeEl.textContent = "Kept \u00b7 \u2713";
+      lbBadgeEl.hidden = false;
+    } else if (isKept) {
+      lbBadgeEl.className = "card-badge";
       lbBadgeEl.textContent = "Kept";
       lbBadgeEl.hidden = false;
     } else if (isSel) {
+      lbBadgeEl.className = "card-badge";
       lbBadgeEl.textContent = "Tagged";
       lbBadgeEl.hidden = false;
     } else {
+      lbBadgeEl.className = "card-badge";
       lbBadgeEl.hidden = true;
     }
     lbKeepBtn.textContent = isSel ? "Selected" : "Keep";
@@ -1286,16 +1409,104 @@ def render_mcp_app_html() -> str:
     render();
   }
 
+  function findCellAnywhere(key) {
+    const gens = (gridState && gridState.generations) || [];
+    const targetKey = String(key || "").toUpperCase();
+    for (let i = gens.length - 1; i >= 0; i--) {
+      const cells = (gens[i] && gens[i].cells) || [];
+      for (let j = 0; j < cells.length; j++) {
+        if (String(cells[j].key || "").toUpperCase() === targetKey) {
+          return cells[j];
+        }
+      }
+    }
+    return null;
+  }
+
+  function genHasOwnReady(g) {
+    if (!g) return false;
+    if (typeof g.own_ready_count === "number") return g.own_ready_count > 0;
+    const gNum = Number(g.gen || 1);
+    const cells = Array.isArray(g.cells) ? g.cells : [];
+    return cells.some((c) => c.status === "ready" && Number(String(c.key || "")[0] || 0) === gNum);
+  }
+
+  function buildNextGenSlots(nextGen, slotCount, keepKeys, sourceSlots, explicitTargetLetters) {
+    const cleanKeep = [];
+    (keepKeys || []).forEach((raw) => {
+      const k = String(raw || "").trim().toUpperCase();
+      if (/^[1-9][A-P]$/.test(k) && !cleanKeep.includes(k)) cleanKeep.push(k);
+    });
+    const n = Math.max(1, Math.min(16, Math.max(slotCount || 1, cleanKeep.length)));
+    const placed = new Array(n).fill(null);
+    const overflow = [];
+    cleanKeep.forEach((kk) => {
+      const idx = ALL_LETTERS.indexOf(kk[1]);
+      if (idx >= 0 && idx < n && placed[idx] === null) {
+        placed[idx] = kk;
+      } else {
+        overflow.push(kk);
+      }
+    });
+    overflow.forEach((kk) => {
+      for (let i = 0; i < n; i++) {
+        if (placed[i] === null) {
+          placed[i] = kk;
+          break;
+        }
+      }
+    });
+    const expSet = (explicitTargetLetters && explicitTargetLetters.length)
+      ? new Set(explicitTargetLetters.map((ch) => String(ch || "").toUpperCase()))
+      : null;
+    const keepSet = new Set(cleanKeep);
+    const srcList = Array.isArray(sourceSlots) ? sourceSlots : [];
+    const slots = [];
+    const targets = [];
+    for (let i = 0; i < n; i++) {
+      if (placed[i] !== null) {
+        slots.push(placed[i]);
+        continue;
+      }
+      const letter = ALL_LETTERS[i];
+      if (expSet && !expSet.has(letter)) {
+        const prior = i < srcList.length ? String(srcList[i] || "").toUpperCase() : "";
+        if (/^[1-9][A-P]$/.test(prior) && !slots.includes(prior) && !keepSet.has(prior)) {
+          slots.push(prior);
+          continue;
+        }
+      }
+      const newKey = String(nextGen) + letter;
+      slots.push(newKey);
+      if (!keepSet.has(newKey)) targets.push(newKey);
+    }
+    return { slots, targets, keep: cleanKeep };
+  }
+
   function applyOptimistic(text) {
     if (!gridState) return;
+    const gens = Array.isArray(gridState.generations) ? gridState.generations : [];
     const cur = currentGen();
     const cells = (cur && cur.cells) || [];
     const tags = extractKeysFromText(text);
     const totalReady = Number(gridState.existing_ready_count || 0);
+    const maxGen = gens.reduce((mx, g) => Math.max(mx, Number(g.gen || 1)), 1);
+    const baseCount = Math.max(1, Math.min(16, (cur && (cur.count || cells.length)) || 4));
+    const ngMatch = String(text || "").match(NEXT_GEN_RE);
+    let explicitNextGen = null;
+    if (ngMatch) {
+      explicitNextGen = ngMatch[1]
+        ? Math.max(1, Math.min(9, Number(ngMatch[1])))
+        : Math.min(9, maxGen + 1);
+    }
+
     let kept = [];
     let targets = [];
+    let orchMsg = "";
+
     if (totalReady === 0) {
       targets = cells.map((c) => c.key);
+      orchMsg = "Generating " + targets.length + " cards";
     } else if (tags.length > 0 && KEEP_RE.test(text)) {
       const split = findTargetSplitMatch(text);
       let explicitTargets = [];
@@ -1312,25 +1523,98 @@ def render_mcp_app_html() -> str:
       } else {
         kept = tags.slice();
       }
+      const latestGenObj = gens.find((g) => Number(g.gen || 1) === maxGen) || null;
+      const reusing = explicitNextGen === null && maxGen > 1 && latestGenObj && !genHasOwnReady(latestGenObj);
+      const targetGen = explicitNextGen !== null ? explicitNextGen : (reusing ? maxGen : Math.min(9, maxGen + 1));
+      const parentObj = reusing
+        ? (gens.find((g) => Number(g.gen || 1) === Number(latestGenObj.parent_gen || Math.max(1, targetGen - 1))) || cur)
+        : cur;
+      const sourceSlots = (parentObj && Array.isArray(parentObj.slots) && parentObj.slots.length)
+        ? parentObj.slots
+        : ((parentObj && Array.isArray(parentObj.cells)) ? parentObj.cells.map((c) => c.key) : []);
+      const expLetters = explicitTargets.length
+        ? explicitTargets.map((k) => k[1]).filter(Boolean)
+        : null;
+      const built = buildNextGenSlots(targetGen, baseCount, kept, sourceSlots, expLetters);
+      kept = built.keep;
+      targets = built.targets;
       const keptSet = new Set(kept);
-      targets = explicitTargets.length > 0
-        ? explicitTargets
-        : cells.map((c) => c.key).filter((k) => !keptSet.has(k));
+      const newCells = built.slots.map((sk, idx) => {
+        const slotLetter = ALL_LETTERS[idx] || sk[1] || "A";
+        const originGen = Number(sk[0] || targetGen);
+        const isKeptSlot = keptSet.has(sk);
+        const existingCell = findCellAnywhere(sk);
+        if (existingCell && (isKeptSlot || originGen !== targetGen)) {
+          return Object.assign({}, existingCell, {
+            key: sk,
+            gen: targetGen,
+            origin_gen: originGen,
+            letter: slotLetter,
+            slot_letter: slotLetter,
+            kept: isKeptSlot,
+            carried_over: originGen !== targetGen,
+            kept_from_gen: (isKeptSlot && originGen !== targetGen) ? originGen : null,
+            lineage: isKeptSlot ? ("Kept from Gen " + originGen) : ("Carried from Gen " + originGen)
+          });
+        }
+        return {
+          key: sk,
+          gen: targetGen,
+          origin_gen: targetGen,
+          letter: slotLetter,
+          slot_letter: slotLetter,
+          name: "Variation " + sk,
+          accent: "#d29922",
+          kind: (gridState && gridState.artifact_type) || "html",
+          status: "pending",
+          kept: false,
+          carried_over: false,
+          kept_from_gen: null,
+          lineage: "inspired by " + kept.slice(0, 3).join(", "),
+          revision: 0,
+          mtime_ns: 0
+        };
+      });
+      const readyInNew = newCells.filter((c) => c.status === "ready").length;
+      const genRecord = {
+        gen: targetGen,
+        label: "Gen " + targetGen,
+        summary: kept.length + " kept \u00b7 " + Math.max(0, built.slots.length - kept.length) + " new",
+        count: built.slots.length,
+        ready_count: readyInNew,
+        own_ready_count: 0,
+        kept_count: kept.length,
+        kept_keys: kept.slice(),
+        slots: built.slots.slice(),
+        target_keys: targets.slice(),
+        parent_gen: parentObj ? Number(parentObj.gen || 1) : Math.max(1, targetGen - 1),
+        cells: newCells
+      };
+      const existingIdx = gens.findIndex((g) => Number(g.gen || 1) === targetGen);
+      if (existingIdx >= 0) {
+        gens[existingIdx] = genRecord;
+        activeGenIdx = existingIdx;
+      } else {
+        gens.push(genRecord);
+        gens.sort((a, b) => Number(a.gen || 1) - Number(b.gen || 1));
+        activeGenIdx = gens.findIndex((g) => Number(g.gen || 1) === targetGen);
+      }
+      orchMsg = "Gen " + targetGen + " \u00b7 " + kept.length + " kept \u00b7 generating " + targets.length + " new " + (targets.length === 1 ? "card" : "cards");
     } else if (tags.length > 0) {
       targets = tags.slice();
+      orchMsg = "Revising " + targets.join(", ");
     } else {
       targets = cells.map((c) => c.key);
+      orchMsg = "Regenerating " + targets.length + " cards";
     }
     gridState.kept_keys = kept;
     gridState.worker_run = {
-      phase: "working",
+      phase: targets.length ? "working" : "done",
       kept_keys: kept,
       targets: targets,
       orchestrator: {
-        status: "WORKING",
-        message: kept.length
-          ? ("Keeping " + kept.join(", ") + " \u00b7 regenerating " + targets.length + " cards")
-          : ("Regenerating " + targets.length + " cards")
+        status: targets.length ? "WORKING" : "DONE",
+        message: orchMsg
       },
       workers: targets.map((k) => ({ key: k, status: "QUEUED", step: "Regenerating..." }))
     };
@@ -1363,7 +1647,9 @@ def render_mcp_app_html() -> str:
       gen: g.gen,
       ready: g.ready_count,
       count: g.count,
-      cells: (g.cells || []).map((c) => c.key + ":" + c.status + ":" + (c.mtime_ns || 0) + ":" + (c.revision || 0) + ":" + (c.name || ""))
+      kept: g.kept_keys || [],
+      slots: g.slots || [],
+      cells: (g.cells || []).map((c) => c.key + ":" + c.status + ":" + (c.kept ? 1 : 0) + ":" + (c.mtime_ns || 0) + ":" + (c.revision || 0) + ":" + (c.name || ""))
     }));
     return JSON.stringify({
       topic: st.topic || "",
@@ -1436,9 +1722,15 @@ def render_mcp_app_html() -> str:
             gridState = sc.state;
             lastStateSig = nextSig;
             changed = true;
-            if (prevGenCount > 0 && nextGenCount > prevGenCount) {
+            if (prevGenCount === 0 && nextGenCount > 1) {
               activeGenIdx = nextGenCount - 1;
-              pollPending = true;
+            } else if (prevGenCount > 0 && nextGenCount > prevGenCount) {
+              activeGenIdx = nextGenCount - 1;
+              const activeG = sc.state.generations[activeGenIdx];
+              const missingCache = activeG && Array.isArray(activeG.cells) && activeG.cells.some(
+                (c) => c.status === "ready" && !previewCache.has(String(c.key || "").toUpperCase())
+              );
+              if (missingCache) pollPending = true;
             }
           }
         }
@@ -1493,12 +1785,12 @@ def render_mcp_app_html() -> str:
     const genNum = cur ? cur.gen : 1;
 
     const submitEpoch = ++stateEpoch;
-    applyOptimistic(raw);
-    lastStateSig = stateSignature(gridState);
     promptInput.value = "";
     selectedKeys = [];
     userTyped = false;
     syncModelContext();
+    applyOptimistic(raw);
+    lastStateSig = stateSignature(gridState);
     setNotice("Staging spinners...", false);
 
     if (hasServerTools()) {
@@ -1513,6 +1805,11 @@ def render_mcp_app_html() -> str:
         });
         if (stageRes && stageRes.structuredContent && submitEpoch === stateEpoch) {
           gridState = stageRes.structuredContent;
+          const tGen = gridState.plan && Number(gridState.plan.target_gen || 0);
+          if (tGen > 0 && Array.isArray(gridState.generations)) {
+            const matchIdx = gridState.generations.findIndex((g) => Number(g.gen || 1) === tGen);
+            if (matchIdx >= 0) activeGenIdx = matchIdx;
+          }
           lastStateSig = stateSignature(gridState);
           render();
         }
@@ -1637,8 +1934,13 @@ def render_mcp_app_html() -> str:
     if (msg.method === "ui/notifications/tool-result") {
       const sc = msg.params && msg.params.structuredContent;
       if (sc && typeof sc === "object") {
+        const prevGenCount = (gridState && Array.isArray(gridState.generations)) ? gridState.generations.length : 0;
+        const nextGenCount = Array.isArray(sc.generations) ? sc.generations.length : 0;
         stateEpoch++;
         gridState = sc;
+        if (nextGenCount > prevGenCount && nextGenCount > 1) {
+          activeGenIdx = nextGenCount - 1;
+        }
         lastStateSig = stateSignature(sc);
         render();
         requestImmediatePoll();
