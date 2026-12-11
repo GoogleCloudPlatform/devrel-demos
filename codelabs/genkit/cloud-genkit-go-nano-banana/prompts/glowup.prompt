@@ -1,8 +1,11 @@
 ---
-model: vertexai/gemini-3-pro-image-preview
+model: vertexai/gemini-nano-banana-3
 config:
+  responseModalities:
+    - TEXT
+    - IMAGE
   imageConfig:
-    imageSize: "1K"
+    imageSize: "4K"
 input:
   schema:
     url: string
