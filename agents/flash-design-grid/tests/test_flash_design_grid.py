@@ -476,12 +476,16 @@ class McpServerSubprocessTests(unittest.TestCase):
                     "wait_for_grid_feedback",
                     "reset_grid",
                     "app_submit_reply",
+                    "app_get_previews",
                 ):
                     self.assertIn(req_tool, tools)
                 open_meta = tools["open_design_grid"]["_meta"]
                 self.assertEqual(open_meta["ui"]["resourceUri"], "ui://flash-design-grid/studio.html")
-                self.assertEqual(open_meta["com.google.antigravity/ui"]["entrypoints"][0]["type"], "aux_pane")
+                aux_entry = open_meta["com.google.antigravity/ui"]["entrypoints"][0]
+                self.assertEqual(aux_entry["type"], "aux_pane")
+                self.assertEqual(aux_entry["tabKey"], "resourceUri")
                 self.assertEqual(tools["app_submit_reply"]["_meta"]["ui"]["visibility"], ["app"])
+                self.assertEqual(tools["app_get_previews"]["_meta"]["ui"]["visibility"], ["app"])
 
                 # 3. resources/list and resources/read
                 res_list = send_rpc({"jsonrpc": "2.0", "id": 4, "method": "resources/list"})
@@ -496,12 +500,20 @@ class McpServerSubprocessTests(unittest.TestCase):
                         "params": {"uri": "ui://flash-design-grid/studio.html"},
                     }
                 )
-                app_html = res_read["result"]["contents"][0]["text"]
-                self.assertEqual(res_read["result"]["contents"][0]["mimeType"], "text/html;profile=mcp-app")
+                app_content = res_read["result"]["contents"][0]
+                app_html = app_content["text"]
+                self.assertEqual(app_content["mimeType"], "text/html;profile=mcp-app")
+                self.assertEqual(app_content["_meta"], {"ui": {"prefersBorder": False}})
                 self.assertNotIn("<form", app_html.lower())
                 self.assertNotIn("localStorage", app_html)
+                self.assertNotIn("openFullBtn", app_html)
+                self.assertNotIn("Open Full Studio", app_html)
+                self.assertNotIn("ui/open-link", app_html)
+                self.assertNotIn("micBtn", app_html)
+                self.assertIn("2026-01-26", app_html)
                 self.assertIn("ui/message", app_html)
                 self.assertIn("ui/initialize", app_html)
+                self.assertIn("app_get_previews", app_html)
 
                 # 4. open_design_grid -> live HTTP 200
                 open_resp = send_rpc(
@@ -548,6 +560,60 @@ class McpServerSubprocessTests(unittest.TestCase):
                     )
                     self.assertFalse(w_resp["result"].get("isError", False))
 
+                # 5b. app_get_previews returns HTML previews incrementally and skips unchanged cells
+                prev_resp = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 85,
+                        "method": "tools/call",
+                        "params": {"name": "app_get_previews", "arguments": {"gen": 1, "known_mtimes": {}}},
+                    }
+                )
+                prev_sc = prev_resp["result"]["structuredContent"]
+                self.assertEqual(sorted(prev_sc["previews"].keys()), ["1A", "1B", "1C", "1D"])
+                self.assertIn("Card 1A", prev_sc["previews"]["1A"])
+                self.assertEqual(prev_sc["removed"], [])
+                self.assertEqual(prev_sc["preview_kinds"]["1A"], "html")
+                tokens = dict(prev_sc["preview_mtimes"])
+
+                prev_cached = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 86,
+                        "method": "tools/call",
+                        "params": {"name": "app_get_previews", "arguments": {"gen": 1, "known_mtimes": tokens}},
+                    }
+                )
+                self.assertEqual(prev_cached["result"]["structuredContent"]["previews"], {})
+                self.assertEqual(prev_cached["result"]["structuredContent"]["removed"], [])
+
+                # Rewriting 1C triggers only 1C in the next incremental fetch
+                send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 87,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "write_design_cell",
+                            "arguments": {
+                                "cell_key": "1C",
+                                "name": "Style 1C Revised",
+                                "content": "<!DOCTYPE html><html><body><h1>Card 1C Updated</h1></body></html>",
+                            },
+                        },
+                    }
+                )
+                prev_delta = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 88,
+                        "method": "tools/call",
+                        "params": {"name": "app_get_previews", "arguments": {"gen": 1, "known_mtimes": tokens}},
+                    }
+                )
+                self.assertEqual(list(prev_delta["result"]["structuredContent"]["previews"].keys()), ["1C"])
+                self.assertIn("Card 1C Updated", prev_delta["result"]["structuredContent"]["previews"]["1C"])
+
                 # 6. stage_keep_and_regenerate
                 keep_resp = send_rpc(
                     {
@@ -582,6 +648,48 @@ class McpServerSubprocessTests(unittest.TestCase):
                     {"jsonrpc": "2.0", "id": 92, "method": "tools/call", "params": {"name": "reset_grid", "arguments": {}}}
                 )
                 self.assertEqual(reset_resp["result"]["structuredContent"]["existing_ready_count"], 0)
+
+                # 9. app_get_previews reports previously known keys as removed after reset
+                prev_after_reset = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 93,
+                        "method": "tools/call",
+                        "params": {"name": "app_get_previews", "arguments": {"known_mtimes": tokens}},
+                    }
+                )
+                self.assertEqual(prev_after_reset["result"]["structuredContent"]["removed"], ["1A", "1B", "1C", "1D"])
+
+                # 10. SVG cells are wrapped cleanly via wrap_svg_preview_html
+                svg_resp = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 94,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "write_design_cell",
+                            "arguments": {
+                                "cell_key": "1A",
+                                "artifact_type": "svg",
+                                "name": "Orbit Logo",
+                                "content": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#3fb950"/></svg>',
+                            },
+                        },
+                    }
+                )
+                self.assertFalse(svg_resp["result"].get("isError", False))
+                svg_prev = send_rpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 95,
+                        "method": "tools/call",
+                        "params": {"name": "app_get_previews", "arguments": {"gen": 1, "known_mtimes": {}}},
+                    }
+                )
+                svg_sc = svg_prev["result"]["structuredContent"]
+                self.assertEqual(svg_sc["preview_kinds"]["1A"], "svg")
+                self.assertIn("svg-stage", svg_sc["previews"]["1A"])
+                self.assertIn("<circle", svg_sc["previews"]["1A"])
             finally:
                 if proc.stdin is not None:
                     proc.stdin.close()
@@ -763,6 +871,382 @@ class PlaywrightBrowserE2ETests(unittest.TestCase):
 
             self.assertEqual(console_errors, [], f"Browser console errors: {console_errors}")
             self.assertEqual(page_errors, [], f"Browser page errors: {page_errors}")
+
+
+class McpAppStrictCspPlaywrightTests(unittest.TestCase):
+    """Fail-to-pass Playwright test matching Antigravity 2.39.0 strict CSP and opaque iframe sandbox."""
+
+    EXACT_HOST_CSP = (
+        "default-src 'none'; "
+        "script-src 'unsafe-inline' 'wasm-unsafe-eval'; "
+        "worker-src blob:; "
+        "style-src 'unsafe-inline'; "
+        "img-src data: blob:; "
+        "font-src data:; "
+        "media-src data: blob:; "
+        "connect-src 'none'; "
+        "frame-src 'none'; "
+        "base-uri 'none'; "
+        "object-src 'none'; "
+        "form-action 'none'"
+    )
+
+    def test_mcp_app_side_pane_strict_csp_and_visual_previews(self) -> None:
+        import mcp_server
+        from playwright.sync_api import sync_playwright
+
+        screenshot_dir_env = os.environ.get("FDG_SCREENSHOT_DIR", "").strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            watch_dir = pathlib.Path(tmp) / "workspace"
+            shot_dir = pathlib.Path(screenshot_dir_env) if screenshot_dir_env else (pathlib.Path(tmp) / "shots")
+            shot_dir.mkdir(parents=True, exist_ok=True)
+
+            server = mcp_server.FlashDesignGridMcpServer(workspace_dir=watch_dir, host="127.0.0.1", port=0, default_count=4)
+            try:
+                backend = DeterministicFakeBackend(plan_delay_s=0.0, cell_delay_s=0.0)
+                run_grid.run_design_grid(
+                    topic="Artisan Espresso Lab",
+                    out_dir=watch_dir,
+                    count=4,
+                    gen=1,
+                    backend=backend,
+                )
+                open_res = server.handle_request(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": "open_design_grid", "arguments": {"topic": "Artisan Espresso Lab", "count": 4}},
+                    }
+                )
+                assert open_res is not None
+                initial_tool_result = open_res["result"]
+
+                read_res = server.handle_request(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "resources/read",
+                        "params": {"uri": "ui://flash-design-grid/studio.html"},
+                    }
+                )
+                assert read_res is not None
+                raw_app_html = read_res["result"]["contents"][0]["text"]
+
+                # Replicate Antigravity buildMcpAppDocument exactly (prepends CSP meta before app HTML).
+                app_doc = (
+                    "<!DOCTYPE html><html><head>"
+                    f'<meta http-equiv="Content-Security-Policy" content="{self.EXACT_HOST_CSP}">'
+                    + raw_app_html
+                )
+
+                host_events: dict[str, Any] = {
+                    "initialize": None,
+                    "initialized": False,
+                    "model_context": [],
+                    "messages": [],
+                    "tool_calls": [],
+                    "in_flight": 0,
+                    "max_in_flight": 0,
+                    "csp_violations": [],
+                    "force_message_error": False,
+                }
+                lock = threading.Lock()
+
+                def bridge_call_tool(name: str, arguments_json: str) -> str:
+                    with lock:
+                        host_events["in_flight"] += 1
+                        host_events["max_in_flight"] = max(host_events["max_in_flight"], host_events["in_flight"])
+                        host_events["tool_calls"].append(name)
+                    try:
+                        args = json.loads(arguments_json) if arguments_json else {}
+                        resp = server.handle_request(
+                            {
+                                "jsonrpc": "2.0",
+                                "id": 100,
+                                "method": "tools/call",
+                                "params": {"name": name, "arguments": args},
+                            }
+                        )
+                        assert resp is not None
+                        return json.dumps(resp.get("result") or {})
+                    finally:
+                        with lock:
+                            host_events["in_flight"] -= 1
+
+                def bridge_record(kind: str, payload_json: str) -> str:
+                    data = json.loads(payload_json) if payload_json else {}
+                    with lock:
+                        if kind == "initialize":
+                            host_events["initialize"] = data
+                            return json.dumps(
+                                {
+                                    "protocolVersion": "2026-01-26",
+                                    "hostInfo": {"name": "antigravity-harness", "version": "2.39.0"},
+                                    "hostCapabilities": {
+                                        "openLinks": {},
+                                        "message": {"text": {}},
+                                        "serverTools": {},
+                                        "updateModelContext": {"text": {}, "resourceLink": {}},
+                                    },
+                                    "hostContext": {"theme": "dark"},
+                                }
+                            )
+                        if kind == "initialized":
+                            host_events["initialized"] = True
+                            return "{}"
+                        if kind == "update_model_context":
+                            host_events["model_context"].append(data)
+                            return "{}"
+                        if kind == "message":
+                            host_events["messages"].append(data)
+                            if host_events["force_message_error"]:
+                                return json.dumps({"isError": True})
+                            return "{}"
+                        if kind == "csp_violation":
+                            host_events["csp_violations"].append(data)
+                            return "{}"
+                    return "{}"
+
+                console_errors: list[str] = []
+                page_errors: list[str] = []
+
+                host_html = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0d1117; }
+  iframe#mcpAppFrame { width: 100%; height: 100%; border: 0; display: block; }
+</style>
+</head>
+<body>
+<iframe id="mcpAppFrame" sandbox="allow-scripts"></iframe>
+<script>
+const frame = document.getElementById("mcpAppFrame");
+const initialToolResult = __INITIAL_TOOL_RESULT__;
+window.addEventListener("securitypolicyviolation", (e) => {
+  window.__bridgeRecord("csp_violation", JSON.stringify({ directive: e.violatedDirective, uri: e.blockedURI }));
+});
+window.addEventListener("message", async (ev) => {
+  if (ev.source !== frame.contentWindow) return;
+  const msg = ev.data;
+  if (!msg || msg.jsonrpc !== "2.0") return;
+  if (msg.method === "ui/initialize") {
+    const resStr = await window.__bridgeRecord("initialize", JSON.stringify(msg.params || {}));
+    frame.contentWindow.postMessage({ jsonrpc: "2.0", id: msg.id, result: JSON.parse(resStr) }, "*");
+    return;
+  }
+  if (msg.method === "ui/notifications/initialized") {
+    await window.__bridgeRecord("initialized", "{}");
+    frame.contentWindow.postMessage({
+      jsonrpc: "2.0",
+      method: "ui/notifications/tool-result",
+      params: initialToolResult
+    }, "*");
+    return;
+  }
+  if (msg.method === "ui/notifications/size-changed") {
+    return;
+  }
+  if (msg.method === "ui/update-model-context") {
+    await window.__bridgeRecord("update_model_context", JSON.stringify(msg.params || {}));
+    frame.contentWindow.postMessage({ jsonrpc: "2.0", id: msg.id, result: {} }, "*");
+    return;
+  }
+  if (msg.method === "ui/message") {
+    const resStr = await window.__bridgeRecord("message", JSON.stringify(msg.params || {}));
+    frame.contentWindow.postMessage({ jsonrpc: "2.0", id: msg.id, result: JSON.parse(resStr) }, "*");
+    return;
+  }
+  if (msg.method === "tools/call") {
+    const p = msg.params || {};
+    const resStr = await window.__bridgeCallTool(p.name || "", JSON.stringify(p.arguments || {}));
+    frame.contentWindow.postMessage({ jsonrpc: "2.0", id: msg.id, result: JSON.parse(resStr) }, "*");
+    return;
+  }
+  if (msg.id !== undefined) {
+    frame.contentWindow.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Unsupported method: " + msg.method } }, "*");
+  }
+});
+window.__mountApp = function(docHtml) {
+  frame.srcdoc = docHtml;
+};
+</script>
+</body>
+</html>
+""".replace("__INITIAL_TOOL_RESULT__", json.dumps(initial_tool_result))
+
+                with sync_playwright() as p:
+                    browser = p.chromium.launch()
+                    ctx = browser.new_context(viewport={"width": 520, "height": 860}, device_scale_factor=2)
+                    page = ctx.new_page()
+                    page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+                    page.on("pageerror", lambda err: page_errors.append(str(err)))
+                    page.expose_function("__bridgeCallTool", bridge_call_tool)
+                    page.expose_function("__bridgeRecord", bridge_record)
+                    page.set_content(host_html)
+                    page.evaluate("doc => window.__mountApp(doc)", app_doc)
+
+                    app_frame = page.frame_locator("#mcpAppFrame")
+                    # Wait for all 4 real visual <iframe srcdoc> cards to load inside the opaque sandbox
+                    app_frame.locator('.card[data-card-key="1D"] iframe.card-iframe').wait_for(state="visible", timeout=8000)
+                    page.wait_for_timeout(350)
+
+                    # (a) Protocol version is exactly "2026-01-26"
+                    self.assertIsNotNone(host_events["initialize"])
+                    self.assertEqual(host_events["initialize"]["protocolVersion"], "2026-01-26")
+                    self.assertTrue(host_events["initialized"])
+                    self.assertLessEqual(host_events["max_in_flight"], 4)
+
+                    # (b) Zero dead/broken controls (#openFullBtn, external links, mic, file upload, <form>)
+                    self.assertEqual(app_frame.locator("#openFullBtn").count(), 0)
+                    self.assertEqual(app_frame.locator("a[href^='http']").count(), 0)
+                    self.assertEqual(app_frame.locator("#micBtn").count(), 0)
+                    self.assertEqual(app_frame.locator("input[type='file']").count(), 0)
+                    self.assertEqual(app_frame.locator("form").count(), 0)
+
+                    # (c) All 4 inner card srcdoc iframes render real visible HTML content with non-zero size
+                    self.assertEqual(app_frame.locator("iframe.card-iframe").count(), 4)
+                    for key in ("1A", "1B", "1C", "1D"):
+                        card_iframe_loc = app_frame.locator(f'.card[data-card-key="{key}"] iframe.card-iframe')
+                        self.assertEqual(card_iframe_loc.get_attribute("sandbox"), "allow-scripts")
+                        self.assertTrue(
+                            app_frame.locator(f'.card[data-card-key="{key}"] .card-placeholder').is_hidden(),
+                            f"Card {key} loading placeholder must be hidden once preview is ready",
+                        )
+                        inner = app_frame.frame_locator(f'.card[data-card-key="{key}"] iframe.card-iframe')
+                        inner_text = inner.locator("h1").inner_text(timeout=4000)
+                        self.assertIn("Artisan Espresso Lab", inner_text)
+                        pill_txt = inner.locator(".pill").inner_text(timeout=4000)
+                        self.assertIn(key, pill_txt)
+
+                    # Check zero horizontal overflow at side pane 520x860
+                    child_frames = [f for f in page.frames if f != page.main_frame]
+                    app_child = next(f for f in child_frames if f.parent_frame == page.main_frame)
+                    overflow_pane = app_child.evaluate("() => document.documentElement.scrollWidth > document.documentElement.clientWidth")
+                    self.assertFalse(overflow_pane, "Side pane 520x860 has horizontal overflow")
+
+                    # Save crisp 2x PNG showing rendered visual cards in side pane
+                    page.screenshot(path=str(shot_dir / "fdg-sidepane-visual-cards.png"), full_page=False)
+
+                    # (d) Zoom lightbox opens, previews 1A interactively, steps Next -> 1B, closes via Escape
+                    app_frame.locator('.card[data-card-key="1A"] .card-zoom-btn').click()
+                    app_frame.locator("#lightboxModal").wait_for(state="visible", timeout=3000)
+                    self.assertEqual(app_frame.locator("#lbKey").inner_text(), "1A")
+                    lb_pill_a = app_frame.frame_locator("#lbIframe").locator(".pill").inner_text(timeout=4000)
+                    self.assertIn("1A", lb_pill_a)
+                    page.screenshot(path=str(shot_dir / "fdg-sidepane-lightbox.png"), full_page=False)
+                    app_frame.locator("#lbNextBtn").click()
+                    self.assertEqual(app_frame.locator("#lbKey").inner_text(), "1B")
+                    lb_pill_b = app_frame.frame_locator("#lbIframe").locator(".pill").inner_text(timeout=4000)
+                    self.assertIn("1B", lb_pill_b)
+                    app_frame.locator("#lbCloseBtn").click()
+                    self.assertTrue(app_frame.locator("#lightboxModal").is_hidden())
+
+                    # (e) Keep-vs-target clause split typing + toggleSelect/chip sync (no silent drop!)
+                    app_frame.locator("#promptInput").fill("Keep 1A and 1B and regenerate 1C")
+                    self.assertEqual(app_frame.locator('.card.selected').count(), 2)
+                    self.assertEqual(app_frame.locator("#clearSelBtn").is_visible(), True)
+                    app_frame.locator("#clearSelBtn").click()
+
+                    # Type custom text first, then click 1A -> input must sync @1A; click chip x -> must strip @1A
+                    app_frame.locator("#promptInput").fill("warmer editorial palette")
+                    app_frame.locator('.card[data-card-key="1A"]').click()
+                    self.assertEqual(
+                        app_frame.locator("#promptInput").input_value(),
+                        "@1A warmer editorial palette",
+                    )
+                    app_frame.locator('.sel-chip').first.click()
+                    self.assertEqual(
+                        app_frame.locator("#promptInput").input_value(),
+                        "warmer editorial palette",
+                    )
+                    app_frame.locator("#promptInput").fill("")
+
+                    # (f) Click 1A and 1B to keep them -> emits ui/update-model-context -> Send -> spinners on 1C & 1D
+                    app_frame.locator('.card[data-card-key="1A"]').click()
+                    app_frame.locator('.card[data-card-key="1B"]').click()
+                    self.assertEqual(
+                        app_frame.locator("#promptInput").input_value(),
+                        "@1A @1B Keep these and give me more like them",
+                    )
+                    self.assertGreaterEqual(len(host_events["model_context"]), 2)
+                    last_ctx_labels = [
+                        blk["_meta"]["com.google.antigravity/ui"]["label"]
+                        for blk in host_events["model_context"][-1]["content"]
+                    ]
+                    self.assertEqual(last_ctx_labels, ["@1A", "@1B"])
+
+                    app_frame.locator("#sendBtn").click()
+                    app_frame.locator('.card[data-card-key="1A"][data-kept="true"]').wait_for(timeout=4000)
+                    app_frame.locator('.card[data-card-key="1B"][data-kept="true"]').wait_for(timeout=4000)
+                    app_frame.locator('.card[data-card-key="1C"][data-regenerating="true"] .card-spinner').wait_for(state="visible", timeout=4000)
+                    app_frame.locator('.card[data-card-key="1D"][data-regenerating="true"] .card-spinner').wait_for(state="visible", timeout=4000)
+                    self.assertEqual(app_frame.locator('.card[data-card-key="1A"] .card-regen-overlay').count(), 0)
+                    self.assertEqual(app_frame.locator('.card[data-card-key="1B"] .card-regen-overlay').count(), 0)
+                    self.assertEqual(app_frame.locator('.card[data-card-key="1A"] .card-badge').inner_text(), "Kept")
+                    self.assertEqual(app_frame.locator('.card[data-card-key="1B"] .card-badge').inner_text(), "Kept")
+
+                    # Wait for ui/message completion notice
+                    app_frame.locator("#noticeText").filter(has_text="Sent to chat").wait_for(state="visible", timeout=4000)
+                    self.assertEqual(len(host_events["messages"]), 1)
+                    sent_msg = host_events["messages"][0]
+                    self.assertEqual(sent_msg["role"], "user")
+                    self.assertEqual(
+                        sent_msg["content"],
+                        [{"type": "text", "text": "@1A @1B Keep these and give me more like them"}],
+                    )
+                    self.assertEqual(app_frame.locator("#noticeText").inner_text(), "Sent to chat")
+                    self.assertIn("app_submit_reply", host_events["tool_calls"])
+
+                    page.screenshot(path=str(shot_dir / "fdg-sidepane-spinning.png"), full_page=False)
+
+                    # (g) Live auto-poll updates 1C visually and clears its spinner when write_design_cell writes it
+                    server.handle_request(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": 99,
+                            "method": "tools/call",
+                            "params": {
+                                "name": "write_design_cell",
+                                "arguments": {
+                                    "cell_key": "1C",
+                                    "name": "Velvet Crema 1C",
+                                    "accent": "#3fb950",
+                                    "content": (
+                                        "<!DOCTYPE html><html><body style='background:#081611;color:#e6edf3;"
+                                        "font-family:sans-serif;padding:48px'><h1>Velvet Crema Live Update</h1></body></html>"
+                                    ),
+                                },
+                            },
+                        }
+                    )
+                    updated_1c_inner = app_frame.frame_locator('.card[data-card-key="1C"] iframe.card-iframe').locator("h1")
+                    updated_1c_inner.filter(has_text="Velvet Crema Live Update").wait_for(state="visible", timeout=5000)
+                    self.assertEqual(app_frame.locator('.card[data-card-key="1C"] .card-regen-overlay').count(), 0)
+
+                    # (h) Check {isError: true} from ui/message shows error notice (does NOT claim "Sent to chat")
+                    host_events["force_message_error"] = True
+                    app_frame.locator("#promptInput").fill("@1D make border emerald")
+                    app_frame.locator("#sendBtn").click()
+                    app_frame.locator("#noticeText.err").wait_for(state="visible", timeout=4000)
+                    self.assertNotIn("Sent to chat", app_frame.locator("#noticeText").inner_text())
+
+                    # (i) Desktop wide viewport 1440x900 zero horizontal overflow
+                    page.set_viewport_size({"width": 1440, "height": 900})
+                    page.wait_for_timeout(200)
+                    overflow_wide = app_child.evaluate("() => document.documentElement.scrollWidth > document.documentElement.clientWidth")
+                    self.assertFalse(overflow_wide, "Desktop 1440x900 viewport has horizontal overflow")
+
+                    ctx.close()
+                    browser.close()
+            finally:
+                server.shutdown()
+
+            self.assertEqual(host_events["csp_violations"], [], f"CSP violations: {host_events['csp_violations']}")
+            self.assertEqual(console_errors, [], f"Console errors: {console_errors}")
+            self.assertEqual(page_errors, [], f"Page errors: {page_errors}")
 
 
 if __name__ == "__main__":

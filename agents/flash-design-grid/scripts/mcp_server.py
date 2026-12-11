@@ -179,7 +179,7 @@ class FlashDesignGridMcpServer:
                 "title": "Flash Design Grid",
                 "description": (
                     "Start or connect to the local Studio Sheet server and open the interactive "
-                    "Flash Design Grid UI. Returns the live browser URL and current grid state."
+                    "Flash Design Grid MCP App side pane with live HTML5/SVG visual card previews."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -193,7 +193,11 @@ class FlashDesignGridMcpServer:
                     "ui": {"resourceUri": MCP_APP_URI},
                     "com.google.antigravity/ui": {
                         "entrypoints": [
-                            {"type": "aux_pane", "title": "Flash Design Grid"},
+                            {
+                                "type": "aux_pane",
+                                "title": "Flash Design Grid",
+                                "tabKey": "resourceUri",
+                            },
                         ]
                     },
                 },
@@ -329,6 +333,34 @@ class FlashDesignGridMcpServer:
                     "ui": {"visibility": ["app"]},
                 },
             },
+            {
+                "name": "app_get_previews",
+                "title": "App Get Previews",
+                "description": (
+                    "App-only tool invoked by the MCP App UI to poll live grid state and fetch "
+                    "rendered HTML5/SVG preview markup for changed cells, skipping unchanged mtimes."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "gen": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9,
+                            "description": "Optional generation number to return previews for.",
+                        },
+                        "known_mtimes": {
+                            "type": "object",
+                            "additionalProperties": {"type": "string"},
+                            "description": "Map of cell key to cached preview token returned by preview_mtimes.",
+                        },
+                    },
+                    "additionalProperties": False,
+                },
+                "_meta": {
+                    "ui": {"visibility": ["app"]},
+                },
+            },
         ]
 
     def _resource_definitions(self) -> list[dict[str, Any]]:
@@ -360,8 +392,10 @@ class FlashDesignGridMcpServer:
 
         state = self._full_state()
         summary = (
-            f"Flash Design Grid is live at {state['live_url']} "
-            f"(topic: {state['topic']}, ready cells: {state['existing_ready_count']})."
+            f"Opened Flash Design Grid side pane "
+            f"(topic: {state['topic']}, ready cells: {state['existing_ready_count']}). "
+            f"Keep desktop users inside the interactive side pane. "
+            f"Optional CLI-only browser URL: {state['live_url']}."
         )
         return _tool_ok(summary, state)
 
@@ -522,7 +556,14 @@ class FlashDesignGridMcpServer:
         repaired, _ = grid_server.recover_markup(raw_content, kind=ext, title=f"{cell_key} {name}")
 
         target_path = self.workspace_dir / f"{cell_key}.{ext}"
+        alt_ext = "html" if ext == "svg" else "svg"
+        alt_path = self.workspace_dir / f"{cell_key}.{alt_ext}"
         _atomic_write_text(target_path, repaired)
+        if alt_path.is_file():
+            try:
+                alt_path.unlink()
+            except OSError:
+                pass
 
         manifest_path = self.workspace_dir / "grid_manifest.json"
         manifest = grid_server._read_manifest(self.workspace_dir)
@@ -646,6 +687,101 @@ class FlashDesignGridMcpServer:
         state["plan"] = plan
         return _tool_ok(f"Staged {plan['mode']} for {len(plan['targets'])} cards.", state)
 
+    def _read_cell_preview_html(self, key: str, name: str) -> tuple[str, str] | None:
+        """Return (preview_kind, html_markup) for a ready cell key or None if missing."""
+        kind, src_path = grid_server._locate_cell_source(self.workspace_dir, key)
+        if kind == "missing" or src_path is None or not src_path.is_file():
+            return None
+        try:
+            raw = src_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+        title = f"{key} {name}".strip()
+        if kind == "svg":
+            repaired_svg, _ = grid_server.recover_markup(raw, kind="svg", title=title)
+            return "svg", grid_server.wrap_svg_preview_html(repaired_svg, key, name)
+        repaired_html, _ = grid_server.recover_markup(raw, kind="html", title=title)
+        return "html", repaired_html
+
+    def _handle_app_get_previews(self, args: dict[str, Any]) -> dict[str, Any]:
+        max_batch_bytes = 750_000
+        state = self._full_state()
+        raw_gen = args.get("gen")
+        target_gen: int | None = None
+        if raw_gen is not None and str(raw_gen).strip() != "":
+            try:
+                target_gen = max(1, min(9, int(raw_gen)))
+            except (TypeError, ValueError):
+                target_gen = None
+
+        raw_known = args.get("known_mtimes")
+        known_tokens: dict[str, str] = {}
+        if isinstance(raw_known, dict):
+            for k, v in raw_known.items():
+                ck = str(k).strip().upper()
+                if not grid_server.CELL_KEY_RE.match(ck) or v is None:
+                    continue
+                known_tokens[ck] = str(v)
+
+        present_ready: set[str] = set()
+        candidates: list[dict[str, Any]] = []
+        for g in state.get("generations") or []:
+            g_num = int(g.get("gen") or 1)
+            for cell in g.get("cells") or []:
+                ck = str(cell.get("key") or "").upper()
+                if cell.get("status") != "ready" or not grid_server.CELL_KEY_RE.match(ck):
+                    continue
+                present_ready.add(ck)
+                if target_gen is None or g_num == target_gen:
+                    candidates.append(cell)
+
+        removed = sorted(k for k in known_tokens.keys() if k not in present_ready)
+        previews: dict[str, str] = {}
+        preview_mtimes: dict[str, str] = {}
+        preview_kinds: dict[str, str] = {}
+        remaining_keys: list[str] = []
+        total_bytes = 0
+        budget_full = False
+
+        for cell in candidates:
+            ck = str(cell.get("key") or "").upper()
+            mtime_ns = int(cell.get("mtime_ns") or 0)
+            size_bytes = int(cell.get("size_bytes") or 0)
+            revision = int(cell.get("revision") or 0)
+            token = f"{mtime_ns}:{size_bytes}:{revision}"
+            if mtime_ns > 0 and known_tokens.get(ck) == token:
+                continue
+            if budget_full:
+                remaining_keys.append(ck)
+                continue
+            rendered = self._read_cell_preview_html(ck, str(cell.get("name") or ""))
+            if rendered is None:
+                continue
+            p_kind, html_doc = rendered
+            doc_bytes = len(html_doc.encode("utf-8"))
+            if previews and total_bytes + doc_bytes > max_batch_bytes:
+                budget_full = True
+                remaining_keys.append(ck)
+                continue
+            previews[ck] = html_doc
+            preview_mtimes[ck] = token
+            preview_kinds[ck] = p_kind
+            total_bytes += doc_bytes
+
+        payload = {
+            "state": state,
+            "previews": previews,
+            "preview_mtimes": preview_mtimes,
+            "preview_kinds": preview_kinds,
+            "removed": removed,
+            "has_more": bool(remaining_keys),
+            "remaining_keys": remaining_keys,
+        }
+        return _tool_ok(
+            f"Synced {len(previews)} preview(s), {len(removed)} removed, {len(remaining_keys)} remaining.",
+            payload,
+        )
+
     def handle_request(self, req: dict[str, Any]) -> dict[str, Any] | None:
         if not isinstance(req, dict) or req.get("jsonrpc") != JSONRPC_VERSION:
             return _jsonrpc_error(req.get("id") if isinstance(req, dict) else None, ERR_INVALID_REQUEST, "Invalid JSON-RPC request")
@@ -694,6 +830,7 @@ class FlashDesignGridMcpServer:
                             "uri": MCP_APP_URI,
                             "mimeType": MCP_APP_MIME_TYPE,
                             "text": render_mcp_app_html(),
+                            "_meta": {"ui": {"prefersBorder": False}},
                         }
                     ]
                 },
@@ -712,6 +849,7 @@ class FlashDesignGridMcpServer:
                 "wait_for_grid_feedback": self._handle_wait_for_grid_feedback,
                 "reset_grid": self._handle_reset_grid,
                 "app_submit_reply": self._handle_app_submit_reply,
+                "app_get_previews": self._handle_app_get_previews,
             }
             handler = handlers.get(name)
             if handler is None:

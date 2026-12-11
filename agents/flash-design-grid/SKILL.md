@@ -27,25 +27,26 @@ Choose the mode that matches how the user is running Antigravity.
 
 ### Mode 1: Antigravity Plugin and MCP App (Zero API Key)
 
-1. Call `open_design_grid` to start the local Studio Sheet server and open the interactive Flash Design Grid MCP App in the side pane or inline.
-2. When the user clicks cards in the MCP App and clicks **Send**, the app stages instant spinners on target cards via `app_submit_reply` and sends the prompt directly to the owning Antigravity chat through `ui/message`.
-3. To generate a fresh grid:
+1. Call `open_design_grid` to start the local workspace server and open the interactive Flash Design Grid MCP App in the side pane. Keep Antigravity Desktop users inside the side pane rather than linking out to a separate browser tab.
+2. The side pane renders real scaled HTML5 and SVG visual card previews inside strict-CSP `srcdoc` iframes fed incrementally by `app_get_previews`, with an interactive in-pane zoom lightbox, card selection pills, generation tabs, live auto-polling, emerald `Kept` badges, and amber spinner overlays. Voice input and file attachments stay in Antigravity's main chat composer.
+3. When the user clicks cards in the side pane and clicks **Send**, the app stages instant spinners on target cards via `app_submit_reply` and sends the text prompt directly to the owning Antigravity chat through `ui/message`.
+4. To generate a fresh grid:
    - Call `stage_generation(topic=..., count=N, gen=1, artifact_type="html"|"svg")` first so every target slot spins right away.
-   - Plan `N` distinct creative directions (1 to 16) with varied palettes, fonts, and layouts.
+   - Plan `N` distinct creative directions (1 to 16) with varied palettes, fonts, and layouts. Use self-contained inline HTML5, CSS, and SVG without external CDN fonts or scripts so previews render cleanly inside the side pane sandbox.
    - Fan out parallel subagents (`invoke_subagent`) using normal signed-in Antigravity quota, or write batches directly.
-   - Call `write_design_cell(cell_key=..., content=..., name=..., accent=...)` for each card as it completes. Each card stops spinning and pops in live over SSE.
-4. To keep favorite cards and regenerate the rest (for example, `keep 1A and 2B` or `@1A @1B Keep these and give me more like them`):
+   - Call `write_design_cell(cell_key=..., content=..., name=..., accent=...)` for each card as it completes. Each card stops spinning and updates live inside the side pane.
+5. To keep favorite cards and regenerate the rest (for example, `keep 1A and 2B` or `@1A @1B Keep these and give me more like them`):
    - Call `stage_keep_and_regenerate(keep_keys=["1A", "2B"], instruction=...)`.
    - This locks `1A` and `2B` with green `Kept` badges, starts spinners only on the other slots in the active generation, and returns the HTML or SVG excerpts of the kept cards plus the exact `targets` list.
    - Never overwrite any file in `keep_keys`.
    - Fan out parallel subagents (`invoke_subagent`) to create distinct new variations inspired by `kept_cells` for each key in `targets`, calling `write_design_cell` for every target.
 
-### Mode 2: Direct Antigravity Chat and Local Browser Tab (Zero API Key)
+### Mode 2: CLI Environments Without a Side Pane (Zero API Key)
 
-1. The user chats directly in Antigravity Desktop or CLI (for example, "create 16 landing page options for a coffee bar" or "keep 1A and 2B and regenerate the rest").
-2. Call `open_design_grid` to start or reuse the live Studio Sheet at `http://127.0.0.1:8970` (or the next free port) and share the URL with the user.
+1. When running from a terminal or CLI without an MCP App side pane, call `open_design_grid` to start or reuse the local Studio Sheet at `http://127.0.0.1:8970` (or the next free port) and share the URL so the user can view cards over Server-Sent Events.
+2. Note that the standalone local browser tab cannot send prompts back into Antigravity chat automatically without `GEMINI_API_KEY`. On Antigravity Desktop, always stay inside the MCP App side pane instead.
 3. Call `stage_generation` or `stage_keep_and_regenerate`, then write each card with `write_design_cell`.
-4. If the user submits a follow-up prompt in the browser dock, read it via `get_pending_replies` or `wait_for_grid_feedback` and execute the returned `plan` (`generate`, `keep_and_regenerate`, `revise`, or `regenerate_all`).
+4. If the user submits a follow-up prompt in the local browser dock, read it via `get_pending_replies` or `wait_for_grid_feedback` and execute the returned `plan` (`generate`, `keep_and_regenerate`, `revise`, or `regenerate_all`).
 
 ### Mode 3: Standalone Browser Web UI with `GEMINI_API_KEY` (`--live-runner`)
 
