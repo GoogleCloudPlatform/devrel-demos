@@ -232,6 +232,23 @@ class PackagingAndComplianceTests(unittest.TestCase):
         self.assertTrue((ROOT / "LICENSE").is_file())
         self.assertTrue((ROOT / ".gitignore").is_file())
 
+    def test_readme_giget_and_skill_immediate_start_rules(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("gh+git:", readme)
+        self.assertIn("gh:GoogleCloudPlatform/devrel-demos/agents/flash-design-grid", readme)
+
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        nested = (ROOT / "skills" / "flash-design-grid" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(skill, nested)
+        imm_idx = skill.find("Immediate First Action")
+        fallback_idx = skill.find("Fallback Modes")
+        self.assertGreater(imm_idx, 0, "SKILL.md must open with an Immediate First Action section")
+        self.assertGreater(fallback_idx, imm_idx, "Fallback CLI/API modes must appear below Immediate First Action")
+        self.assertIn("open_design_grid", skill[:fallback_idx])
+        self.assertIn("stage_generation", skill[:fallback_idx])
+        self.assertIn("write_file", skill[:fallback_idx])
+        self.assertIn("target_paths", skill[:fallback_idx])
+
     def test_apache_headers_and_no_dotenv_reading(self) -> None:
         for ext in ("*.py", "*.js", "*.css", "*.html"):
             for path in ROOT.rglob(ext):
@@ -618,6 +635,116 @@ class KeepAndRegenerateUnitTests(unittest.TestCase):
                 state = server._full_state()
                 self.assertEqual(state["generations"][0]["ready_count"], 8)
                 self.assertEqual(state["worker_run"]["phase"], "done")
+            finally:
+                server.shutdown()
+
+    def test_direct_file_write_wakes_long_poll_instantly(self) -> None:
+        import mcp_server
+
+        with tempfile.TemporaryDirectory() as tmp:
+            watch_dir = pathlib.Path(tmp)
+            server = mcp_server.FlashDesignGridMcpServer(workspace_dir=watch_dir, port=0, default_count=4)
+            try:
+                stage_resp = server.handle_request(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "stage_generation",
+                            "arguments": {"topic": "Vancouver Coffee", "count": 4, "gen": 1, "artifact_type": "html"},
+                        },
+                    }
+                )
+                assert stage_resp is not None
+                sc = stage_resp["result"]["structuredContent"]
+                self.assertEqual(pathlib.Path(sc["watch_dir"]).resolve(), watch_dir.resolve())
+                self.assertEqual(sorted(sc["target_paths"].keys()), ["1A", "1B", "1C", "1D"])
+                self.assertEqual(pathlib.Path(sc["target_paths"]["1A"]).resolve(), (watch_dir / "1A.html").resolve())
+
+                # Initial preview fetch returns current state_version
+                init_p = server.handle_request(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "tools/call",
+                        "params": {"name": "app_get_previews", "arguments": {"gen": 1, "known_mtimes": {}}},
+                    }
+                )
+                assert init_p is not None
+                init_sc = init_p["result"]["structuredContent"]
+                self.assertIn("state_version", init_sc)
+                ver0 = int(init_sc["state_version"])
+
+                # Start long-poll waiting up to 1500ms for a change; write 1A.html directly after 80ms
+                result_box: dict[str, Any] = {}
+
+                def run_long_poll() -> None:
+                    resp = server.handle_request(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": 3,
+                            "method": "tools/call",
+                            "params": {
+                                "name": "app_get_previews",
+                                "arguments": {
+                                    "gen": 1,
+                                    "known_mtimes": {},
+                                    "wait_ms": 1500,
+                                    "since_version": ver0,
+                                },
+                            },
+                        }
+                    )
+                    result_box["t_done"] = time.monotonic()
+                    result_box["resp"] = resp
+
+                t_poll = threading.Thread(target=run_long_poll, daemon=True)
+                t_poll.start()
+                time.sleep(0.08)
+                t_write = time.monotonic()
+                pathlib.Path(sc["target_paths"]["1A"]).write_text(
+                    "<!DOCTYPE html><html><head><title>1A · Cedar Mist Coffee</title></head>"
+                    "<body><h1>Cedar Mist</h1></body></html>",
+                    encoding="utf-8",
+                )
+                t_poll.join(timeout=2.0)
+                self.assertIn("resp", result_box)
+                wake_ms = (result_box["t_done"] - t_write) * 1000.0
+                self.assertLess(wake_ms, 450.0, f"Long-poll took {wake_ms:.1f}ms instead of waking instantly")
+
+                psc = result_box["resp"]["result"]["structuredContent"]
+                self.assertIn("1A", psc["previews"])
+                self.assertIn("Cedar Mist", psc["previews"]["1A"])
+                cells_by_key = {c["key"]: c for c in psc["state"]["generations"][0]["cells"]}
+                self.assertEqual(cells_by_key["1A"]["status"], "ready")
+                self.assertEqual(cells_by_key["1A"]["name"], "Cedar Mist Coffee")
+                workers_by_key = {w["key"]: w for w in psc["state"]["worker_run"]["workers"]}
+                self.assertEqual(workers_by_key["1A"]["status"], "DONE")
+                self.assertNotEqual(workers_by_key["1B"]["status"], "DONE")
+
+                # Verify stage_keep_and_regenerate also returns watch_dir + target_paths for Gen 2
+                for k in ("1B", "1C", "1D"):
+                    pathlib.Path(sc["target_paths"][k]).write_text(
+                        f"<!DOCTYPE html><html><head><title>Style {k}</title></head><body><h1>{k}</h1></body></html>",
+                        encoding="utf-8",
+                    )
+                keep_resp = server.handle_request(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 4,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "stage_keep_and_regenerate",
+                            "arguments": {"keep_keys": ["1A", "1B"], "instruction": "More warm wood"},
+                        },
+                    }
+                )
+                assert keep_resp is not None
+                ksc = keep_resp["result"]["structuredContent"]
+                self.assertEqual(pathlib.Path(ksc["watch_dir"]).resolve(), watch_dir.resolve())
+                self.assertEqual(sorted(ksc["target_paths"].keys()), ["2C", "2D"])
+                self.assertEqual(pathlib.Path(ksc["target_paths"]["2C"]).resolve(), (watch_dir / "2C.html").resolve())
             finally:
                 server.shutdown()
 
@@ -1703,6 +1830,254 @@ window.__mountApp = function(docHtml) {
             self.assertEqual(host_events["csp_violations"], [], f"CSP violations: {host_events['csp_violations']}")
             self.assertEqual(console_errors, [], f"Console errors: {console_errors}")
             self.assertEqual(page_errors, [], f"Page errors: {page_errors}")
+
+    def test_mcp_app_instant_direct_write_and_quiet_kept_loud_tagged_badges(self) -> None:
+        import mcp_server
+        from playwright.sync_api import sync_playwright
+
+        with tempfile.TemporaryDirectory() as tmp:
+            watch_dir = pathlib.Path(tmp) / "workspace"
+            watch_dir.mkdir(parents=True, exist_ok=True)
+            server = mcp_server.FlashDesignGridMcpServer(workspace_dir=watch_dir, port=0, default_count=4)
+            try:
+                open_resp = server.handle_request(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": "open_design_grid", "arguments": {"topic": "Vancouver Coffee", "count": 4}},
+                    }
+                )
+                stage_resp = server.handle_request(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "stage_generation",
+                            "arguments": {"topic": "Vancouver Coffee", "count": 4, "gen": 1, "artifact_type": "html"},
+                        },
+                    }
+                )
+                res_resp = server.handle_request(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "resources/read",
+                        "params": {"uri": mcp_server.MCP_APP_URI},
+                    }
+                )
+                assert open_resp is not None and stage_resp is not None and res_resp is not None
+                app_doc = res_resp["result"]["contents"][0]["text"]
+                stage_sc = stage_resp["result"]["structuredContent"]
+                initial_tool_result = server.handle_request(
+                    {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "get_grid_state", "arguments": {}}}
+                )["result"]
+
+                import http.server
+                import socketserver
+
+                class _HostBridgeServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+                    daemon_threads = True
+                    allow_reuse_address = True
+
+                csp_violations: list[dict[str, Any]] = []
+                bridge_host_html = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><style>
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0d1117; }
+iframe#mcpAppFrame { width: 100%; height: 100%; border: 0; display: block; }
+</style></head><body>
+<iframe id="mcpAppFrame" sandbox="allow-scripts"></iframe>
+<script>
+const frame = document.getElementById("mcpAppFrame");
+const initialToolResult = __INITIAL_TOOL_RESULT__;
+window.addEventListener("securitypolicyviolation", (e) => {
+  fetch("/__csp", { method: "POST", body: JSON.stringify({ directive: e.violatedDirective, uri: e.blockedURI }) });
+});
+window.addEventListener("message", async (ev) => {
+  if (ev.source !== frame.contentWindow) return;
+  const msg = ev.data;
+  if (!msg || msg.jsonrpc !== "2.0") return;
+  if (msg.method === "ui/initialize") {
+    frame.contentWindow.postMessage({
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: {
+        protocolVersion: "2026-01-26",
+        hostInfo: { name: "antigravity-harness", version: "2.39.0" },
+        hostCapabilities: { openLinks: {}, message: { text: {} }, serverTools: {}, updateModelContext: { text: {}, resourceLink: {} } },
+        hostContext: { theme: "dark" }
+      }
+    }, "*");
+    return;
+  }
+  if (msg.method === "ui/notifications/initialized") {
+    frame.contentWindow.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: initialToolResult }, "*");
+    return;
+  }
+  if (msg.method === "tools/call") {
+    const p = msg.params || {};
+    const resp = await fetch("/__mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: p.name || "", arguments: p.arguments || {} })
+    });
+    const res = await resp.json();
+    frame.contentWindow.postMessage({ jsonrpc: "2.0", id: msg.id, result: res }, "*");
+    return;
+  }
+  if (msg.id !== undefined) {
+    frame.contentWindow.postMessage({ jsonrpc: "2.0", id: msg.id, result: {} }, "*");
+  }
+});
+window.__mountApp = function(docHtml) { frame.srcdoc = docHtml; };
+</script></body></html>""".replace("__INITIAL_TOOL_RESULT__", json.dumps(initial_tool_result))
+
+                class _BridgeHandler(http.server.BaseHTTPRequestHandler):
+                    def log_message(self, _fmt: str, *_args: Any) -> None:
+                        return
+
+                    def do_GET(self) -> None:
+                        data = bridge_host_html.encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/html; charset=utf-8")
+                        self.send_header("Content-Length", str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+
+                    def do_POST(self) -> None:
+                        ln = int(self.headers.get("Content-Length") or 0)
+                        raw = self.rfile.read(ln).decode("utf-8", errors="replace") if ln > 0 else "{}"
+                        body = json.loads(raw)
+                        if self.path == "/__csp":
+                            csp_violations.append(body)
+                            out = b"{}"
+                        else:
+                            resp = server.handle_request(
+                                {
+                                    "jsonrpc": "2.0",
+                                    "id": 100,
+                                    "method": "tools/call",
+                                    "params": {"name": body.get("name", ""), "arguments": body.get("arguments") or {}},
+                                }
+                            )
+                            assert resp is not None
+                            out = json.dumps(resp.get("result") or {}).encode("utf-8")
+                        try:
+                            self.send_response(200)
+                            self.send_header("Content-Type", "application/json; charset=utf-8")
+                            self.send_header("Content-Length", str(len(out)))
+                            self.end_headers()
+                            self.wfile.write(out)
+                        except (BrokenPipeError, ConnectionResetError, OSError):
+                            pass
+
+                bridge_srv = _HostBridgeServer(("127.0.0.1", 0), _BridgeHandler)
+                bridge_port = int(bridge_srv.server_address[1])
+                bridge_thread = threading.Thread(target=bridge_srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+                bridge_thread.start()
+                try:
+                    with sync_playwright() as p:
+                        browser = p.chromium.launch()
+                        ctx = browser.new_context(viewport={"width": 520, "height": 860}, device_scale_factor=2)
+                        page = ctx.new_page()
+                        page.goto(f"http://127.0.0.1:{bridge_port}/", wait_until="domcontentloaded")
+                        page.evaluate("doc => window.__mountApp(doc)", app_doc)
+
+                        app_frame = page.frame_locator("#mcpAppFrame")
+                        app_frame.locator('.card[data-card-key="1A"][data-regenerating="true"] .card-spinner').wait_for(
+                            state="visible", timeout=4000
+                        )
+                        self.assertEqual(
+                            app_frame.locator("#hintText").inner_text().strip(),
+                            "Click cards to tag them for your next prompt",
+                        )
+
+                        # Allow long-poll to arm, then write 1A.html directly to disk and measure pop-in latency
+                        page.wait_for_timeout(80)
+                        t_write = time.monotonic()
+                        pathlib.Path(stage_sc["target_paths"]["1A"]).write_text(
+                            "<!DOCTYPE html><html><head><title>Gastown Pour-Over</title></head>"
+                            "<body style='background:#18120e;color:#f5ede3;font-family:sans-serif;padding:48px'>"
+                            "<h1>Gastown Pour-Over</h1></body></html>",
+                            encoding="utf-8",
+                        )
+                        app_frame.locator('.card[data-card-key="1A"] iframe.card-iframe').wait_for(
+                            state="visible", timeout=3000
+                        )
+                        visible_after_write_ms = (time.monotonic() - t_write) * 1000.0
+                        self.assertLess(
+                            visible_after_write_ms,
+                            350.0,
+                            f"Direct write took {visible_after_write_ms:.0f}ms to show in side pane",
+                        )
+
+                        for k, title in (("1B", "Mount Pleasant Roasters"), ("1C", "Seawall Espresso"), ("1D", "Kitsilano Matcha")):
+                            pathlib.Path(stage_sc["target_paths"][k]).write_text(
+                                f"<!DOCTYPE html><html><head><title>{title}</title></head>"
+                                f"<body style='background:#12171e;color:#e6edf3;font-family:sans-serif;padding:48px'><h1>{title}</h1></body></html>",
+                                encoding="utf-8",
+                            )
+                        app_frame.locator('.card[data-card-key="1D"] iframe.card-iframe').wait_for(
+                            state="visible", timeout=4000
+                        )
+
+                        # State 1: Plain (no badge)
+                        self.assertTrue(app_frame.locator('.card[data-card-key="1A"] .card-badge').is_hidden())
+
+                        # Click 1A -> Tagged (solid green, zero check marks)
+                        app_frame.locator('.card[data-card-key="1A"]').click()
+                        b1a = app_frame.locator('.card[data-card-key="1A"] .card-badge')
+                        self.assertTrue(b1a.is_visible())
+                        self.assertEqual(b1a.inner_text(), "Tagged")
+                        self.assertIn("is-tagged", b1a.get_attribute("class") or "")
+                        self.assertNotIn("✓", b1a.inner_text())
+
+                        # Click 1B + Send -> Gen 2 with 1A/1B Kept (quiet slate) and 2C/2D Generating (no badge)
+                        app_frame.locator('.card[data-card-key="1B"]').click()
+                        app_frame.locator("#sendBtn").click()
+                        app_frame.locator('.gen-btn.active[data-gen-num="2"]').wait_for(state="visible", timeout=4000)
+
+                        # State 2: Kept (unselected) -> soft slate "Kept", zero check marks, provenance footer
+                        b1a_kept = app_frame.locator('.card[data-card-key="1A"] .card-badge')
+                        self.assertTrue(b1a_kept.is_visible())
+                        self.assertEqual(b1a_kept.inner_text(), "Kept")
+                        self.assertIn("is-kept", b1a_kept.get_attribute("class") or "")
+                        self.assertNotIn("✓", b1a_kept.inner_text())
+                        self.assertIn("Kept from Gen 1", app_frame.locator('.card[data-card-key="1A"] .card-meta').inner_text())
+
+                        # State 3: Generating -> no badge + amber spinner
+                        self.assertTrue(app_frame.locator('.card[data-card-key="2C"] .card-badge').is_hidden())
+                        self.assertTrue(app_frame.locator('.card[data-card-key="2C"] .card-spinner').is_visible())
+
+                        # State 4: Kept + Selected -> EXCLUSIVE "Tagged" (replaces "Kept", zero check marks, keeps provenance footer)
+                        app_frame.locator('.card[data-card-key="1A"]').click()
+                        self.assertTrue(b1a_kept.is_visible())
+                        self.assertEqual(b1a_kept.inner_text(), "Tagged")
+                        self.assertIn("is-tagged", b1a_kept.get_attribute("class") or "")
+                        self.assertNotIn("Kept", b1a_kept.inner_text())
+                        self.assertNotIn("✓", b1a_kept.inner_text())
+                        self.assertIn("Kept from Gen 1", app_frame.locator('.card[data-card-key="1A"] .card-meta').inner_text())
+
+                        # Lightbox badge parity: Tagged when selected, Kept when deselected, zero check marks
+                        app_frame.locator('.card[data-card-key="1A"] .card-zoom-btn').click()
+                        app_frame.locator("#lightboxModal").wait_for(state="visible", timeout=3000)
+                        self.assertEqual(app_frame.locator("#lbBadge").inner_text(), "Tagged")
+                        self.assertNotIn("✓", app_frame.locator("#lbBadge").inner_text())
+                        app_frame.locator("#lbKeepBtn").click()
+                        self.assertEqual(app_frame.locator("#lbBadge").inner_text(), "Kept")
+                        self.assertNotIn("✓", app_frame.locator("#lbBadge").inner_text())
+                        app_frame.locator("#lbCloseBtn").click()
+
+                        ctx.close()
+                        browser.close()
+                finally:
+                    bridge_srv.shutdown()
+                    bridge_srv.server_close()
+                    bridge_thread.join(timeout=2.0)
+                self.assertEqual(csp_violations, [])
+            finally:
+                server.shutdown()
 
 
 if __name__ == "__main__":

@@ -930,6 +930,7 @@ def scan_workspace_state(
             recovered = False
             mtime_ns = 0
             size_bytes = 0
+            accent = str(b_meta.get("accent") or "")
 
             if src_path is not None and src_path.is_file():
                 try:
@@ -940,6 +941,21 @@ def scan_workspace_state(
                     low_txt = raw_txt.lower()
                     age_s = max(0.0, now_s - st.st_mtime)
                     is_complete = ("</svg>" in low_txt) if kind == "svg" else ("</html>" in low_txt)
+                    if not b_meta.get("name") and kind == "html":
+                        m_title = re.search(r"<title[^>]*>([^<]{2,96})</title>", raw_txt, re.IGNORECASE)
+                        if m_title:
+                            extracted_title = html.unescape(m_title.group(1)).strip()
+                            extracted_title = re.sub(r"^[1-9][A-P]\s*[·:\-\|]\s*", "", extracted_title).strip()
+                            if extracted_title:
+                                name = extracted_title[:60]
+                    if not accent and kind == "html":
+                        m_acc = re.search(
+                            r'<meta[^>]+name=["\']fdg-accent["\'][^>]+content=["\'](#[0-9a-f]{3,8})["\']',
+                            raw_txt,
+                            re.IGNORECASE,
+                        )
+                        if m_acc:
+                            accent = m_acc.group(1)
                     if not is_complete and age_s < 0.25:
                         status = "streaming"
                     else:
@@ -979,7 +995,7 @@ def scan_workspace_state(
                     "slot_letter": slot_letter,
                     "v_alias": f"v{idx + 1}",
                     "name": name,
-                    "accent": str(b_meta.get("accent") or ""),
+                    "accent": accent,
                     "kind": kind if status == "ready" else artifact_type,
                     "status": status,
                     "kept": is_kept_cell,
@@ -1633,6 +1649,9 @@ class StudioSheetServer:
         self._stop_event = threading.Event()
         self._sse_lock = threading.Lock()
         self._sse_clients: list[queue.Queue[tuple[str, str]]] = []
+        self._state_cond = threading.Condition()
+        self._state_version = 0
+        self._fingerprint_lock = threading.Lock()
         self._last_fingerprint = ""
         self._worker_lock = threading.Lock()
         self._worker_seq = 0
@@ -1982,7 +2001,36 @@ class StudioSheetServer:
             pass
         return "|".join(parts)
 
+    @property
+    def state_version(self) -> int:
+        with self._state_cond:
+            return self._state_version
+
+    def notify_state_change(self) -> int:
+        with self._state_cond:
+            self._state_version += 1
+            ver = self._state_version
+            self._state_cond.notify_all()
+            return ver
+
+    def wait_for_state_change(self, since_version: int, timeout_s: float) -> int:
+        if timeout_s <= 0:
+            return self.state_version
+        deadline = time.monotonic() + float(timeout_s)
+        with self._state_cond:
+            while self._state_version <= since_version and not self._stop_event.is_set():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                self._state_cond.wait(timeout=remaining)
+            return self._state_version
+
+    def refresh_disk_fingerprint(self) -> None:
+        with self._fingerprint_lock:
+            self._last_fingerprint = self._compute_disk_fingerprint()
+
     def _broadcast_state(self) -> None:
+        self.notify_state_change()
         payload = json.dumps(self.current_state(), ensure_ascii=False)
         with self._sse_lock:
             dead: list[queue.Queue[tuple[str, str]]] = []
@@ -1996,6 +2044,7 @@ class StudioSheetServer:
                     self._sse_clients.remove(dq)
 
     def _broadcast_workers(self, snap: dict[str, Any]) -> None:
+        self.notify_state_change()
         payload = json.dumps(snap, ensure_ascii=False)
         with self._sse_lock:
             dead: list[queue.Queue[tuple[str, str]]] = []
@@ -2019,8 +2068,12 @@ class StudioSheetServer:
     def _watch_loop(self) -> None:
         while not self._stop_event.is_set():
             fp = self._compute_disk_fingerprint()
-            if fp != self._last_fingerprint:
-                self._last_fingerprint = fp
+            changed = False
+            with self._fingerprint_lock:
+                if fp != self._last_fingerprint:
+                    self._last_fingerprint = fp
+                    changed = True
+            if changed:
                 if (
                     _count_existing_ready_cells(self.watch_dir) == 0
                     and _read_manifest(self.watch_dir) == {}
@@ -2059,7 +2112,7 @@ class StudioSheetServer:
                                     try:
                                         fstat = src_p.stat()
                                         sig = (int(fstat.st_mtime_ns), int(fstat.st_size))
-                                        if base is None or sig != base:
+                                        if fstat.st_size > 0 and (base is None or sig != base):
                                             completed_keys.append(wk)
                                     except OSError:
                                         pass
@@ -2741,12 +2794,14 @@ class StudioSheetServer:
         )
         self._server_thread.start()
 
+        self._last_fingerprint = self._compute_disk_fingerprint()
         self._watcher_thread = threading.Thread(target=self._watch_loop, daemon=True)
         self._watcher_thread.start()
         return self.port
 
     def stop(self) -> None:
         self._stop_event.set()
+        self.notify_state_change()
         with self._live_queue_lock:
             self._live_queue_cond.notify_all()
         self._remove_server_dotfile()

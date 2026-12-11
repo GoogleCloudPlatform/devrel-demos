@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import os
 import pathlib
@@ -107,10 +108,14 @@ class FlashDesignGridMcpServer:
         self.public_host = str(public_host or "").strip()
         self._server: grid_server.StudioSheetServer | None = None
         self._server_lock = threading.Lock()
+        self._closed = False
+        self._reply_lock = threading.Lock()
         self._ack_reply_count = 0
 
     def ensure_server(self) -> grid_server.StudioSheetServer:
         with self._server_lock:
+            if self._closed:
+                raise RuntimeError("FlashDesignGridMcpServer is shut down")
             if self._server is None:
                 srv = grid_server.StudioSheetServer(
                     watch_dir=self.workspace_dir,
@@ -126,9 +131,11 @@ class FlashDesignGridMcpServer:
 
     def shutdown(self) -> None:
         with self._server_lock:
-            if self._server is not None:
-                self._server.stop()
-                self._server = None
+            self._closed = True
+            srv = self._server
+            self._server = None
+        if srv is not None:
+            srv.stop()
 
     def _read_all_replies(self) -> list[dict[str, Any]]:
         path = self.workspace_dir / "replies.jsonl"
@@ -149,11 +156,12 @@ class FlashDesignGridMcpServer:
 
     def _pending_replies(self, mark_read: bool = False) -> list[dict[str, Any]]:
         all_replies = self._read_all_replies()
-        if self._ack_reply_count > len(all_replies):
-            self._ack_reply_count = 0
-        pending = all_replies[self._ack_reply_count :]
-        if mark_read:
-            self._ack_reply_count = len(all_replies)
+        with self._reply_lock:
+            if self._ack_reply_count > len(all_replies):
+                self._ack_reply_count = 0
+            pending = all_replies[self._ack_reply_count :]
+            if mark_read:
+                self._ack_reply_count = len(all_replies)
         state = self._full_state()
         enriched: list[dict[str, Any]] = []
         for rep in pending:
@@ -167,9 +175,10 @@ class FlashDesignGridMcpServer:
         st = srv.current_state()
         st["live_url"] = srv.public_base_url
         all_replies = self._read_all_replies()
-        if self._ack_reply_count > len(all_replies):
-            self._ack_reply_count = 0
-        st["pending_replies_count"] = max(0, len(all_replies) - self._ack_reply_count)
+        with self._reply_lock:
+            if self._ack_reply_count > len(all_replies):
+                self._ack_reply_count = 0
+            st["pending_replies_count"] = max(0, len(all_replies) - self._ack_reply_count)
         return st
 
     def _tool_definitions(self) -> list[dict[str, Any]]:
@@ -215,7 +224,10 @@ class FlashDesignGridMcpServer:
             {
                 "name": "stage_generation",
                 "title": "Stage Generation",
-                "description": "Mark target slots (e.g. 1A..1P) as spinning immediately before writing HTML or SVG design files.",
+                "description": (
+                    "Mark target slots (e.g. 1A..1D) as spinning immediately and return watch_dir plus "
+                    "per-slot target_paths so parallel subagents can write each <watch_dir>/<KEY>.html directly."
+                ),
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -340,7 +352,8 @@ class FlashDesignGridMcpServer:
                 "title": "App Get Previews",
                 "description": (
                     "App-only tool invoked by the MCP App UI to poll live grid state and fetch "
-                    "rendered HTML5/SVG preview markup for changed cells, skipping unchanged mtimes."
+                    "rendered HTML5/SVG preview markup for changed cells, supporting wait_ms long-polling "
+                    "so newly written files wake the UI right away."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -355,6 +368,17 @@ class FlashDesignGridMcpServer:
                             "type": "object",
                             "additionalProperties": {"type": "string"},
                             "description": "Map of cell key to cached preview token returned by preview_mtimes.",
+                        },
+                        "wait_ms": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 5000,
+                            "description": "Optional long-poll wait in milliseconds (0 = return immediately; up to 5000).",
+                        },
+                        "since_version": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Optional state_version from the previous app_get_previews response.",
                         },
                     },
                     "additionalProperties": False,
@@ -396,7 +420,8 @@ class FlashDesignGridMcpServer:
         state = self._full_state()
         summary = (
             f"Opened Flash Design Grid side pane "
-            f"(topic: {state['topic']}, ready cells: {state['existing_ready_count']}). "
+            f"(topic: {state['topic']}, ready cells: {state['existing_ready_count']}, "
+            f"watch_dir: {self.workspace_dir}). "
             f"Keep desktop users inside the interactive side pane. "
             f"Optional CLI-only browser URL: {state['live_url']}."
         )
@@ -464,19 +489,26 @@ class FlashDesignGridMcpServer:
             message=f"Generating {len(targets)} variations ({targets[0]}..{targets[-1]})",
             backend_label="Antigravity",
         )
+        srv.refresh_disk_fingerprint()
         srv._broadcast_state()
+        ext = "svg" if artifact_type == "svg" else "html"
+        target_paths = {t_key: str(self.workspace_dir / f"{t_key}.{ext}") for t_key in targets}
         out = {
             "mode": "generate",
             "topic": topic,
             "gen": gen,
             "artifact_type": artifact_type,
+            "watch_dir": str(self.workspace_dir),
             "targets": targets,
+            "target_keys": targets,
+            "target_paths": target_paths,
             "kept_keys": [],
             "live_url": srv.public_base_url,
             "worker_run": worker_snap,
         }
         return _tool_ok(
-            f"Staged spinners on {len(targets)} targets ({', '.join(targets)}) at {srv.public_base_url}.",
+            f"Staged spinners on {len(targets)} targets ({', '.join(targets)}) in {self.workspace_dir}. "
+            f"Write each slot directly to its target path: {', '.join(f'{k}={target_paths[k]}' for k in targets)}.",
             out,
         )
 
@@ -548,6 +580,7 @@ class FlashDesignGridMcpServer:
             if targets
             else srv.current_worker_status()
         )
+        srv.refresh_disk_fingerprint()
         srv._broadcast_state()
 
         kept_cells: list[dict[str, Any]] = []
@@ -567,6 +600,8 @@ class FlashDesignGridMcpServer:
                 }
             )
 
+        art_ext = "svg" if str(manifest.get("artifact_type") or "html").lower() == "svg" else "html"
+        target_paths = {t_key: str(self.workspace_dir / f"{t_key}.{art_ext}") for t_key in targets}
         out = {
             "mode": "keep_and_regenerate",
             "generation": target_gen,
@@ -574,18 +609,21 @@ class FlashDesignGridMcpServer:
             "parent_gen": parent_gen,
             "count": len(slots),
             "slots": slots,
+            "watch_dir": str(self.workspace_dir),
             "keep_keys": clean_keep,
             "targets": targets,
             "target_keys": targets,
+            "target_paths": target_paths,
             "instruction": instruction,
             "kept_cells": kept_cells,
             "live_url": srv.public_base_url,
             "worker_run": worker_snap,
         }
         summary_msg = (
-            f"Staged Gen {target_gen} ({len(clean_keep)}/{len(slots)} ready, slots: {', '.join(slots)}). "
-            f"Left earlier generations untouched. Keep {', '.join(clean_keep)} as is and write "
-            f"new cell keys {', '.join(targets)} using write_design_cell."
+            f"Staged Gen {target_gen} ({len(clean_keep)}/{len(slots)} ready, slots: {', '.join(slots)}) "
+            f"in {self.workspace_dir}. Left earlier generations untouched. Keep {', '.join(clean_keep)} as is "
+            f"and write each new slot directly to its target path: "
+            f"{', '.join(f'{k}={target_paths[k]}' for k in targets)}."
             if targets
             else f"All {len(clean_keep)} slot(s) kept in Gen {target_gen}; unlock at least one slot to regenerate."
         )
@@ -694,7 +732,8 @@ class FlashDesignGridMcpServer:
                         entry.unlink()
                     except OSError:
                         pass
-            self._ack_reply_count = 0
+            with self._reply_lock:
+                self._ack_reply_count = 0
 
             topic = str(args.get("topic") or "").strip()
             count = args.get("count")
@@ -711,6 +750,7 @@ class FlashDesignGridMcpServer:
                     },
                 )
         srv.apply_worker_event({"phase": "idle", "kept_keys": []})
+        srv.refresh_disk_fingerprint()
         srv._broadcast_state()
         state = self._full_state()
         return _tool_ok(f"Reset workspace cleanly at {state['live_url']}.", state)
@@ -777,6 +817,7 @@ class FlashDesignGridMcpServer:
             phase="working",
             backend_label="Antigravity",
         )
+        srv.refresh_disk_fingerprint()
         srv._broadcast_state()
         state = self._full_state()
         state["plan"] = plan
@@ -798,25 +839,15 @@ class FlashDesignGridMcpServer:
         repaired_html, _ = grid_server.recover_markup(raw, kind="html", title=title)
         return "html", repaired_html
 
-    def _handle_app_get_previews(self, args: dict[str, Any]) -> dict[str, Any]:
-        max_batch_bytes = 750_000
+    def _collect_previews_snapshot(
+        self,
+        target_gen: int | None,
+        known_tokens: dict[str, str],
+        max_batch_bytes: int = 750_000,
+    ) -> dict[str, Any]:
+        srv = self.ensure_server()
+        state_ver = srv.state_version
         state = self._full_state()
-        raw_gen = args.get("gen")
-        target_gen: int | None = None
-        if raw_gen is not None and str(raw_gen).strip() != "":
-            try:
-                target_gen = max(1, min(9, int(raw_gen)))
-            except (TypeError, ValueError):
-                target_gen = None
-
-        raw_known = args.get("known_mtimes")
-        known_tokens: dict[str, str] = {}
-        if isinstance(raw_known, dict):
-            for k, v in raw_known.items():
-                ck = str(k).strip().upper()
-                if not grid_server.CELL_KEY_RE.match(ck) or v is None:
-                    continue
-                known_tokens[ck] = str(v)
 
         present_ready: set[str] = set()
         candidates: list[dict[str, Any]] = []
@@ -865,8 +896,9 @@ class FlashDesignGridMcpServer:
             preview_kinds[ck] = p_kind
             total_bytes += doc_bytes
 
-        payload = {
+        return {
             "state": state,
+            "state_version": state_ver,
             "previews": previews,
             "preview_mtimes": preview_mtimes,
             "preview_kinds": preview_kinds,
@@ -874,8 +906,52 @@ class FlashDesignGridMcpServer:
             "has_more": bool(remaining_keys),
             "remaining_keys": remaining_keys,
         }
+
+    def _handle_app_get_previews(self, args: dict[str, Any]) -> dict[str, Any]:
+        srv = self.ensure_server()
+        raw_gen = args.get("gen")
+        target_gen: int | None = None
+        if raw_gen is not None and str(raw_gen).strip() != "":
+            try:
+                target_gen = max(1, min(9, int(raw_gen)))
+            except (TypeError, ValueError):
+                target_gen = None
+
+        raw_known = args.get("known_mtimes")
+        known_tokens: dict[str, str] = {}
+        if isinstance(raw_known, dict):
+            for k, v in raw_known.items():
+                ck = str(k).strip().upper()
+                if not grid_server.CELL_KEY_RE.match(ck) or v is None:
+                    continue
+                known_tokens[ck] = str(v)
+
+        wait_ms = 0
+        raw_wait = args.get("wait_ms")
+        if raw_wait is not None and str(raw_wait).strip() != "":
+            try:
+                wait_ms = max(0, min(5000, int(raw_wait)))
+            except (TypeError, ValueError):
+                wait_ms = 0
+
+        since_ver: int | None = None
+        raw_since = args.get("since_version")
+        if raw_since is not None and str(raw_since).strip() != "":
+            try:
+                since_ver = max(0, int(raw_since))
+            except (TypeError, ValueError):
+                since_ver = None
+
+        payload = self._collect_previews_snapshot(target_gen, known_tokens)
+        has_diff = bool(payload["previews"] or payload["removed"])
+        has_ver_bump = since_ver is not None and payload["state_version"] > since_ver
+        if wait_ms > 0 and not has_diff and not has_ver_bump and not self._closed:
+            srv.wait_for_state_change(payload["state_version"], timeout_s=wait_ms / 1000.0)
+            if not self._closed:
+                payload = self._collect_previews_snapshot(target_gen, known_tokens)
+
         return _tool_ok(
-            f"Synced {len(previews)} preview(s), {len(removed)} removed, {len(remaining_keys)} remaining.",
+            f"Synced {len(payload['previews'])} preview(s), {len(payload['removed'])} removed, {len(payload['remaining_keys'])} remaining.",
             payload,
         )
 
@@ -962,6 +1038,20 @@ class FlashDesignGridMcpServer:
     def serve_stdio(self, stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
         in_stream = stdin or sys.stdin
         out_stream = stdout or sys.stdout
+        out_lock = threading.Lock()
+
+        def write_resp(resp: dict[str, Any] | None) -> None:
+            if resp is None:
+                return
+            line_out = json.dumps(resp, ensure_ascii=False) + "\n"
+            with out_lock:
+                out_stream.write(line_out)
+                out_stream.flush()
+
+        def dispatch_call(req_obj: dict[str, Any]) -> None:
+            write_resp(self.handle_request(req_obj))
+
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=8)
         try:
             for raw_line in in_stream:
                 line = raw_line.strip()
@@ -970,16 +1060,15 @@ class FlashDesignGridMcpServer:
                 try:
                     req = json.loads(line)
                 except json.JSONDecodeError as exc:
-                    resp = _jsonrpc_error(None, ERR_PARSE, f"Parse error: {exc}")
-                    out_stream.write(json.dumps(resp, ensure_ascii=False) + "\n")
-                    out_stream.flush()
+                    write_resp(_jsonrpc_error(None, ERR_PARSE, f"Parse error: {exc}"))
                     continue
-                resp = self.handle_request(req)
-                if resp is not None:
-                    out_stream.write(json.dumps(resp, ensure_ascii=False) + "\n")
-                    out_stream.flush()
+                if isinstance(req, dict) and req.get("method") == "tools/call":
+                    pool.submit(dispatch_call, req)
+                else:
+                    write_resp(self.handle_request(req))
         finally:
             self.shutdown()
+            pool.shutdown(wait=True)
         return 0
 
 

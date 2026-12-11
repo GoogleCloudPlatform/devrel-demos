@@ -356,8 +356,8 @@
           </button>
           <a class="icon-pill" data-act-open="${escapeHtml(key)}" href="${escapeHtml(cell.open_url || cell.preview_url)}" target="_blank" rel="noopener" title="Open ${escapeHtml(key)} in new tab">↗</a>
           <button class="icon-pill" data-act-zoom="${escapeHtml(key)}" type="button" title="Expand ${escapeHtml(key)} · ${escapeHtml(cell.name)}">⤢</button>
-          <span class="kept-pill" data-kept-badge="${escapeHtml(key)}" aria-hidden="true">✓ Kept</span>
-          <span class="sel-pill" data-select-check="${escapeHtml(key)}" aria-hidden="true">✓<span class="sel-word"> Tagged</span></span>
+          <span class="kept-pill" data-kept-badge="${escapeHtml(key)}" aria-hidden="true">Kept</span>
+          <span class="sel-pill" data-select-check="${escapeHtml(key)}" aria-hidden="true">Tagged</span>
         </div>
       </div>
       <div class="tile-art-wrap">
@@ -585,7 +585,7 @@
     const noteList = document.getElementById("railNoteList");
     noteList.innerHTML = mergedReplies.slice(0, 6).map((r) => {
       return `<div class="rail-note-chip" title="${escapeHtml(r.formatted)}">↳ ${escapeHtml(r.formatted)}</div>`;
-    }).join("") || `<span style="color:var(--muted);font-size:11px">Click cards to tag @1A-@1P and message the main thread</span>`;
+    }).join("") || `<span style="color:var(--muted);font-size:11px">Click cards to tag them for your next prompt</span>`;
   }
 
   function serializeNodeContents(root) {

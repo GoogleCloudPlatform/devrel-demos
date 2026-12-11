@@ -15,13 +15,13 @@ agy plugin install https://github.com/GoogleCloudPlatform/devrel-demos/tree/main
 Or install directly into your local Antigravity plugins directory with `giget`:
 
 ```bash
-npx -y giget@latest gh+git:GoogleCloudPlatform/devrel-demos/agents/flash-design-grid ~/.gemini/config/plugins/flash-design-grid
+npx -y giget@latest gh:GoogleCloudPlatform/devrel-demos/agents/flash-design-grid ~/.gemini/config/plugins/flash-design-grid
 ```
 
 ### Standalone Skill Only
 
 ```bash
-npx -y giget@latest gh+git:GoogleCloudPlatform/devrel-demos/agents/flash-design-grid ~/.gemini/config/skills/flash-design-grid
+npx -y giget@latest gh:GoogleCloudPlatform/devrel-demos/agents/flash-design-grid ~/.gemini/config/skills/flash-design-grid
 ```
 
 ### Natural-Language Install Prompt
@@ -43,13 +43,13 @@ Flash Design Grid supports three workflows so you can work with zero API key ins
 Clicking cards or mentioning cell IDs routes cleanly into four deterministic actions:
 
 - **Initial prompt on an empty grid**: Spins and generates all visible slots (`1A..1P`).
-- **Keep favorite cards (`keep 1A and 1B`, `@1A @1B Keep these and give me more like them`, `keep 1A and 2D`)**: Non-destructively spawns the next generation (`Gen 2`, `Gen 3`, ...) while leaving earlier generations 100% untouched on disk and in their tabs. Kept cards stay mounted in their original slot letters (`1A`, `1B`) with emerald `Kept` badges and zero spinner flicker, while unlocked slots spin and write brand-new keys (`2C`, `2D`, or `3B`, `3C`).
+- **Keep favorite cards (`keep 1A and 1B`, `@1A @1B Keep these and give me more like them`, `keep 1A and 2D`)**: Non-destructively spawns the next generation (`Gen 2`, `Gen 3`, ...) while leaving earlier generations 100% untouched on disk and in their tabs. Carried-over cards stay mounted in their original slot letters (`1A`, `1B`) with quiet slate `Kept` badges and zero spinner flicker (switching to a green `Tagged` badge when selected for the next prompt), while unlocked slots spin and write brand-new keys (`2C`, `2D`, or `3B`, `3C`).
 - **Targeted cell edit (`@2C make the primary button emerald`, `make 1B dark mode`)**: Revises only the mentioned cell in place (`rev 2` badge) without spawning a new generation.
 - **Untagged follow-up (`Now design a minimalist bookstore instead`)**: Regenerates all slots with the new direction, or branches to `Gen 2` when you mention `gen 2` or `new generation`.
 
 ## Parallel Subagents and Model Options
 
-- **Antigravity MCP App Mode (Zero API Key)**: Fans out up to 8 parallel subagents (`TypeName="self"`) using `Model="flash"` by default, with file-locked manifest updates so concurrent `write_design_cell` calls never collide. `invoke_subagent` only accepts the four enum values `flash`, `pro`, `flash_lite`, and `inherit` (no cross-provider model names): say `"use pro"` or `"use flash_lite"` for those tiers, or switch your main chat to Gemini 4 Neon, Claude Opus, or Claude Sonnet and say `"use inherit"` so every subagent runs on that exact model.
+- **Antigravity MCP App Mode (Zero API Key)**: Opens the side pane and stages slots immediately on the first turn, then fans out up to 8 parallel subagents (`TypeName="self"`) where each worker writes its own `<watch_dir>/<KEY>.html` file directly so each card appears in the side pane within ~100 ms of finishing via long-poll wakeup (no shared manifest lock or parent batching). `invoke_subagent` accepts `flash`, `pro`, `flash_lite`, and `inherit`: for the fastest demos with full design quality, select `Gemini 4 Hydrogen (Low)` (or `Gemini 4 Neon (Low)`) in the main chat and use `Model="inherit"`, or use `Model="flash"` under High-effort main chats.
 - **Standalone Browser / CLI Mode (`GEMINI_API_KEY`)**: Uses `gemini-3.8-flash` by default (configurable in the dock dropdown or via `GEMINI_PLANNER_MODEL` / `GEMINI_WORKER_MODEL`).
 
 ## Quick Start (Standalone Browser Mode)

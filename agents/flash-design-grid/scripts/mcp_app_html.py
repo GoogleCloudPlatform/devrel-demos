@@ -208,12 +208,12 @@ def render_mcp_app_html() -> str:
   }
   .gen-kept-tag {
     font-size: 9.5px;
-    font-weight: 700;
+    font-weight: 600;
     padding: 0 5px;
     border-radius: 999px;
-    background: rgba(63, 185, 80, 0.16);
-    border: 1px solid rgba(63, 185, 80, 0.48);
-    color: var(--fdg-green-text);
+    background: rgba(139, 148, 158, 0.16);
+    border: 1px solid rgba(139, 148, 158, 0.34);
+    color: var(--fdg-muted);
     line-height: 1.45;
   }
   .status-pill {
@@ -235,9 +235,9 @@ def render_mcp_app_html() -> str:
     background: rgba(210, 153, 34, 0.14);
   }
   .status-pill.done {
-    color: var(--fdg-green-text);
-    border-color: rgba(63, 185, 80, 0.5);
-    background: rgba(63, 185, 80, 0.12);
+    color: var(--fdg-muted);
+    border-color: rgba(139, 148, 158, 0.36);
+    background: rgba(139, 148, 158, 0.12);
   }
   .grid {
     display: grid;
@@ -260,19 +260,20 @@ def render_mcp_app_html() -> str:
     transition: border-color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
   }
   .card:hover {
-    border-color: rgba(63, 185, 80, 0.65);
-  }
-  .card.selected {
-    border-color: var(--fdg-green);
-    box-shadow: 0 0 0 2px rgba(63, 185, 80, 0.72);
+    border-color: rgba(139, 148, 158, 0.55);
   }
   .card.is-kept {
-    border-color: var(--fdg-green);
-    box-shadow: 0 0 0 2px rgba(63, 185, 80, 0.78);
+    border-color: var(--fdg-border);
+    box-shadow: none;
   }
   .card.is-regenerating {
     border-color: var(--fdg-amber);
-    box-shadow: 0 0 0 1px rgba(210, 153, 34, 0.6);
+    box-shadow: 0 0 0 2px rgba(210, 153, 34, 0.55);
+  }
+  .card.selected,
+  .card.is-kept.selected {
+    border: 2px solid var(--fdg-green);
+    box-shadow: 0 0 0 3px rgba(63, 185, 80, 0.28);
   }
   .card-top {
     display: flex;
@@ -300,29 +301,30 @@ def render_mcp_app_html() -> str:
     border: 1px solid var(--fdg-border);
     flex-shrink: 0;
   }
-  .card.selected .card-key,
-  .card.is-kept .card-key {
-    color: var(--fdg-green-text);
-    border-color: rgba(63, 185, 80, 0.65);
+  .card.selected .card-key {
+    background: var(--fdg-green-solid);
+    color: #ffffff;
+    border-color: var(--fdg-green);
   }
   .card-badge {
     font-size: 10px;
     font-weight: 700;
     padding: 1px 7px;
     border-radius: 999px;
+    background: rgba(139, 148, 158, 0.18);
+    border: 1px solid rgba(139, 148, 158, 0.34);
+    color: var(--fdg-muted);
+    white-space: nowrap;
+  }
+  .card-badge.is-kept {
+    background: rgba(139, 148, 158, 0.18);
+    border: 1px solid rgba(139, 148, 158, 0.34);
+    color: var(--fdg-muted);
+  }
+  .card-badge.is-tagged {
     background: var(--fdg-green-solid);
     border: 1px solid var(--fdg-green);
     color: #ffffff;
-    white-space: nowrap;
-  }
-  .card-badge.is-selected-kept {
-    background: #1f6feb;
-    border-color: var(--fdg-blue);
-    color: #ffffff;
-  }
-  .card.is-kept.selected {
-    border-color: var(--fdg-blue);
-    box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.85);
   }
   .card-zoom-btn {
     border: 1px solid var(--fdg-border);
@@ -648,7 +650,7 @@ def render_mcp_app_html() -> str:
         <button class="btn btn-primary" id="sendBtn" type="button">Send</button>
       </div>
       <div class="hint-row">
-        <span id="hintText">Click cards to keep them, click the expand icon to zoom, or send text edits to chat.</span>
+        <span id="hintText">Click cards to tag them for your next prompt</span>
         <span class="notice" id="noticeText"></span>
       </div>
     </div>
@@ -689,8 +691,9 @@ def render_mcp_app_html() -> str:
   const VIRTUAL_SITE_W = 1120;
   const AUTO_SINGLE = "Keep this and give me more like it";
   const AUTO_MULTI = "Keep these and give me more like them";
-  const POLL_ACTIVE_MS = 1500;
-  const POLL_IDLE_MS = 4000;
+  const POLL_ACTIVE_MS = 20;
+  const POLL_LONG_WAIT_MS = 1200;
+  const POLL_IDLE_MS = 2500;
   const KEEP_RE = /\b(?:keep|keeps|keeping|kept|more\s+like|like\s+(?:it|them|this|these)|preserve|preserving|lock|locking|retain|retaining|regenerate\s+(?:the\s+)?(?:rest|others|remaining)|replace\s+(?:the\s+)?(?:rest|others|remaining)|redo\s+(?:the\s+)?(?:rest|others|remaining)|inspired\s+by|similar\s+to|favorites?|favourites?|keepers?)\b/i;
   const NEXT_GEN_RE = /\b(?:new\s+generation|next\s+gen(?:eration)?|gen\s*([2-9]))\b/i;
   const ALL_LETTERS = "ABCDEFGHIJKLMNOP";
@@ -712,6 +715,7 @@ def render_mcp_app_html() -> str:
   let pollTimer = null;
   let pollFailedOnce = false;
   let stateEpoch = 0;
+  let lastStateVersion = 0;
   let lastStateSig = "";
   let lastTabsSig = "";
   let lastReportedHeight = 0;
@@ -1157,20 +1161,21 @@ def render_mcp_app_html() -> str:
         entry.card.dataset.originGen = String(originGen);
         entry.card.dataset.carriedOver = carriedOver ? "true" : "false";
 
-        if (isKept && isSelected) {
-          entry.badgeEl.className = "card-badge is-selected-kept";
-          entry.badgeEl.textContent = "Kept \u00b7 \u2713";
+        if (isRegen) {
+          entry.badgeEl.className = "card-badge";
+          entry.badgeEl.textContent = "";
+          entry.badgeEl.hidden = true;
+        } else if (isSelected) {
+          entry.badgeEl.className = "card-badge is-tagged";
+          entry.badgeEl.textContent = "Tagged";
           entry.badgeEl.hidden = false;
         } else if (isKept) {
-          entry.badgeEl.className = "card-badge";
+          entry.badgeEl.className = "card-badge is-kept";
           entry.badgeEl.textContent = "Kept";
-          entry.badgeEl.hidden = false;
-        } else if (isSelected) {
-          entry.badgeEl.className = "card-badge";
-          entry.badgeEl.textContent = "Tagged";
           entry.badgeEl.hidden = false;
         } else {
           entry.badgeEl.className = "card-badge";
+          entry.badgeEl.textContent = "";
           entry.badgeEl.hidden = true;
         }
 
@@ -1309,26 +1314,30 @@ def render_mcp_app_html() -> str:
     const keptSet = genKeptSet(cur, workerRun);
     const isKept = Boolean(cell && cell.kept) || keptSet.has(lightboxKey);
     const isSel = selectedKeys.includes(lightboxKey);
+    const isRegen = !isKept && Array.isArray(workerRun.workers) && workerRun.workers.some(
+      (w) => String(w.key || "").toUpperCase() === lightboxKey && !["DONE", "ERROR"].includes(String(w.status || "").toUpperCase())
+    );
 
     lbKeyEl.textContent = lightboxKey;
     lbTitleEl.textContent = (cell && cell.name) || ("Variation " + lightboxKey);
-    if (isKept && isSel) {
-      lbBadgeEl.className = "card-badge is-selected-kept";
-      lbBadgeEl.textContent = "Kept \u00b7 \u2713";
+    if (isRegen) {
+      lbBadgeEl.className = "card-badge";
+      lbBadgeEl.textContent = "";
+      lbBadgeEl.hidden = true;
+    } else if (isSel) {
+      lbBadgeEl.className = "card-badge is-tagged";
+      lbBadgeEl.textContent = "Tagged";
       lbBadgeEl.hidden = false;
     } else if (isKept) {
-      lbBadgeEl.className = "card-badge";
+      lbBadgeEl.className = "card-badge is-kept";
       lbBadgeEl.textContent = "Kept";
-      lbBadgeEl.hidden = false;
-    } else if (isSel) {
-      lbBadgeEl.className = "card-badge";
-      lbBadgeEl.textContent = "Tagged";
       lbBadgeEl.hidden = false;
     } else {
       lbBadgeEl.className = "card-badge";
+      lbBadgeEl.textContent = "";
       lbBadgeEl.hidden = true;
     }
-    lbKeepBtn.textContent = isSel ? "Selected" : "Keep";
+    lbKeepBtn.textContent = isSel ? "Tagged" : "Tag";
     lbKeepBtn.className = "btn btn-keep" + (isSel ? " active" : "");
 
     const disableNav = ready.length <= 1;
@@ -1707,12 +1716,19 @@ def render_mcp_app_html() -> str:
       const cur = currentGen();
       const args = { known_mtimes: buildKnownMtimes() };
       if (cur && cur.gen) args.gen = cur.gen;
+      if (!isManual && isWorkerActive()) {
+        args.wait_ms = POLL_LONG_WAIT_MS;
+        if (lastStateVersion > 0) args.since_version = lastStateVersion;
+      }
       const res = await rpcRequest("tools/call", {
         name: "app_get_previews",
         arguments: args
       });
       const sc = res && res.structuredContent;
       if (sc && typeof sc === "object") {
+        if (typeof sc.state_version === "number" && sc.state_version > lastStateVersion) {
+          lastStateVersion = sc.state_version;
+        }
         let changed = false;
         if (sc.state && typeof sc.state === "object" && startEpoch === stateEpoch) {
           const nextSig = stateSignature(sc.state);

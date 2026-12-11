@@ -596,12 +596,13 @@ button, input, textarea {
 }
 
 .tile.selected .tile-id-badge {
-  border-color: rgba(63, 185, 80, 0.68);
-  background: rgba(11, 24, 16, 0.92);
+  border-color: #3fb950;
+  background: #238636;
+  color: #ffffff;
 }
 
 .tile.selected .tile-code {
-  color: #7ee787;
+  color: #ffffff;
 }
 
 .kept-pill {
@@ -611,12 +612,11 @@ button, input, textarea {
   padding: 2.5px 9px;
   border-radius: 999px;
   font-size: 10.5px;
-  font-weight: 700;
-  background: rgba(35, 134, 54, 0.94);
-  border: 1px solid #3fb950;
-  color: #ffffff;
+  font-weight: 600;
+  background: rgba(139, 148, 158, 0.22);
+  border: 1px solid rgba(139, 148, 158, 0.42);
+  color: #c9d1d9;
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
 .tile-regen-overlay {
@@ -694,26 +694,22 @@ button, input, textarea {
 }
 
 .tile.is-kept {
-  border-color: #3fb950;
-  box-shadow: 0 0 0 2px rgba(63, 185, 80, 0.78), 0 6px 18px rgba(63, 185, 80, 0.22);
-  z-index: 4;
+  border-color: var(--border);
+  box-shadow: none;
 }
 
-.tile.is-kept .kept-pill {
+.tile.is-kept:not(.selected):not(.is-regenerating) .kept-pill {
   display: inline-flex;
 }
 
-.tile.is-kept .sel-pill {
+.tile.is-kept.selected .kept-pill,
+.tile.is-regenerating .kept-pill,
+.tile.is-regenerating .sel-pill {
   display: none;
 }
 
-.tile.is-kept .tile-id-badge {
-  border-color: rgba(63, 185, 80, 0.72);
-  background: rgba(11, 24, 16, 0.94);
-}
-
-.tile.is-kept .tile-code {
-  color: #7ee787;
+.tile.is-kept.selected .sel-pill {
+  display: inline-flex;
 }
 
 .tile.tile-xhl {
