@@ -365,6 +365,20 @@ class KeepAndRegenerateUnitTests(unittest.TestCase):
         self.assertEqual(plan_clause_split["keep"], ["1A", "1B"])
         self.assertEqual(plan_clause_split["targets"], ["1C", "1D"])
 
+        # 8. Keep-vs-target split with "rewrite" verb and earlier "for" in keep clause
+        plan_rewrite_split = grid_server.resolve_reply_plan(
+            {
+                "message": "Keep 1A for layout and 1B untouched, then rewrite 1C and 1D",
+                "gen": 1,
+                "count": 4,
+            },
+            ready_4,
+            default_count=4,
+        )
+        self.assertEqual(plan_rewrite_split["mode"], "keep_and_regenerate")
+        self.assertEqual(plan_rewrite_split["keep"], ["1A", "1B"])
+        self.assertEqual(plan_rewrite_split["targets"], ["1C", "1D"])
+
     def test_regenerate_around_keepers_preserves_cross_gen_bytes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = pathlib.Path(tmp)

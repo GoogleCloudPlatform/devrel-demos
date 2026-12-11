@@ -923,10 +923,10 @@ def resolve_reply_plan(
             keep = list(explicit_keep)
         else:
             split_m = re.search(
-                r"\b(?:regenerate|replace|update|redo|change|for)\b",
+                r"\b(?:regenerate|replace|rewrite|restyle|redesign|recreate|revise|remake|refresh|update|redo|change|edit|modify)\b",
                 message,
                 flags=re.IGNORECASE,
-            )
+            ) or re.search(r"\bfor\b", message, flags=re.IGNORECASE)
             if split_m is not None:
                 before_tags = extract_reply_cell_tags(message[: split_m.start()], gen=active_gen, count=slot_count)
                 after_tags = extract_reply_cell_tags(message[split_m.end() :], gen=active_gen, count=slot_count)

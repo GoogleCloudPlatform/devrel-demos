@@ -2125,7 +2125,9 @@
     if (tagged.length > 0 && KEEP_INTENT_RE.test(msg)) {
       let keep = tagged.slice();
       let explicitTargets = [];
-      const splitMatch = /\b(?:regenerate|replace|update|redo|change|for)\b/i.exec(msg);
+      const splitMatch =
+        /\b(?:regenerate|replace|rewrite|restyle|redesign|recreate|revise|remake|refresh|update|redo|change|edit|modify)\b/i.exec(msg) ||
+        /\bfor\b/i.exec(msg);
       if (splitMatch) {
         const beforeKeys = extractOrderedTaggedKeys(msg.slice(0, splitMatch.index));
         const afterKeys = extractOrderedTaggedKeys(msg.slice(splitMatch.index + splitMatch[0].length));

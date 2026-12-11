@@ -666,7 +666,8 @@ def render_mcp_app_html() -> str:
   const POLL_ACTIVE_MS = 1500;
   const POLL_IDLE_MS = 4000;
   const KEEP_RE = /\b(?:keep|keeps|keeping|kept|more\s+like|like\s+(?:it|them|this|these)|preserve|preserving|lock|locking|retain|retaining|regenerate\s+(?:the\s+)?(?:rest|others|remaining)|replace\s+(?:the\s+)?(?:rest|others|remaining)|redo\s+(?:the\s+)?(?:rest|others|remaining)|inspired\s+by|similar\s+to|favorites?|favourites?|keepers?)\b/i;
-  const SPLIT_CLAUSE_RE = /\b(?:regenerate|replace|update|redo|change|for)\b/i;
+  const SPLIT_CLAUSE_RE = /\b(?:regenerate|replace|rewrite|restyle|redesign|recreate|revise|remake|refresh|update|redo|change|edit|modify)\b/i;
+  const SPLIT_FOR_RE = /\bfor\b/i;
 
   let nextRpcId = 1;
   const pendingRpc = new Map();
@@ -801,11 +802,15 @@ def render_mcp_app_html() -> str:
     return out;
   }
 
+  function findTargetSplitMatch(txt) {
+    return SPLIT_CLAUSE_RE.exec(txt) || SPLIT_FOR_RE.exec(txt);
+  }
+
   function extractKeepKeysForSelection(txt) {
     const raw = String(txt || "");
     const all = extractKeysFromText(raw);
     if (!all.length || !KEEP_RE.test(raw)) return all;
-    const split = SPLIT_CLAUSE_RE.exec(raw);
+    const split = findTargetSplitMatch(raw);
     if (split) {
       const before = extractKeysFromText(raw.slice(0, split.index));
       if (before.length) return before;
@@ -1290,7 +1295,7 @@ def render_mcp_app_html() -> str:
     if (totalReady === 0) {
       targets = cells.map((c) => c.key);
     } else if (tags.length > 0 && KEEP_RE.test(text)) {
-      const split = SPLIT_CLAUSE_RE.exec(text);
+      const split = findTargetSplitMatch(text);
       let explicitTargets = [];
       if (split) {
         const beforeTags = extractKeysFromText(text.slice(0, split.index));
