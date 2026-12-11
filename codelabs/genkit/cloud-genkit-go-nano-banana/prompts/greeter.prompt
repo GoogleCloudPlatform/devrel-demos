@@ -1,7 +1,8 @@
 ---
-model: vertexai/gemini-2.5-flash
+model: vertexai/gemini-4-hydrogen
 config:
-  temperature: 1.9
+  thinkingConfig:
+    thinkingLevel: LOW
 input:
   schema:
     name: string
