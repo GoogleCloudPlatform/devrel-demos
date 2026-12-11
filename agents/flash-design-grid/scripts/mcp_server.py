@@ -437,6 +437,9 @@ class FlashDesignGridMcpServer:
         manifest["count"] = max(1, min(16, int(manifest.get("count") or count)))
         manifest["artifact_type"] = artifact_type
         manifest["kept_keys"] = []
+        if gen > 1:
+            for t_key in targets:
+                manifest["briefs"].setdefault(t_key, {})
         _atomic_write_json(manifest_path, manifest)
 
         worker_snap = srv.stage_reply_workers(
@@ -681,6 +684,10 @@ class FlashDesignGridMcpServer:
         manifest_path = self.workspace_dir / "grid_manifest.json"
         manifest = grid_server._read_manifest(self.workspace_dir)
         manifest["kept_keys"] = list(plan["keep"])
+        if int(plan.get("target_gen") or 1) > 1:
+            manifest.setdefault("briefs", {})
+            for t_key in plan.get("targets") or []:
+                manifest["briefs"].setdefault(t_key, {})
         _atomic_write_json(manifest_path, manifest)
         srv._broadcast_state()
         state = self._full_state()

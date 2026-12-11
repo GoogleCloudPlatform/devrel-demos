@@ -1240,6 +1240,80 @@ window.__mountApp = function(docHtml) {
                     updated_1c_inner.filter(has_text="Velvet Crema Live Update").wait_for(state="visible", timeout=5000)
                     self.assertEqual(app_frame.locator('.card[data-card-key="1C"] .card-regen-overlay').count(), 0)
 
+                    # (g2) True Gen 2 creation + auto-switch tab + cross-gen keep 1A and 2B
+                    server.handle_request(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": 101,
+                            "method": "tools/call",
+                            "params": {
+                                "name": "stage_generation",
+                                "arguments": {"topic": "Artisan Espresso Lab", "count": 4, "gen": 2},
+                            },
+                        }
+                    )
+                    app_frame.locator(".gen-btn", has_text="Gen 2").wait_for(state="visible", timeout=5000)
+                    for gid in ("2A", "2B", "2C", "2D"):
+                        server.handle_request(
+                            {
+                                "jsonrpc": "2.0",
+                                "id": 110 + ord(gid[1]),
+                                "method": "tools/call",
+                                "params": {
+                                    "name": "write_design_cell",
+                                    "arguments": {
+                                        "cell_key": gid,
+                                        "name": f"Derived {gid}",
+                                        "lineage": "inspired by 1A",
+                                        "content": f"<!DOCTYPE html><html><body style='background:#0d1a26;color:#e6edf3;padding:48px'><h1>Gen2 {gid}</h1></body></html>",
+                                    },
+                                },
+                            }
+                        )
+                    app_frame.locator(".gen-btn.active", has_text="Gen 2 (4/4)").wait_for(state="visible", timeout=6000)
+                    g2_inner = app_frame.frame_locator('.card[data-card-key="2B"] iframe.card-iframe').locator("h1")
+                    g2_inner.filter(has_text="Gen2 2B").wait_for(state="visible", timeout=6000)
+
+                    # Cross-gen keep: tag 1A on Gen 1, switch to Gen 2, tag 2B, Send -> 2B kept, 2A/2C/2D spinning
+                    # Rewrite 1C once more to verify revision counter badge ("rev 2") displays on revised cards
+                    app_frame.locator(".gen-btn", has_text="Gen 1").click()
+                    server.handle_request(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": 100,
+                            "method": "tools/call",
+                            "params": {
+                                "name": "write_design_cell",
+                                "arguments": {
+                                    "cell_key": "1C",
+                                    "name": "Velvet Crema 1C v2",
+                                    "content": "<!DOCTYPE html><html><body style='background:#081611;color:#e6edf3;padding:48px'><h1>Velvet Crema Rev 2</h1></body></html>",
+                                },
+                            },
+                        }
+                    )
+                    app_frame.locator("#refreshBtn").click()
+                    app_frame.locator('.card[data-card-key="1C"] .card-meta').filter(has_text="rev 2").wait_for(
+                        state="visible", timeout=4000
+                    )
+                    app_frame.locator('.card[data-card-key="1A"]').click()
+                    app_frame.locator(".gen-btn", has_text="Gen 2").click()
+                    app_frame.locator('.card[data-card-key="2B"]').click()
+                    self.assertEqual(
+                        app_frame.locator("#promptInput").input_value(),
+                        "@1A @2B Keep these and give me more like them",
+                    )
+                    app_frame.locator("#sendBtn").click()
+                    app_frame.locator('.card[data-card-key="2B"][data-kept="true"]').wait_for(timeout=4000)
+                    self.assertEqual(app_frame.locator('.card[data-card-key="2B"] .card-regen-overlay').count(), 0)
+                    for other_g2 in ("2A", "2C", "2D"):
+                        app_frame.locator(f'.card[data-card-key="{other_g2}"][data-regenerating="true"] .card-spinner').wait_for(
+                            state="visible", timeout=4000
+                        )
+                    app_frame.locator(".gen-btn", has_text="Gen 1").click()
+                    app_frame.locator('.card[data-card-key="1A"][data-kept="true"]').wait_for(timeout=4000)
+                    self.assertEqual(app_frame.locator('.card[data-card-key="1A"] .card-regen-overlay').count(), 0)
+
                     # (h) Check {isError: true} from ui/message shows error notice (does NOT claim "Sent to chat")
                     host_events["force_message_error"] = True
                     app_frame.locator("#promptInput").fill("@1D make border emerald")

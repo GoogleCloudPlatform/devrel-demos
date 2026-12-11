@@ -1085,8 +1085,10 @@ def render_mcp_app_html() -> str:
 
         entry.nameEl.textContent = cell.name || ("Variation " + key);
         const kindLabel = cell.kind === "svg" ? "SVG" : "HTML";
+        const revNum = Number(cell.revision || 0);
+        const revPart = revNum > 1 ? (" \u00b7 rev " + revNum) : "";
         entry.metaEl.textContent = isReady
-          ? (cell.lineage ? (kindLabel + " \u00b7 " + cell.lineage) : (kindLabel + " \u00b7 Ready"))
+          ? (cell.lineage ? (kindLabel + revPart + " \u00b7 " + cell.lineage) : (kindLabel + revPart + " \u00b7 Ready"))
           : (cell.status === "error" ? (cell.error || "Error") : "Pending");
         entry.swatchEl.style.background = /^#[0-9a-f]{3,8}$/i.test(cell.accent || "") ? cell.accent : "#58a6ff";
 
@@ -1429,9 +1431,15 @@ def render_mcp_app_html() -> str:
         if (sc.state && typeof sc.state === "object" && startEpoch === stateEpoch) {
           const nextSig = stateSignature(sc.state);
           if (nextSig !== lastStateSig) {
+            const prevGenCount = (gridState && Array.isArray(gridState.generations)) ? gridState.generations.length : 0;
+            const nextGenCount = Array.isArray(sc.state.generations) ? sc.state.generations.length : 0;
             gridState = sc.state;
             lastStateSig = nextSig;
             changed = true;
+            if (prevGenCount > 0 && nextGenCount > prevGenCount) {
+              activeGenIdx = nextGenCount - 1;
+              pollPending = true;
+            }
           }
         }
         const removed = Array.isArray(sc.removed) ? sc.removed : [];
