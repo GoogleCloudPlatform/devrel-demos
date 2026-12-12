@@ -303,9 +303,21 @@ class _WorkerTelemetryEmitter:
         self._hb_thread = threading.Thread(target=self._heartbeat_loop, daemon=True)
         self._hb_thread.start()
 
+    def _managed_project_id(self) -> str:
+        if (
+            self.out_dir.parent.name == "projects"
+            and grid_server.is_valid_project_id(self.out_dir.name)
+            and (self.out_dir.parent.parent / "projects.json").is_file()
+        ):
+            return self.out_dir.name
+        return ""
+
     def _discover_endpoint(self) -> str:
-        dot = self.out_dir / ".grid_server.json"
-        if not dot.is_file():
+        candidates = [self.out_dir / ".grid_server.json"]
+        if self._managed_project_id():
+            candidates.append(self.out_dir.parent.parent / ".grid_server.json")
+        dot = next((p for p in candidates if p.is_file()), None)
+        if dot is None:
             return ""
         try:
             meta = json.loads(dot.read_text(encoding="utf-8"))
@@ -337,7 +349,7 @@ class _WorkerTelemetryEmitter:
             "done": "DONE",
             "error": "ERROR",
         }
-        return {
+        payload_out: dict[str, Any] = {
             "run_id": self.run_id,
             "phase": self._phase,
             "mode": self.mode,
@@ -355,6 +367,10 @@ class _WorkerTelemetryEmitter:
             },
             "workers": [dict(self._workers[k]) for k in self.targets if k in self._workers],
         }
+        managed_pid = self._managed_project_id()
+        if managed_pid:
+            payload_out["project_id"] = managed_pid
+        return payload_out
 
     def set_phase(self, phase: str, message: str = "") -> None:
         now_ms = int(time.time() * 1000)
@@ -1850,14 +1866,20 @@ def regenerate_around_keepers(
     manifest.setdefault("errors", {})
 
     base_topic = str(manifest.get("topic") or "Parallel Design Exploration")
-    norm_type = "svg" if (artifact_type or manifest.get("artifact_type") or "html") in ("svg", "logo", "logos") else "html"
+    raw_type = str(artifact_type or manifest.get("artifact_type") or "").strip().lower()
+    if raw_type in ("svg", "logo", "logos"):
+        norm_type = "svg"
+    elif not raw_type:
+        norm_type = grid_server._infer_project_artifact_type(out_dir, manifest)
+    else:
+        norm_type = "html"
     ext = "svg" if norm_type == "svg" else "html"
 
     # Read kept cells across generations and capture pre-run SHA256 hashes.
     kept_context_lines: list[str] = []
     kept_pre_hashes: dict[str, str] = {}
     for kk in clean_keep:
-        kind, src_path = grid_server._locate_cell_source(out_dir, kk)
+        kind, src_path = grid_server._locate_cell_source(out_dir, kk, preferred_type=norm_type)
         b_meta = manifest["briefs"].get(kk) or {}
         nm = str(b_meta.get("name") or f"Variation {kk}")
         spec = str(b_meta.get("spec") or "")
@@ -2073,7 +2095,7 @@ def regenerate_around_keepers(
 
     # Verify kept files on disk were never modified.
     for kk, pre_hash in kept_pre_hashes.items():
-        _, src_path = grid_server._locate_cell_source(out_dir, kk)
+        _, src_path = grid_server._locate_cell_source(out_dir, kk, preferred_type=norm_type)
         if src_path is not None and src_path.is_file():
             post_hash = hashlib.sha256(src_path.read_bytes()).hexdigest()
             if post_hash != pre_hash:
@@ -2144,7 +2166,9 @@ def revise_single_cell(
     letter = m.group(2)
     dst_key = f"{min(grid_server.MAX_GEN, src_gen + 1)}{letter}" if next_gen else src_key
 
-    kind, src_path = grid_server._locate_cell_source(out_dir, src_key)
+    manifest_path = out_dir / "grid_manifest.json"
+    manifest = grid_server._read_manifest(out_dir)
+    kind, src_path = grid_server._locate_cell_source(out_dir, src_key, preferred_type=manifest.get("artifact_type"))
     if kind == "missing" or src_path is None:
         raise FileNotFoundError(f"Source cell {src_key} does not exist in {out_dir}")
 
@@ -2152,8 +2176,6 @@ def revise_single_cell(
     ext = "svg" if norm_type == "svg" else "html"
     current_code = src_path.read_text(encoding="utf-8", errors="replace")
 
-    manifest_path = out_dir / "grid_manifest.json"
-    manifest = grid_server._read_manifest(out_dir)
     manifest.setdefault("briefs", {})
     manifest.setdefault("revisions", {})
     manifest.setdefault("cell_times_s", {})
@@ -2302,7 +2324,7 @@ def revise_cells_batch(
         src_gen = int(m.group(1))
         letter = m.group(2)
         dst_key = f"{min(grid_server.MAX_GEN, src_gen + 1)}{letter}" if next_gen else src_key
-        kind, src_path = grid_server._locate_cell_source(out_dir, src_key)
+        kind, src_path = grid_server._locate_cell_source(out_dir, src_key, preferred_type=manifest.get("artifact_type"))
         if kind == "missing" or src_path is None:
             raise FileNotFoundError(f"Source cell {src_key} does not exist in {out_dir}")
         norm_type = "svg" if kind == "svg" else "html"
@@ -2440,7 +2462,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("topic", nargs="?", default="Specialty coffee bar with espresso flights and vinyl")
     parser.add_argument("--dir", required=True, help="Target Studio Sheet directory (e.g. ./workspace)")
     parser.add_argument("--count", type=int, default=16, help="Number of designs to generate (1..16, default: 16)")
-    parser.add_argument("--type", choices=["html", "svg", "logo"], default="html", help="Artifact type (html or svg)")
+    parser.add_argument(
+        "--type",
+        choices=["html", "svg", "logo"],
+        default=None,
+        help="Artifact type (html or svg; inherited on --keep/--revise when omitted)",
+    )
     parser.add_argument("--gen", type=int, default=None, help="Generation number (default: 1 for new runs, latest for --keep)")
     parser.add_argument("--workers", type=int, default=8, help="Max parallel Flash workers (<=8, default: 8)")
     parser.add_argument(
@@ -2470,10 +2497,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--live-url", default="", help="Live Studio Sheet URL for exported snapshot link")
     args = parser.parse_args(argv)
 
-    out_dir = pathlib.Path(args.dir).resolve()
+    root_dir = pathlib.Path(args.dir).resolve()
+    ws_root = (
+        root_dir.parent.parent
+        if (
+            root_dir.parent.name == "projects"
+            and grid_server.is_valid_project_id(root_dir.name)
+            and (root_dir.parent.parent / "projects.json").is_file()
+        )
+        else root_dir
+    )
+    out_dir = grid_server.resolve_active_project_dir(root_dir)
     snap_path = pathlib.Path(args.export_snapshot) if args.export_snapshot else None
 
     if args.keep:
+        keep_manifest = grid_server._read_manifest(out_dir)
+        manifest_art = str(keep_manifest.get("artifact_type") or "").strip().lower()
+        if args.type is not None:
+            eff_type = args.type
+        elif manifest_art in ("svg", "logo", "logos", "html"):
+            eff_type = manifest_art
+        else:
+            eff_type = grid_server._infer_project_artifact_type(out_dir, keep_manifest)
         keep_keys = [k.strip().lstrip("@").upper() for k in args.keep.split(",") if k.strip()]
         state = grid_server.scan_workspace_state(out_dir, default_count=args.count)
         plan = grid_server.resolve_reply_plan(
@@ -2495,7 +2540,7 @@ def main(argv: list[str] | None = None) -> int:
             keep_keys=plan["keep"],
             target_keys=plan["targets"],
             instruction=plan["instruction"],
-            artifact_type=args.type,
+            artifact_type=eff_type,
             max_workers=args.workers,
             effort=args.effort,
             planner_effort=args.planner_effort,
@@ -2541,12 +2586,33 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(rev_res, indent=2), flush=True)
         return 0
 
+    target_gen = int(args.gen or 1)
+    if target_gen == 1:
+        eff_type = args.type if args.type is not None else "html"
+        if grid_server.is_project_populated(out_dir):
+            norm_art = "svg" if eff_type in ("svg", "logo", "logos") else "html"
+            _new_pid, out_dir = grid_server.create_project_in_workspace(
+                ws_root,
+                topic=args.topic,
+                count=args.count,
+                artifact_type=norm_art,
+            )
+    else:
+        gen_manifest = grid_server._read_manifest(out_dir)
+        manifest_art = str(gen_manifest.get("artifact_type") or "").strip().lower()
+        if args.type is not None:
+            eff_type = args.type
+        elif manifest_art in ("svg", "logo", "logos", "html"):
+            eff_type = manifest_art
+        else:
+            eff_type = grid_server._infer_project_artifact_type(out_dir, gen_manifest)
+
     grid_res = run_design_grid(
         topic=args.topic,
         out_dir=out_dir,
         count=args.count,
-        artifact_type=args.type,
-        gen=int(args.gen or 1),
+        artifact_type=eff_type,
+        gen=target_gen,
         max_workers=args.workers,
         effort=args.effort,
         planner_effort=args.planner_effort,

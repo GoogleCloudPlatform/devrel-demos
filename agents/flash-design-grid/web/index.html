@@ -28,7 +28,10 @@
     <div class="brand-cluster">
       <span class="brand-dot" aria-hidden="true"></span>
       <span class="brand-title">Flash Design Grid</span>
-      <span class="brand-project" id="brandTopicLabel" hidden>Studio Sheet</span>
+      <button class="brand-project topic-pill" id="brandTopicLabel" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="projectPopover" aria-label="Switch project">
+        <span class="topic-pill-text" id="brandTopicText">Studio Sheet</span>
+        <span class="topic-pill-caret" id="brandTopicCaret" aria-hidden="true" hidden>&#x25BE;</span>
+      </button>
     </div>
 
     <div class="seg-group layout-tabs" role="tablist" aria-label="Studio Layout Modes">
@@ -221,6 +224,17 @@
       </div>
     </form>
   </footer>
+</div>
+
+<div class="proj-popover" id="projectPopover" role="dialog" aria-label="Switch project" hidden>
+  <div class="proj-pop-head">
+    <span class="proj-pop-title">Projects</span>
+    <span class="proj-pop-count" id="projectPopCount">0</span>
+  </div>
+  <div class="proj-pop-list" id="projectPopList" role="listbox" aria-label="Saved projects"></div>
+  <div class="proj-pop-foot">
+    <button class="proj-new-btn" id="newProjectBtn" type="button">+ New project</button>
+  </div>
 </div>
 
 <div class="mention-popover" id="mentionPopover" role="listbox" aria-label="Tag variation"></div>

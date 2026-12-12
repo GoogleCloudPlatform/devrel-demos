@@ -38,6 +38,8 @@ Flash Design Grid supports three workflows so you can work with zero API key ins
 2. **CLI Environments Without a Side Pane (Zero API Key)**: In terminal hosts without an MCP App pane, chat in CLI ("create 16 options for a coffee bar", "keep 1A and 2B and give me more like them") and view the local Studio Sheet at `http://127.0.0.1:8970` over Server-Sent Events (`/api/events`). Note that the standalone browser tab requires `--live-runner` plus `GEMINI_API_KEY` to submit prompts on its own.
 3. **Standalone Browser Web UI with `GEMINI_API_KEY`**: Start the local server with `--live-runner` and `GEMINI_API_KEY` set in your shell environment. Prompts entered in the browser dock run an overlapped 1 Gemini Planner plus up to 8 parallel Gemini Flash builders over the public Gemini Developer API (`https://generativelanguage.googleapis.com/v1beta/models/`).
 
+**Projects and Safe Staging**: Starting a new topic on a populated grid automatically creates an isolated project directory so earlier explorations, generations, and replies stay intact. Click the topic pill in the header to open the compact project switcher, jump between saved projects, or click **+ New project** to open a clean canvas. When the workspace lives under a hidden config or plugin data directory, direct card writes automatically stage through a per-user temporary drop folder that the 40 ms file watcher ingests atomically into the matching project directory.
+
 ## Keep and Regenerate Flow
 
 Clicking cards or mentioning cell IDs routes cleanly into four deterministic actions:
@@ -45,7 +47,7 @@ Clicking cards or mentioning cell IDs routes cleanly into four deterministic act
 - **Initial prompt on an empty grid**: Spins and generates all visible slots (`1A..1P`).
 - **Keep favorite cards (`keep 1A and 1B`, `@1A @1B Keep these and give me more like them`, `keep 1A and 2D`)**: Non-destructively spawns the next generation (`Gen 2`, `Gen 3`, ...) while leaving earlier generations 100% untouched on disk and in their tabs. Carried-over cards stay mounted in their original slot letters (`1A`, `1B`) with quiet slate `Kept` badges and zero spinner flicker (switching to a green `Tagged` badge when selected for the next prompt), while unlocked slots spin and write brand-new keys (`2C`, `2D`, or `3B`, `3C`).
 - **Targeted cell edit (`@2C make the primary button emerald`, `make 1B dark mode`)**: Revises only the mentioned cell in place (`rev 2` badge) without spawning a new generation.
-- **Untagged follow-up (`Now design a minimalist bookstore instead`)**: Regenerates all slots with the new direction, or branches to `Gen 2` when you mention `gen 2` or `new generation`.
+- **Untagged follow-up (`Make all four feel warmer with bolder editorial type`)**: Regenerates all slots in place with the updated direction, or branches to `Gen 2` when you mention `gen 2` or `new generation`.
 
 ## Parallel Subagents and Model Options
 

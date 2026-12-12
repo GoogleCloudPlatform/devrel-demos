@@ -42,6 +42,8 @@
 
   const state = {
     serverData: null,
+    activeProjectId: null,
+    lastStateVersion: 0,
     layout: "studio",
     gridOverride: null,
     autoFit: false,
@@ -62,6 +64,18 @@
   };
 
   let attSeq = 0;
+  const brandTopicBtnEl = document.getElementById("brandTopicLabel");
+  const brandTopicTextEl = document.getElementById("brandTopicText");
+  const brandTopicCaretEl = document.getElementById("brandTopicCaret");
+  const projectPopoverEl = document.getElementById("projectPopover");
+  const projectPopCountEl = document.getElementById("projectPopCount");
+  const projectPopListEl = document.getElementById("projectPopList");
+  const newProjectBtnEl = document.getElementById("newProjectBtn");
+  const projectPopoverState = {
+    open: false,
+    switchInFlight: false,
+    lastSig: ""
+  };
   const lastSentBarEl = document.getElementById("lastSentBar");
   const dockAttachmentStripEl = document.getElementById("dockAttachmentStrip");
   const micBtnEl = document.getElementById("micBtn");
@@ -342,6 +356,360 @@
     }
   }
 
+  function getProjectsList() {
+    if (state.serverData && Array.isArray(state.serverData.projects) && state.serverData.projects.length > 0) {
+      return state.serverData.projects;
+    }
+    if (!state.serverData) return [];
+    const tree = currentTree();
+    const cur = tree.generations.length ? tree.generations[tree.generations.length - 1] : null;
+    const readyCount = cur ? Number(cur.ready_count || 0) : Number(state.serverData.existing_ready_count || 0);
+    const slotCount = cur ? Number(cur.count || (cur.cells && cur.cells.length) || 16) : 16;
+    const wPhase = String((workerState.data && workerState.data.phase) || "idle").toLowerCase();
+    const isRunning = wPhase === "planning" || wPhase === "working" || state.serverData.status === "running";
+    return [{
+      id: state.serverData.project_id || state.activeProjectId || "default",
+      topic: state.serverData.topic || "Studio Sheet",
+      gen_count: Math.max(1, tree.generations.length),
+      ready_count: readyCount,
+      slot_count: slotCount,
+      artifact_type: state.serverData.artifact_type || "html",
+      status: isRunning ? "running" : (readyCount > 0 ? "ready" : "idle"),
+      active: true,
+      created_at: 0,
+      updated_at: 0
+    }];
+  }
+
+  function getActiveProjectEntry(projects) {
+    const list = Array.isArray(projects) ? projects : getProjectsList();
+    const activeId = (state.serverData && state.serverData.project_id) || state.activeProjectId || "";
+    let entry = list.find((p) => p && (p.active || (activeId && p.id === activeId)));
+    if (!entry && list.length === 1) entry = list[0];
+    return entry || null;
+  }
+
+  function isProjectEmptyIdle(entry) {
+    if (!entry) return true;
+    const genCount = Number(entry.gen_count || 1);
+    const readyCount = Number(entry.ready_count || 0);
+    const st = String(entry.status || "idle").toLowerCase();
+    return genCount <= 1 && readyCount === 0 && st !== "running";
+  }
+
+  function isProjectSwitcherInteractive(projects) {
+    const list = Array.isArray(projects) ? projects : getProjectsList();
+    if (list.length >= 2) return true;
+    if (list.length === 0) return false;
+    const active = getActiveProjectEntry(list);
+    if (!active) return false;
+    const wPhase = String((workerState.data && workerState.data.phase) || "idle").toLowerCase();
+    if (wPhase === "planning" || wPhase === "working") return true;
+    if (state.serverData && Number(state.serverData.existing_ready_count || 0) > 0) return true;
+    return !isProjectEmptyIdle(active);
+  }
+
+  function formatProjectMeta(proj) {
+    const genCount = Math.max(1, Number((proj && proj.gen_count) || 1));
+    const readyCount = Math.max(0, Number((proj && proj.ready_count) || 0));
+    const slotCount = Math.max(1, Number((proj && proj.slot_count) || 4));
+    const st = String((proj && proj.status) || "idle").toLowerCase();
+    const isSvg = String((proj && proj.artifact_type) || "").toLowerCase() === "svg";
+    const svgSuffix = isSvg ? " SVG" : "";
+    if (st === "running") {
+      return `Generating ${readyCount}/${slotCount}...`;
+    }
+    if (genCount <= 1 && readyCount === 0) {
+      return "Empty · ready to start";
+    }
+    if (genCount <= 1) {
+      return `1 gen · ${readyCount}/${slotCount}${svgSuffix}`;
+    }
+    if (readyCount >= slotCount) {
+      return `${genCount} gens · ${slotCount} cards${svgSuffix}`;
+    }
+    return `${genCount} gens · ${readyCount}/${slotCount}${svgSuffix}`;
+  }
+
+  function formatRelativeAge(updatedAtMs, serverNowMs) {
+    const upd = Number(updatedAtMs || 0);
+    if (!upd || upd <= 0) return "";
+    const now = Number(serverNowMs || 0) || Date.now();
+    const diffSec = Math.max(0, Math.floor((now - upd) / 1000));
+    if (diffSec < 60) return "now";
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) return mins + "m";
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + "h";
+    const days = Math.floor(hrs / 24);
+    if (days < 365) return days + "d";
+    return Math.floor(days / 365) + "y";
+  }
+
+  function positionProjectPopover() {
+    if (!projectPopoverEl || !projectPopoverState.open || !brandTopicBtnEl) return;
+    const pad = 8;
+    const vv = window.visualViewport;
+    const vw = (vv ? vv.width : window.innerWidth) || 360;
+    const vh = (vv ? vv.height : window.innerHeight) || 640;
+    const rect = brandTopicBtnEl.getBoundingClientRect();
+    const rectBottom = rect.bottom !== undefined ? rect.bottom : ((rect.top || 0) + (rect.height || 0));
+    const popW = Math.max(200, Math.min(308, vw - pad * 2));
+    const left = Math.max(pad, Math.min(rect.left || 0, vw - popW - pad));
+    const top = Math.max(pad, Math.round(rectBottom + 6));
+    const maxH = Math.min(340, Math.max(140, Math.floor(vh - top - pad)));
+    projectPopoverEl.style.width = popW + "px";
+    projectPopoverEl.style.left = Math.round(left) + "px";
+    projectPopoverEl.style.top = top + "px";
+    projectPopoverEl.style.maxHeight = maxH + "px";
+  }
+
+  function closeProjectPopover(restoreFocus) {
+    if (!projectPopoverState.open) return;
+    projectPopoverState.open = false;
+    if (projectPopoverEl) projectPopoverEl.hidden = true;
+    if (brandTopicBtnEl) brandTopicBtnEl.setAttribute("aria-expanded", "false");
+    if (restoreFocus && brandTopicBtnEl && typeof brandTopicBtnEl.focus === "function") {
+      brandTopicBtnEl.focus();
+    }
+  }
+
+  function renderProjectPopover(forceRebuild) {
+    if (!projectPopListEl || !projectPopCountEl) return;
+    const projects = getProjectsList();
+    const activePid = (state.serverData && state.serverData.project_id) || state.activeProjectId || "";
+    const serverNow = (state.serverData && state.serverData.server_now_ms) || Date.now();
+    const popSig = [
+      activePid,
+      projectPopoverState.switchInFlight ? "1" : "0",
+      Math.floor(serverNow / 60000),
+      projects.map((p) => (
+        `${p.id || ""}:${p.topic || ""}:${p.status || ""}:${p.ready_count || 0}/${p.slot_count || 0}:${p.gen_count || 1}:${p.artifact_type || ""}:${p.active ? 1 : 0}:${p.updated_at || 0}`
+      )).join("|")
+    ].join("#");
+
+    if (!forceRebuild && popSig === projectPopoverState.lastSig && projectPopListEl.children.length > 0) {
+      return;
+    }
+    projectPopoverState.lastSig = popSig;
+
+    const prevFocused = document.activeElement;
+    const prevFocusedPid = (prevFocused && prevFocused.dataset && prevFocused.dataset.projectId) || "";
+    const prevFocusedNew = Boolean(prevFocused && newProjectBtnEl && prevFocused === newProjectBtnEl);
+
+    projectPopCountEl.textContent = String(projects.length);
+    projectPopListEl.textContent = "";
+
+    projects.forEach((proj) => {
+      if (!proj || typeof proj !== "object") return;
+      const pid = String(proj.id || "");
+      const topicStr = cleanCopy(proj.topic || "Untitled Project");
+      const isRunning = String(proj.status || "").toLowerCase() === "running";
+      const isActive = Boolean(proj.active || (activePid && pid === activePid));
+
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "proj-row" + (isActive ? " active" : "");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", isActive ? "true" : "false");
+      row.dataset.projectId = pid;
+      if (projectPopoverState.switchInFlight) row.disabled = true;
+
+      const dot = document.createElement("span");
+      dot.className = "proj-row-dot" + (isRunning ? " is-running" : (isActive ? " is-active" : ""));
+      dot.setAttribute("aria-hidden", "true");
+
+      const main = document.createElement("span");
+      main.className = "proj-row-main";
+
+      const titleEl = document.createElement("span");
+      titleEl.className = "proj-row-title";
+      titleEl.textContent = topicStr;
+      titleEl.title = topicStr;
+
+      const metaEl = document.createElement("span");
+      metaEl.className = "proj-row-meta";
+      metaEl.textContent = formatProjectMeta(proj);
+
+      main.appendChild(titleEl);
+      main.appendChild(metaEl);
+
+      const ageEl = document.createElement("span");
+      ageEl.className = "proj-row-age";
+      ageEl.textContent = formatRelativeAge(proj.updated_at, serverNow);
+
+      row.appendChild(dot);
+      row.appendChild(main);
+      if (ageEl.textContent) row.appendChild(ageEl);
+
+      row.addEventListener("click", () => {
+        handleSelectProject(pid);
+      });
+      projectPopListEl.appendChild(row);
+    });
+
+    if (newProjectBtnEl) {
+      newProjectBtnEl.disabled = projectPopoverState.switchInFlight;
+    }
+
+    if (projectPopoverState.open) {
+      if (prevFocusedNew && newProjectBtnEl && typeof newProjectBtnEl.focus === "function") {
+        newProjectBtnEl.focus();
+      } else if (prevFocusedPid) {
+        for (let i = 0; i < projectPopListEl.children.length; i++) {
+          const ch = projectPopListEl.children[i];
+          if (ch && ch.dataset && ch.dataset.projectId === prevFocusedPid) {
+            if (typeof ch.focus === "function") ch.focus();
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  function openProjectPopover() {
+    if (!projectPopoverEl || !brandTopicBtnEl) return;
+    if (!isProjectSwitcherInteractive()) return;
+    closeMentionPopover();
+    closeWorkerDrawer();
+    projectPopoverState.open = true;
+    renderProjectPopover(true);
+    projectPopoverEl.hidden = false;
+    brandTopicBtnEl.setAttribute("aria-expanded", "true");
+    positionProjectPopover();
+    const activeRow =
+      (projectPopListEl && projectPopListEl.querySelector(".proj-row.active")) ||
+      (projectPopListEl && projectPopListEl.querySelector(".proj-row")) ||
+      newProjectBtnEl;
+    if (activeRow && typeof activeRow.focus === "function") {
+      activeRow.focus();
+    }
+  }
+
+  function getProjectPopoverFocusable() {
+    const out = [];
+    if (projectPopListEl) {
+      const rows = projectPopListEl.querySelectorAll(".proj-row");
+      for (let i = 0; i < rows.length; i++) {
+        if (!rows[i].disabled) out.push(rows[i]);
+      }
+    }
+    if (newProjectBtnEl && !newProjectBtnEl.hidden && !newProjectBtnEl.disabled) {
+      out.push(newProjectBtnEl);
+    }
+    return out;
+  }
+
+  function syncBrandProjectPill() {
+    const topicStr = cleanCopy((state.serverData && state.serverData.topic) || "Studio Sheet");
+    if (brandTopicTextEl) {
+      brandTopicTextEl.textContent = topicStr;
+    }
+    const projects = getProjectsList();
+    const interactive = isProjectSwitcherInteractive(projects);
+    if (brandTopicCaretEl) {
+      brandTopicCaretEl.hidden = !interactive;
+    }
+    if (brandTopicBtnEl) {
+      brandTopicBtnEl.hidden = false;
+      brandTopicBtnEl.disabled = !interactive;
+      brandTopicBtnEl.title = topicStr;
+      brandTopicBtnEl.classList.toggle("is-interactive", interactive);
+    }
+    if (!interactive && projectPopoverState.open) {
+      closeProjectPopover(false);
+    } else if (projectPopoverState.open) {
+      renderProjectPopover(false);
+      positionProjectPopover();
+    }
+  }
+
+  async function handleSelectProject(targetId) {
+    if (!targetId || projectPopoverState.switchInFlight) return;
+    if (state.activeProjectId && targetId === state.activeProjectId) {
+      closeProjectPopover(false);
+      return;
+    }
+    projectPopoverState.switchInFlight = true;
+    closeProjectPopover(false);
+    try {
+      const resp = await fetch("/api/projects/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_id: targetId })
+      });
+      let data = null;
+      try {
+        data = await resp.json();
+      } catch (_parseErr) {
+        data = null;
+      }
+      if (!resp.ok || (data && data.ok === false)) {
+        const reason = (data && (data.error || data.message)) || `HTTP ${resp.status}`;
+        showErrorToast(`Could not switch project: ${reason}`);
+        return;
+      }
+      if (data && data.state) {
+        applyIncomingState(data.state);
+      }
+    } catch (err) {
+      const reason = (err && err.message) ? err.message : "network error";
+      showErrorToast(`Could not switch project: ${reason}`);
+    } finally {
+      projectPopoverState.switchInFlight = false;
+      if (projectPopoverState.open) renderProjectPopover(true);
+    }
+  }
+
+  async function handleNewProject() {
+    if (projectPopoverState.switchInFlight) return;
+    const projects = getProjectsList();
+    const activeEntry = getActiveProjectEntry(projects);
+    const activeReady = state.serverData ? Number(state.serverData.existing_ready_count || 0) : 0;
+    const activeGens = (state.serverData && Array.isArray(state.serverData.generations)) ? state.serverData.generations.length : 0;
+    const wPhase = String((workerState.data && workerState.data.phase) || "idle").toLowerCase();
+    const isRunning = wPhase === "planning" || wPhase === "working";
+    if (activeEntry && isProjectEmptyIdle(activeEntry) && activeReady === 0 && activeGens <= 1 && !isRunning) {
+      closeProjectPopover(false);
+      if (bottomPromptEl && typeof bottomPromptEl.focus === "function") {
+        bottomPromptEl.focus({ preventScroll: true });
+      }
+      return;
+    }
+    projectPopoverState.switchInFlight = true;
+    closeProjectPopover(false);
+    try {
+      const resp = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "new" })
+      });
+      let data = null;
+      try {
+        data = await resp.json();
+      } catch (_parseErr) {
+        data = null;
+      }
+      if (!resp.ok || (data && data.ok === false)) {
+        const reason = (data && (data.error || data.message)) || `HTTP ${resp.status}`;
+        showErrorToast(`Could not create project: ${reason}`);
+        return;
+      }
+      if (data && data.state) {
+        applyIncomingState(data.state);
+      }
+      if (bottomPromptEl && typeof bottomPromptEl.focus === "function") {
+        bottomPromptEl.focus({ preventScroll: true });
+      }
+    } catch (err) {
+      const reason = (err && err.message) ? err.message : "network error";
+      showErrorToast(`Could not create project: ${reason}`);
+    } finally {
+      projectPopoverState.switchInFlight = false;
+      if (projectPopoverState.open) renderProjectPopover(true);
+    }
+  }
+
   function syncTopChrome() {
     document.body.className = "layout-" + state.layout;
     document.documentElement.style.setProperty("--card-min", state.cardMinPx + "px");
@@ -360,9 +728,7 @@
       btn.classList.toggle("active", state.autoFit && btn.dataset.density === state.density);
     });
 
-    if (state.serverData) {
-      document.getElementById("brandTopicLabel").textContent = cleanCopy(state.serverData.topic || "Studio Sheet");
-    }
+    syncBrandProjectPill();
     syncTimingBadge();
   }
 
@@ -458,11 +824,15 @@
     const isSelected = selectedSet.has(key);
 
     if (cell.status === "pending" || cell.status === "streaming") {
-      const statusWord = cell.status === "streaming" ? "Streaming HTML..." : "Generating variation...";
+      const isIdlePending = cell.status === "pending" && !isWorkerRunActive();
       const workerIdx = ("ABCDEFGHIJKLMNOP".indexOf(cell.letter || "A") % 8) + 1;
+      const workerLabel = isIdlePending ? "Empty slot" : `Flash worker #${workerIdx}`;
+      const statusWord = isIdlePending
+        ? "Ready to generate"
+        : (cell.status === "streaming" ? "Streaming HTML..." : "Generating variation...");
       unit.innerHTML = `<div class="tile ${isSelected ? "selected" : ""}" data-tile-key="${escapeHtml(key)}" aria-selected="${isSelected ? "true" : "false"}">
         <div class="skeleton-box">
-          <div class="skel-top"><span>${escapeHtml(key)}</span><span class="skel-worker">Flash worker #${workerIdx}</span></div>
+          <div class="skel-top"><span>${escapeHtml(key)}</span><span class="skel-worker">${escapeHtml(workerLabel)}</span></div>
           <div class="skel-bars"><div class="skel-bar" style="width:72%"></div><div class="skel-bar" style="width:50%"></div></div>
           <div class="skeleton-label">${escapeHtml(statusWord)}</div>
         </div>
@@ -600,8 +970,10 @@
       if (stale) stale.remove();
     }
 
+    const activePid = (state.serverData && state.serverData.project_id) || state.activeProjectId || "default";
     cells.forEach((cell, idx) => {
-      const sig = `${cell.status}:${cell.mtime_ns}:${cell.revision}:${cell.name}:${cell.error || ""}`;
+      const pendingPhaseTag = cell.status === "pending" ? (isWorkerRunActive() ? ":active" : ":idle") : "";
+      const sig = `${activePid}:${cell.status}${pendingPhaseTag}:${cell.mtime_ns}:${cell.revision}:${cell.name}:${cell.error || ""}`;
       const prevSig = state.renderedSig[cell.key];
       const existingAtSlot = grid.children[idx] || null;
       const sameKeyAtSlot = Boolean(existingAtSlot && existingAtSlot.dataset && existingAtSlot.dataset.cellUnit === cell.key);
@@ -1421,6 +1793,9 @@
     if (workerState.drawerOpen) {
       closeWorkerDrawer();
     }
+    if (projectPopoverState.open) {
+      closeProjectPopover(false);
+    }
     mentionState.open = true;
     mentionPopoverEl.classList.add("open");
     positionMentionPopover();
@@ -2002,16 +2377,37 @@
     return sec.toFixed(1) + "s";
   }
 
+  function isWorkerRunActive() {
+    const phase = String((workerState.data && workerState.data.phase) || "idle").toLowerCase();
+    return phase === "planning" || phase === "working" || phase === "waiting";
+  }
+
   function currentReadySlotCount() {
-    if (workerState.data && typeof workerState.data.ready_count === "number" && workerState.data.ready_count > 0) {
-      return workerState.data.ready_count;
-    }
     const g = currentGenObj();
     if (g && Array.isArray(g.cells) && g.cells.length) {
-      const r = g.cells.filter((c) => c.status === "ready").length;
-      if (r > 0) return r;
+      return g.cells.filter((c) => c.status === "ready").length;
     }
-    return activeSpec().count || 16;
+    if (workerState.data && typeof workerState.data.ready_count === "number" && workerState.data.ready_count >= 0) {
+      return workerState.data.ready_count;
+    }
+    if (state.serverData && typeof state.serverData.existing_ready_count === "number") {
+      return state.serverData.existing_ready_count;
+    }
+    return 0;
+  }
+
+  function isEmptyIdleProject() {
+    if (isWorkerRunActive()) return false;
+    const phase = String((workerState.data && workerState.data.phase) || "idle").toLowerCase();
+    if (phase && phase !== "idle") return false;
+    const readyCnt = currentReadySlotCount();
+    const totalReady = (state.serverData && typeof state.serverData.existing_ready_count === "number")
+      ? state.serverData.existing_ready_count
+      : readyCnt;
+    const genCount = (state.serverData && Array.isArray(state.serverData.generations))
+      ? state.serverData.generations.length
+      : 0;
+    return readyCnt === 0 && totalReady === 0 && genCount <= 1;
   }
 
   function ensureWorkerStopwatch() {
@@ -2131,7 +2527,9 @@
 
     if (phase === "idle") {
       const readyCnt = currentReadySlotCount();
-      leftCopy = `Idle · ${backendLabel} (${readyCnt} ${readyCnt === 1 ? "variation" : "variations"} ready)`;
+      leftCopy = isEmptyIdleProject()
+        ? "Empty · ready to start"
+        : `Idle · ${backendLabel} (${readyCnt} ${readyCnt === 1 ? "variation" : "variations"} ready)`;
       rightTimer = "";
     } else if (phase === "planning") {
       leftCopy = cleanCopy(orch.message || "Gemini Planner: planning updates");
@@ -2238,8 +2636,11 @@
     const orch = (activeSnap && activeSnap.orchestrator) || {};
     const workers = (activeSnap && Array.isArray(activeSnap.workers)) ? activeSnap.workers : [];
 
+    const idleFallback = isEmptyIdleProject()
+      ? "Empty · ready to start"
+      : `Idle · ${backendLabel} (${currentReadySlotCount()} variations ready)`;
     const orchSummary = cleanCopy(
-      orch.message || `Idle · ${backendLabel} (${currentReadySlotCount()} variations ready)`
+      (isEmptyIdleProject() && !(d && d.last_run)) ? "Empty · ready to start" : (orch.message || idleFallback)
     );
     const orchDur = formatElapsedSeconds(orch.started_ms, orch.ended_ms);
 
@@ -2300,6 +2701,7 @@
       mentionState.dismissedSig = `${ctx.atOffset}:${ctx.query}`;
     }
     closeMentionPopover();
+    closeProjectPopover(false);
     if (workerState.drawerOpen) {
       closeWorkerDrawer();
     } else {
@@ -2313,6 +2715,9 @@
 
   function applyIncomingWorkers(wData) {
     if (!wData || typeof wData !== "object") return;
+    if (wData.project_id && state.activeProjectId && String(wData.project_id) !== String(state.activeProjectId)) {
+      return;
+    }
     const isInitialHydration = workerState.seq < 0;
     const isFreshIdle = wData.phase === "idle" && !wData.last_run;
     if (typeof wData.seq === "number") {
@@ -2343,12 +2748,18 @@
         }
       });
     }
+    const prevRunActive = isWorkerRunActive();
     workerState.prevDoneKeys = nextDone;
     workerState.data = wData;
+    const nextRunActive = isWorkerRunActive();
 
     ensureWorkerStopwatch();
     renderAgentStatusBar();
+    syncBrandProjectPill();
     syncTimingBadge();
+    if (state.hadInitialLoad && prevRunActive !== nextRunActive && document.querySelector("#designGrid .skeleton-box")) {
+      renderGridIncremental(false);
+    }
     syncWorkerOverlays();
     if (workerState.drawerOpen) {
       renderWorkerDrawer();
@@ -2358,10 +2769,24 @@
   let toastTimer = null;
   function showToast(formatted) {
     const el = document.getElementById("sentToastChip");
+    if (!el) return;
+    el.style.color = "";
+    el.style.borderColor = "";
     el.textContent = "✓ Sent to main thread: " + cleanCopy(formatted);
     el.classList.add("visible");
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove("visible"), 3400);
+  }
+
+  function showErrorToast(message) {
+    const el = document.getElementById("sentToastChip");
+    if (!el) return;
+    el.style.color = "#ff7b72";
+    el.style.borderColor = "rgba(248, 81, 73, 0.65)";
+    el.textContent = cleanCopy(message || "Request failed");
+    el.classList.add("visible");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("visible"), 4000);
   }
 
   function genHasOwnReadyClient(g) {
@@ -2871,6 +3296,7 @@
     const { _optimisticPlan: optimisticPlan, ...wirePayload } = payload || {};
     const fullPayload = {
       ...wirePayload,
+      ...(state.activeProjectId ? { project_id: state.activeProjectId } : {}),
       model: chosenModel,
       dispatch_mode: dispatchMode,
       now: dispatchMode !== "queue",
@@ -3075,6 +3501,7 @@
   }
 
   function openLightbox(key) {
+    closeProjectPopover(false);
     const found = findCellByKey(key);
     const cell = found ? found.cell : {
       key,
@@ -3108,6 +3535,7 @@
   }
 
   function openCompareKeepersModal() {
+    closeProjectPopover(false);
     state.lightboxKey = null;
     document.getElementById("modalTitleBadge").textContent = "Keepers";
     document.getElementById("modalTitleText").textContent = "Side-by-Side Comparison";
@@ -3146,7 +3574,86 @@
     renderGridIncremental(allowPopAnimation);
   }
 
+  function resetStandaloneForProjectSwitch(nextProjectId, nextState) {
+    state.renderedSig = {};
+    const gridEl = document.getElementById("designGrid");
+    if (gridEl) {
+      gridEl.innerHTML = "";
+    }
+    state.gridOverride = null;
+    state.pinned = [];
+    state.attachments = [];
+    state.localReplies = [];
+    state.notes = {};
+    state.lastSent = null;
+    state.lastSentFormatted = "";
+    state.lightboxKey = null;
+    const modalEl = document.getElementById("modalBackdrop");
+    if (modalEl) modalEl.classList.remove("open");
+    const modalBodyEl = document.getElementById("modalBody");
+    if (modalBodyEl) modalBodyEl.innerHTML = "";
+    closeMentionPopover();
+    mentionState.dismissedSig = null;
+    closeProjectPopover(false);
+    closeWorkerDrawer();
+
+    workerState.seq = -1;
+    workerState.data = null;
+    workerState.justDoneSet.clear();
+    Object.keys(workerState.justDoneTimers).forEach((k) => {
+      clearTimeout(workerState.justDoneTimers[k]);
+      delete workerState.justDoneTimers[k];
+    });
+    workerState.prevDoneKeys.clear();
+    ensureWorkerStopwatch();
+
+    if (!userEditedLatch || extractOrderedTaggedKeys().length > 0) {
+      userEditedLatch = false;
+      if (bottomPromptEl) {
+        bottomPromptEl.innerHTML = "";
+        syncBottomPromptEmptyFlag();
+      }
+    }
+
+    projectPopoverState.lastSig = "";
+    state.activeProjectId = nextProjectId || null;
+    const nextTree = deriveGenerationTree((nextState && nextState.generations) || []);
+    state.activeGenNum = nextTree.maxGen || 1;
+    state.lastMaxGenSeen = nextTree.maxGen || 0;
+  }
+
   function applyIncomingState(newState) {
+    if (
+      newState &&
+      Array.isArray(newState.projects) &&
+      newState.project_id &&
+      newState.projects.some((p) => p && p.active === true && p.id && String(p.id) !== String(newState.project_id))
+    ) {
+      return;
+    }
+    if (newState && typeof newState.state_version === "number") {
+      if (newState.state_version < state.lastStateVersion) {
+        return;
+      }
+      if (newState.state_version > state.lastStateVersion) {
+        state.lastStateVersion = newState.state_version;
+      }
+    }
+    const nextPid = (newState && newState.project_id) || null;
+    const isProjectSwitch = Boolean(nextPid && state.activeProjectId && nextPid !== state.activeProjectId);
+    if (isProjectSwitch) {
+      resetStandaloneForProjectSwitch(nextPid, newState);
+      state.serverData = newState;
+      state.hadInitialLoad = true;
+      if (newState && newState.worker_run) {
+        applyIncomingWorkers(newState.worker_run);
+      }
+      renderAll(false);
+      return;
+    }
+    if (nextPid && !state.activeProjectId) {
+      state.activeProjectId = nextPid;
+    }
     const prevHadReady = Boolean(
       state.serverData &&
       (
@@ -3184,8 +3691,12 @@
     const nextMaxGen = nextTree.maxGen;
     const allowPop = state.hadInitialLoad && !isWorkspaceReset;
     state.serverData = newState;
-    if (!isWorkspaceReset && nextTree.generations.length > 1 && (prevMaxGen === 0 || nextMaxGen > prevMaxGen)) {
-      state.activeGenNum = nextMaxGen;
+    if (!isWorkspaceReset) {
+      if (!nextTree.byNum[state.activeGenNum]) {
+        state.activeGenNum = nextMaxGen || 1;
+      } else if (nextTree.generations.length > 1 && (prevMaxGen === 0 || nextMaxGen > prevMaxGen)) {
+        state.activeGenNum = nextMaxGen;
+      }
     }
     state.lastMaxGenSeen = nextMaxGen;
     state.hadInitialLoad = true;
@@ -3613,9 +4124,36 @@
     dispatchGeneralReply(document.getElementById("bottomPromptInput").value, "now");
   });
 
+  if (brandTopicBtnEl) {
+    brandTopicBtnEl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!isProjectSwitcherInteractive()) return;
+      if (projectPopoverState.open) {
+        closeProjectPopover(false);
+      } else {
+        openProjectPopover();
+      }
+    });
+  }
+
+  if (newProjectBtnEl) {
+    newProjectBtnEl.addEventListener("click", () => {
+      handleNewProject();
+    });
+  }
+
   document.addEventListener("click", (e) => {
+    if (projectPopoverState.open) {
+      const tgt = e && e.target;
+      const inPop = Boolean(projectPopoverEl && typeof projectPopoverEl.contains === "function" && projectPopoverEl.contains(tgt));
+      const inPill = Boolean(brandTopicBtnEl && typeof brandTopicBtnEl.contains === "function" && brandTopicBtnEl.contains(tgt));
+      if (!inPop && !inPill) {
+        closeProjectPopover(false);
+      }
+    }
     if (
       mentionState.open &&
+      e.target && typeof e.target.closest === "function" &&
       !e.target.closest("#mentionPopover") &&
       !e.target.closest("#bottomPromptInput")
     ) {
@@ -3623,6 +4161,7 @@
     }
     if (
       workerState.drawerOpen &&
+      e.target && typeof e.target.closest === "function" &&
       !e.target.closest("#agentWorkerDrawer") &&
       !e.target.closest("#agentStatusBar")
     ) {
@@ -3652,6 +4191,58 @@
   });
 
   document.addEventListener("keydown", (e) => {
+    if (projectPopoverState.open) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeProjectPopover(true);
+        return;
+      }
+      const focusables = getProjectPopoverFocusable();
+      if (focusables.length > 0) {
+        const curIdx = focusables.indexOf(document.activeElement);
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          e.stopPropagation();
+          const nextEl = focusables[(curIdx + 1 + focusables.length) % focusables.length];
+          if (nextEl && typeof nextEl.focus === "function") nextEl.focus();
+          if (nextEl && typeof nextEl.scrollIntoView === "function") nextEl.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          e.stopPropagation();
+          const prevIdx = curIdx <= 0 ? (focusables.length - 1) : (curIdx - 1);
+          const prevEl = focusables[prevIdx];
+          if (prevEl && typeof prevEl.focus === "function") prevEl.focus();
+          if (prevEl && typeof prevEl.scrollIntoView === "function") prevEl.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if (e.key === "Home") {
+          e.preventDefault();
+          e.stopPropagation();
+          const firstEl = focusables[0];
+          if (firstEl && typeof firstEl.focus === "function") firstEl.focus();
+          if (firstEl && typeof firstEl.scrollIntoView === "function") firstEl.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if (e.key === "End") {
+          e.preventDefault();
+          e.stopPropagation();
+          const lastEl = focusables[focusables.length - 1];
+          if (lastEl && typeof lastEl.focus === "function") lastEl.focus();
+          if (lastEl && typeof lastEl.scrollIntoView === "function") lastEl.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if ((e.key === "Enter" || e.key === " ") && curIdx >= 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof focusables[curIdx].click === "function") focusables[curIdx].click();
+          return;
+        }
+      }
+      return;
+    }
     const modal = document.getElementById("modalBackdrop");
     if (e.key === "Escape") {
       if (mentionState.open) {
@@ -3686,6 +4277,9 @@
     syncGridLayoutStyles(grid, activeSpec());
     scaleAllIframes();
     renderAgentStatusBar();
+    if (projectPopoverState.open) {
+      positionProjectPopover();
+    }
     if (mentionState.open) {
       positionMentionPopover();
     }
@@ -3694,12 +4288,14 @@
     }
   });
 
-  if (window.visualViewport) {
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
     window.visualViewport.addEventListener("resize", () => {
+      if (projectPopoverState.open) positionProjectPopover();
       if (mentionState.open) positionMentionPopover();
       if (workerState.drawerOpen) positionWorkerDrawer();
     });
     window.visualViewport.addEventListener("scroll", () => {
+      if (projectPopoverState.open) positionProjectPopover();
       if (mentionState.open) positionMentionPopover();
       if (workerState.drawerOpen) positionWorkerDrawer();
     });

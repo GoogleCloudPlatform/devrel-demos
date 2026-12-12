@@ -110,6 +110,7 @@ def render_mcp_app_html() -> str:
     gap: 7px;
     font-weight: 700;
     font-size: 13.5px;
+    flex: 1 1 0;
     min-width: 0;
     max-width: 100%;
   }
@@ -125,6 +126,13 @@ def render_mcp_app_html() -> str:
     white-space: nowrap;
   }
   .topic-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 190px;
+    font-family: inherit;
     font-size: 11px;
     font-weight: 500;
     color: var(--fdg-muted);
@@ -132,13 +140,43 @@ def render_mcp_app_html() -> str:
     border: 1px solid var(--fdg-border);
     border-radius: 999px;
     padding: 2px 9px;
-    max-width: 190px;
+    line-height: 1.35;
+    cursor: default;
+    transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+  }
+  .topic-pill.is-interactive {
+    cursor: pointer;
+    color: var(--fdg-text);
+  }
+  .topic-pill.is-interactive:hover,
+  .topic-pill[aria-expanded="true"] {
+    border-color: var(--fdg-blue);
+    color: var(--fdg-text);
+    background: var(--fdg-surface-alt);
+  }
+  .topic-pill:disabled {
+    cursor: default;
+    opacity: 1;
+  }
+  .topic-pill-text {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    min-width: 0;
+  }
+  .topic-pill-caret {
+    flex-shrink: 0;
+    font-size: 10px;
+    line-height: 1;
+    color: var(--fdg-muted);
+    transition: transform 0.12s ease, color 0.12s ease;
+  }
+  .topic-pill[aria-expanded="true"] .topic-pill-caret {
+    transform: rotate(180deg);
+    color: var(--fdg-blue);
   }
   @media (max-width: 420px) {
-    .topic-pill { max-width: 120px; }
+    .topic-pill { max-width: 124px; }
   }
   .header-actions {
     display: inline-flex;
@@ -692,6 +730,8 @@ def render_mcp_app_html() -> str:
     font-weight: 600;
   }
   .notice.err { color: var(--fdg-err); }
+  :root[data-theme="light"] .notice { color: #0969da; }
+  :root[data-theme="light"] .notice.err { color: var(--fdg-err); }
   .empty-state {
     grid-column: 1 / -1;
     padding: 28px 14px;
@@ -767,6 +807,159 @@ def render_mcp_app_html() -> str:
     background: #0d1117;
     pointer-events: auto;
   }
+  .proj-popover {
+    position: fixed;
+    z-index: 35;
+    display: flex;
+    flex-direction: column;
+    background: var(--fdg-surface);
+    border: 1px solid var(--fdg-border);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+    overflow: hidden;
+    min-width: 200px;
+  }
+  :root[data-theme="light"] .proj-popover {
+    box-shadow: 0 10px 28px rgba(31, 35, 40, 0.16);
+  }
+  .proj-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--fdg-border);
+    background: var(--fdg-surface-alt);
+    flex-shrink: 0;
+  }
+  .proj-pop-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--fdg-text);
+    letter-spacing: 0.01em;
+  }
+  .proj-pop-count {
+    font-family: var(--fdg-font-mono);
+    font-size: 10px;
+    color: var(--fdg-muted);
+  }
+  .proj-pop-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .proj-row {
+    appearance: none;
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--fdg-text);
+    font-family: inherit;
+    text-align: left;
+    padding: 6px 8px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    min-width: 0;
+    transition: background 0.1s ease, border-color 0.1s ease;
+  }
+  .proj-row:hover,
+  .proj-row:focus-visible {
+    background: var(--fdg-surface-alt);
+    outline: none;
+  }
+  .proj-row:focus-visible {
+    border-color: var(--fdg-blue);
+  }
+  .proj-row.active {
+    background: rgba(88, 166, 255, 0.12);
+    border-color: rgba(88, 166, 255, 0.36);
+  }
+  .proj-row-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: transparent;
+  }
+  .proj-row-dot.is-active {
+    background: var(--fdg-blue);
+  }
+  .proj-row-dot.is-running {
+    background: var(--fdg-amber);
+    box-shadow: 0 0 6px rgba(210, 153, 34, 0.72);
+  }
+  .proj-row-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .proj-row-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--fdg-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .proj-row.active .proj-row-title {
+    font-weight: 700;
+  }
+  .proj-row-meta {
+    font-size: 10px;
+    color: var(--fdg-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .proj-row-age {
+    font-family: var(--fdg-font-mono);
+    font-size: 10px;
+    color: var(--fdg-muted);
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .proj-pop-foot {
+    padding: 5px;
+    border-top: 1px solid var(--fdg-border);
+    background: var(--fdg-surface);
+    flex-shrink: 0;
+  }
+  .proj-new-btn {
+    appearance: none;
+    width: 100%;
+    border: 1px dashed var(--fdg-border);
+    background: transparent;
+    color: var(--fdg-text);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+  }
+  .proj-new-btn:hover,
+  .proj-new-btn:focus-visible {
+    border-color: var(--fdg-blue);
+    color: var(--fdg-blue);
+    background: rgba(88, 166, 255, 0.08);
+    outline: none;
+  }
+  .proj-new-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 </style>
 </head>
 <body>
@@ -775,7 +968,10 @@ def render_mcp_app_html() -> str:
     <div class="brand">
       <span class="brand-dot" aria-hidden="true"></span>
       <span class="brand-title">Flash Design Grid</span>
-      <span class="topic-pill" id="topicPill">Studio Sheet</span>
+      <button class="topic-pill" id="topicPill" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="projectPopover" aria-label="Switch project">
+        <span class="topic-pill-text" id="topicPillText">Studio Sheet</span>
+        <span class="topic-pill-caret" id="topicPillCaret" aria-hidden="true" hidden>&#x25BE;</span>
+      </button>
     </div>
     <div class="header-actions">
       <button class="btn" id="refreshBtn" type="button">Refresh</button>
@@ -795,7 +991,7 @@ def render_mcp_app_html() -> str:
           class="prompt-input"
           id="promptInput"
           type="text"
-          placeholder="Describe designs, or click cards to keep and regenerate the rest..."
+          placeholder="Describe designs, or click cards to keep..."
           aria-label="Design grid instruction"
         >
         <button class="btn" id="clearSelBtn" type="button" hidden>Clear</button>
@@ -806,6 +1002,17 @@ def render_mcp_app_html() -> str:
         <span class="notice" id="noticeText"></span>
       </div>
     </div>
+  </div>
+</div>
+
+<div class="proj-popover" id="projectPopover" role="dialog" aria-label="Switch project" hidden>
+  <div class="proj-pop-head">
+    <span class="proj-pop-title">Projects</span>
+    <span class="proj-pop-count" id="projectPopCount">0</span>
+  </div>
+  <div class="proj-pop-list" id="projectPopList" role="listbox" aria-label="Saved projects"></div>
+  <div class="proj-pop-foot">
+    <button class="proj-new-btn" id="newProjectBtn" type="button">+ New project</button>
   </div>
 </div>
 
@@ -876,6 +1083,10 @@ def render_mcp_app_html() -> str:
   let pollFailedOnce = false;
   let stateEpoch = 0;
   let lastStateVersion = 0;
+  let currentProjectId = null;
+  let switchInFlight = false;
+  let projectPopoverOpen = false;
+  let lastProjectPopSig = "";
   let lastStateSig = "";
   let lastTabsSig = "";
   let lastTrailSig = "";
@@ -888,6 +1099,12 @@ def render_mcp_app_html() -> str:
   let slotEntries = [];
 
   const topicPill = document.getElementById("topicPill");
+  const topicPillText = document.getElementById("topicPillText");
+  const topicPillCaret = document.getElementById("topicPillCaret");
+  const projectPopoverEl = document.getElementById("projectPopover");
+  const projectPopCountEl = document.getElementById("projectPopCount");
+  const projectPopListEl = document.getElementById("projectPopList");
+  const newProjectBtn = document.getElementById("newProjectBtn");
   const genTabsEl = document.getElementById("genTabs");
   const genTrailEl = document.getElementById("genTrail");
   const statusPill = document.getElementById("statusPill");
@@ -1548,11 +1765,17 @@ def render_mcp_app_html() -> str:
     if (!hintTextEl) return;
     const raw = String(promptInput.value || "").trim();
     const totalReady = Number((gridState && gridState.existing_ready_count) || 0);
-    if (!gridState || !cur || totalReady === 0) {
+    const curReady = cur ? Number(cur.ready_count || 0) : 0;
+    const workerPhase = String((gridState && gridState.worker_run && gridState.worker_run.phase) || "idle").toLowerCase();
+    const isIdlePhase = !isWorkerActive() && (!workerPhase || workerPhase === "idle");
+    if (!gridState || !cur || totalReady === 0 || (curReady === 0 && isIdlePhase)) {
       hintTextEl.dataset.intent = "generate";
-      hintTextEl.dataset.targetGen = "1";
+      hintTextEl.dataset.targetGen = String((cur && cur.gen) || 1);
       hintTextEl.dataset.parentGen = "";
-      hintTextEl.textContent = "Click cards to tag them for your next prompt";
+      promptInput.placeholder = "Describe designs, or click cards to keep...";
+      hintTextEl.textContent = (gridState && cur && isIdlePhase)
+        ? "Describe a design above to start"
+        : "Click cards to tag them for your next prompt";
       sendBtn.disabled = false;
       return;
     }
@@ -1566,7 +1789,7 @@ def render_mcp_app_html() -> str:
     const isOlderOrParent = cur.gen < maxGen || (Array.isArray(cur.children) && cur.children.length > 0);
     promptInput.placeholder = isOlderOrParent
       ? ("Describe a new direction from Gen " + cur.gen + "...")
-      : "Describe designs, or click cards to keep and regenerate the rest...";
+      : "Describe designs, or click cards to keep...";
 
     let intent = "inplace";
     let arrow = false;
@@ -1657,6 +1880,435 @@ def render_mcp_app_html() -> str:
     });
   }
 
+  function getProjectsList() {
+    if (gridState && Array.isArray(gridState.projects) && gridState.projects.length > 0) {
+      return gridState.projects;
+    }
+    if (!gridState) return [];
+    const tree = currentTree();
+    const cur = tree.generations.length ? tree.generations[tree.generations.length - 1] : null;
+    const readyCount = cur ? Number(cur.ready_count || 0) : Number(gridState.existing_ready_count || 0);
+    const slotCount = cur ? Number(cur.count || (cur.cells && cur.cells.length) || 4) : 4;
+    return [{
+      id: gridState.project_id || currentProjectId || "default",
+      topic: gridState.topic || "Studio Sheet",
+      gen_count: Math.max(1, tree.generations.length),
+      ready_count: readyCount,
+      slot_count: slotCount,
+      artifact_type: gridState.artifact_type || "html",
+      status: isWorkerActive() ? "running" : (readyCount > 0 ? "ready" : "idle"),
+      active: true,
+      created_at: 0,
+      updated_at: 0
+    }];
+  }
+
+  function getActiveProjectEntry(projects) {
+    const list = Array.isArray(projects) ? projects : getProjectsList();
+    const activeId = (gridState && gridState.project_id) || currentProjectId || "";
+    let entry = list.find((p) => p && (p.active || (activeId && p.id === activeId)));
+    if (!entry && list.length === 1) entry = list[0];
+    return entry || null;
+  }
+
+  function isProjectEmptyIdle(entry) {
+    if (!entry) return true;
+    const genCount = Number(entry.gen_count || 1);
+    const readyCount = Number(entry.ready_count || 0);
+    const st = String(entry.status || "idle").toLowerCase();
+    return genCount <= 1 && readyCount === 0 && st !== "running";
+  }
+
+  function isSwitcherInteractive(projects) {
+    if (!hasServerTools()) return false;
+    const list = Array.isArray(projects) ? projects : getProjectsList();
+    if (list.length >= 2) return true;
+    if (list.length === 0) return false;
+    const active = getActiveProjectEntry(list);
+    if (!active) return false;
+    if (isWorkerActive()) return true;
+    if (gridState && Number(gridState.existing_ready_count || 0) > 0) return true;
+    return !isProjectEmptyIdle(active);
+  }
+
+  function formatProjectMeta(proj) {
+    const genCount = Math.max(1, Number((proj && proj.gen_count) || 1));
+    const readyCount = Math.max(0, Number((proj && proj.ready_count) || 0));
+    const slotCount = Math.max(1, Number((proj && proj.slot_count) || 4));
+    const st = String((proj && proj.status) || "idle").toLowerCase();
+    const isSvg = String((proj && proj.artifact_type) || "").toLowerCase() === "svg";
+    const svgSuffix = isSvg ? " SVG" : "";
+    if (st === "running") {
+      return "Generating " + readyCount + "/" + slotCount + "...";
+    }
+    if (genCount <= 1 && readyCount === 0) {
+      return "Empty \u00b7 ready to start";
+    }
+    if (genCount <= 1) {
+      return "1 gen \u00b7 " + readyCount + "/" + slotCount + svgSuffix;
+    }
+    if (readyCount >= slotCount) {
+      return genCount + " gens \u00b7 " + slotCount + " cards" + svgSuffix;
+    }
+    return genCount + " gens \u00b7 " + readyCount + "/" + slotCount + svgSuffix;
+  }
+
+  function formatRelativeAge(updatedAtMs, serverNowMs) {
+    const upd = Number(updatedAtMs || 0);
+    if (!upd || upd <= 0) return "";
+    const now = Number(serverNowMs || 0) || Date.now();
+    const diffSec = Math.max(0, Math.floor((now - upd) / 1000));
+    if (diffSec < 60) return "now";
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) return mins + "m";
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + "h";
+    const days = Math.floor(hrs / 24);
+    if (days < 365) return days + "d";
+    return Math.floor(days / 365) + "y";
+  }
+
+  function positionProjectPopover() {
+    if (!projectPopoverEl || !projectPopoverOpen || !topicPill) return;
+    const pad = 8;
+    const vv = window.visualViewport;
+    const vw = (vv ? vv.width : window.innerWidth) || 360;
+    const vh = (vv ? vv.height : window.innerHeight) || 640;
+    const rect = topicPill.getBoundingClientRect();
+    const rectBottom = rect.bottom !== undefined ? rect.bottom : ((rect.top || 0) + (rect.height || 0));
+    const popW = Math.max(200, Math.min(308, vw - pad * 2));
+    const left = Math.max(pad, Math.min(rect.left || 0, vw - popW - pad));
+    const top = Math.max(pad, Math.round(rectBottom + 6));
+    const maxH = Math.min(340, Math.max(140, Math.floor(vh - top - pad)));
+    projectPopoverEl.style.width = popW + "px";
+    projectPopoverEl.style.left = Math.round(left) + "px";
+    projectPopoverEl.style.top = top + "px";
+    projectPopoverEl.style.maxHeight = maxH + "px";
+  }
+
+  function closeProjectPopover(restoreFocus) {
+    if (!projectPopoverOpen) return;
+    projectPopoverOpen = false;
+    if (projectPopoverEl) projectPopoverEl.hidden = true;
+    if (topicPill) topicPill.setAttribute("aria-expanded", "false");
+    if (restoreFocus && topicPill && typeof topicPill.focus === "function") {
+      topicPill.focus();
+    }
+  }
+
+  function renderProjectPopover(forceRebuild) {
+    if (!projectPopListEl || !projectPopCountEl) return;
+    const projects = getProjectsList();
+    const activePid = (gridState && gridState.project_id) || currentProjectId || "";
+    const serverNow = (gridState && gridState.server_now_ms) || Date.now();
+    const popSig = [
+      activePid,
+      switchInFlight ? "1" : "0",
+      Math.floor(serverNow / 60000),
+      projects.map((p) => (
+        (p.id || "") + ":" + (p.topic || "") + ":" + (p.status || "") + ":" +
+        (p.ready_count || 0) + "/" + (p.slot_count || 0) + ":" +
+        (p.gen_count || 1) + ":" + (p.artifact_type || "") + ":" +
+        (p.active ? 1 : 0) + ":" + (p.updated_at || 0)
+      )).join("|")
+    ].join("#");
+
+    if (!forceRebuild && popSig === lastProjectPopSig && projectPopListEl.children.length > 0) {
+      return;
+    }
+    lastProjectPopSig = popSig;
+
+    const prevFocused = document.activeElement;
+    const prevFocusedPid = (prevFocused && prevFocused.dataset && prevFocused.dataset.projectId) || "";
+    const prevFocusedNew = Boolean(prevFocused && newProjectBtn && prevFocused === newProjectBtn);
+
+    projectPopCountEl.textContent = String(projects.length);
+    projectPopListEl.textContent = "";
+
+    projects.forEach((proj) => {
+      if (!proj || typeof proj !== "object") return;
+      const pid = String(proj.id || "");
+      const topicStr = String(proj.topic || "Untitled Project");
+      const isRunning = String(proj.status || "").toLowerCase() === "running";
+      const isActive = Boolean(proj.active || (activePid && pid === activePid));
+
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "proj-row" + (isActive ? " active" : "");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", isActive ? "true" : "false");
+      row.dataset.projectId = pid;
+      if (switchInFlight) row.disabled = true;
+
+      const dot = document.createElement("span");
+      dot.className = "proj-row-dot" + (isRunning ? " is-running" : (isActive ? " is-active" : ""));
+      dot.setAttribute("aria-hidden", "true");
+
+      const main = document.createElement("span");
+      main.className = "proj-row-main";
+
+      const titleEl = document.createElement("span");
+      titleEl.className = "proj-row-title";
+      titleEl.textContent = topicStr;
+      titleEl.title = topicStr;
+
+      const metaEl = document.createElement("span");
+      metaEl.className = "proj-row-meta";
+      metaEl.textContent = formatProjectMeta(proj);
+
+      main.appendChild(titleEl);
+      main.appendChild(metaEl);
+
+      const ageEl = document.createElement("span");
+      ageEl.className = "proj-row-age";
+      ageEl.textContent = formatRelativeAge(proj.updated_at, serverNow);
+
+      row.appendChild(dot);
+      row.appendChild(main);
+      if (ageEl.textContent) row.appendChild(ageEl);
+
+      row.addEventListener("click", () => {
+        handleSelectProject(pid);
+      });
+      projectPopListEl.appendChild(row);
+    });
+
+    if (newProjectBtn) {
+      newProjectBtn.disabled = switchInFlight;
+    }
+
+    if (projectPopoverOpen) {
+      if (prevFocusedNew && newProjectBtn && typeof newProjectBtn.focus === "function") {
+        newProjectBtn.focus();
+      } else if (prevFocusedPid) {
+        for (let i = 0; i < projectPopListEl.children.length; i++) {
+          const ch = projectPopListEl.children[i];
+          if (ch && ch.dataset && ch.dataset.projectId === prevFocusedPid) {
+            if (typeof ch.focus === "function") ch.focus();
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  function openProjectPopover() {
+    if (!projectPopoverEl || !topicPill) return;
+    if (!isSwitcherInteractive()) return;
+    if (lightboxKey) closeLightbox();
+    projectPopoverOpen = true;
+    renderProjectPopover(true);
+    projectPopoverEl.hidden = false;
+    topicPill.setAttribute("aria-expanded", "true");
+    positionProjectPopover();
+    const activeRow =
+      (projectPopListEl && projectPopListEl.querySelector(".proj-row.active")) ||
+      (projectPopListEl && projectPopListEl.querySelector(".proj-row")) ||
+      newProjectBtn;
+    if (activeRow && typeof activeRow.focus === "function") {
+      activeRow.focus();
+    }
+  }
+
+  function getPopoverFocusable() {
+    const out = [];
+    if (projectPopListEl) {
+      const rows = projectPopListEl.querySelectorAll(".proj-row");
+      for (let i = 0; i < rows.length; i++) {
+        if (!rows[i].disabled) out.push(rows[i]);
+      }
+    }
+    if (newProjectBtn && !newProjectBtn.hidden && !newProjectBtn.disabled) {
+      out.push(newProjectBtn);
+    }
+    return out;
+  }
+
+  function syncTopicPill() {
+    const topicStr = (gridState && gridState.topic) || "Studio Sheet";
+    if (topicPillText) {
+      topicPillText.textContent = topicStr;
+    }
+    const projects = getProjectsList();
+    const interactive = isSwitcherInteractive(projects);
+    if (topicPillCaret) {
+      topicPillCaret.hidden = !interactive;
+    }
+    if (topicPill) {
+      topicPill.disabled = !interactive;
+      topicPill.title = topicStr;
+      topicPill.classList.toggle("is-interactive", interactive);
+    }
+    if (!interactive && projectPopoverOpen) {
+      closeProjectPopover(false);
+    } else if (projectPopoverOpen) {
+      renderProjectPopover(false);
+      positionProjectPopover();
+    }
+  }
+
+  function bumpStateVersion(ver) {
+    if (typeof ver === "number" && ver > lastStateVersion) {
+      lastStateVersion = ver;
+    }
+  }
+
+  function resetClientForProjectSwitch(nextProjectId, nextState) {
+    const rawDraft = String((promptInput && promptInput.value) || "");
+    const hadTaggedKeys = extractKeysFromText(rawDraft, gridState).length > 0;
+    previewCache.clear();
+    slotEntries = [];
+    if (cardGridEl) cardGridEl.textContent = "";
+    selectedKeys = [];
+    syncModelContext();
+    closeLightbox();
+    closeProjectPopover(false);
+    overflowExpanded = false;
+    lastTabsSig = "";
+    lastTrailSig = "";
+    lastStateSig = "";
+    lastProjectPopSig = "";
+    lastMaxGenSeen = 0;
+    setNotice("", false);
+    if (!userTyped || hadTaggedKeys) {
+      if (promptInput) promptInput.value = "";
+      userTyped = false;
+    }
+    stateEpoch++;
+    currentProjectId = nextProjectId || null;
+    const nextTree = deriveGenerationTree((nextState && nextState.generations) || []);
+    activeGenNum = nextTree.maxGen || 1;
+    lastMaxGenSeen = nextTree.maxGen || 0;
+  }
+
+  function applyPreviewsMap(sc) {
+    let applied = false;
+    const removed = Array.isArray(sc.removed) ? sc.removed : [];
+    removed.forEach((rk) => {
+      if (previewCache.delete(String(rk).toUpperCase())) applied = true;
+    });
+    const previews = sc.previews && typeof sc.previews === "object" ? sc.previews : {};
+    const tokens = sc.preview_mtimes && typeof sc.preview_mtimes === "object" ? sc.preview_mtimes : {};
+    const kinds = sc.preview_kinds && typeof sc.preview_kinds === "object" ? sc.preview_kinds : {};
+    Object.keys(previews).forEach((k) => {
+      const ck = String(k).toUpperCase();
+      const html = previews[k];
+      if (typeof html === "string" && html.length > 0) {
+        previewCache.set(ck, {
+          token: String(tokens[k] || ""),
+          kind: kinds[k] === "svg" ? "svg" : "html",
+          html: html
+        });
+        applied = true;
+      }
+    });
+    return applied;
+  }
+
+  async function runProjectSwitchRpc(rpcArgs, focusComposerAfter) {
+    if (switchInFlight || !hasServerTools()) return;
+    switchInFlight = true;
+    closeProjectPopover(false);
+    const switchEpoch = ++stateEpoch;
+    const verb = (rpcArgs && (rpcArgs.action === "new" || rpcArgs.action === "create")) ? "create" : "switch";
+    setNotice(verb === "create" ? "Creating project..." : "Switching project...", false);
+    try {
+      const res = await rpcRequest("tools/call", {
+        name: "app_switch_project",
+        arguments: rpcArgs
+      });
+      if (res && res.isError) {
+        const errMsg = (res.content && res.content[0] && res.content[0].text) || "error";
+        setNotice("Could not " + verb + " project: " + errMsg, true);
+        return;
+      }
+      const sc = res && res.structuredContent;
+      if (sc && typeof sc === "object") {
+        if (switchEpoch === stateEpoch) {
+          bumpStateVersion(sc.state_version);
+          if (sc.state && typeof sc.state === "object") {
+            bumpStateVersion(sc.state.state_version);
+          }
+          const nextState = (sc.state && typeof sc.state === "object") ? sc.state : null;
+          const nextPid = (nextState && nextState.project_id) || sc.project_id || currentProjectId;
+          if (nextPid && currentProjectId && nextPid !== currentProjectId) {
+            resetClientForProjectSwitch(nextPid, nextState);
+          } else {
+            if (nextPid && !currentProjectId) currentProjectId = nextPid;
+            const nextTree = deriveGenerationTree((nextState && nextState.generations) || []);
+            if (!nextTree.byNum[activeGenNum]) {
+              activeGenNum = nextTree.maxGen || 1;
+              lastMaxGenSeen = nextTree.maxGen || 0;
+            }
+            setNotice("", false);
+          }
+          if (nextState) {
+            gridState = nextState;
+            lastStateSig = stateSignature(nextState);
+          }
+          applyPreviewsMap(sc);
+          render();
+          if (focusComposerAfter && promptInput && typeof promptInput.focus === "function") {
+            promptInput.focus();
+          }
+          const cur = currentGen();
+          const missing = Boolean(
+            sc.has_more ||
+            (cur && Array.isArray(cur.cells) && cur.cells.some(
+              (c) => c.status === "ready" && !previewCache.has(String(c.key || "").toUpperCase())
+            ))
+          );
+          if (missing) {
+            scheduleNextPoll(40);
+          } else {
+            scheduleNextPoll();
+          }
+        } else {
+          scheduleNextPoll(60);
+        }
+      } else if (switchEpoch === stateEpoch) {
+        setNotice("", false);
+      } else {
+        scheduleNextPoll(60);
+      }
+    } catch (err) {
+      setNotice("Could not " + verb + " project: " + (err && err.message ? err.message : "error"), true);
+    } finally {
+      switchInFlight = false;
+      if (projectPopoverOpen) renderProjectPopover(true);
+    }
+  }
+
+  function handleSelectProject(targetId) {
+    if (!targetId || switchInFlight) return;
+    if (currentProjectId && targetId === currentProjectId) {
+      closeProjectPopover(false);
+      return;
+    }
+    runProjectSwitchRpc({ action: "switch", project_id: targetId, known_mtimes: {} }, false);
+  }
+
+  function handleNewProject() {
+    if (switchInFlight) return;
+    const projects = getProjectsList();
+    const activeEntry = getActiveProjectEntry(projects);
+    const activeReady = gridState ? Number(gridState.existing_ready_count || 0) : 0;
+    const activeGens = (gridState && Array.isArray(gridState.generations)) ? gridState.generations.length : 0;
+    const alreadyEmptyIdle = Boolean(
+      activeEntry &&
+      isProjectEmptyIdle(activeEntry) &&
+      activeReady === 0 &&
+      activeGens <= 1 &&
+      !isWorkerActive()
+    );
+    if (alreadyEmptyIdle) {
+      closeProjectPopover(false);
+      if (promptInput && typeof promptInput.focus === "function") promptInput.focus();
+      return;
+    }
+    runProjectSwitchRpc({ action: "new" }, true);
+  }
+
   function render() {
     const tree = currentTree();
     const gens = tree.generations;
@@ -1675,11 +2327,19 @@ def render_mcp_app_html() -> str:
       });
     }
 
-    topicPill.textContent = (gridState && gridState.topic) || "Studio Sheet";
+    syncTopicPill();
+    const phaseNorm = phase.toLowerCase();
+    const readyCount = Math.max(
+      Number((gridState && gridState.existing_ready_count) || 0),
+      cur ? Number(cur.ready_count || 0) : 0
+    );
+    const isEmptyIdle = readyCount === 0 && gens.length <= 1 && !isActive && (!phaseNorm || phaseNorm === "idle");
     const keptCountCur = cur ? Number(cur.kept_count || keptSet.size || 0) : 0;
-    const defaultStatus = (cur && keptCountCur > 0 && !isActive)
-      ? ("Gen " + cur.gen + " \u00b7 " + keptCountCur + " kept (" + (cur.ready_count || 0) + "/" + cur.count + ")")
-      : ((workerRun.orchestrator && workerRun.orchestrator.message) || "Studio Sheet Ready");
+    const defaultStatus = isEmptyIdle
+      ? "Empty \u00b7 ready to start"
+      : ((cur && keptCountCur > 0 && !isActive)
+        ? ("Gen " + cur.gen + " \u00b7 " + keptCountCur + " kept (" + (cur.ready_count || 0) + "/" + cur.count + ")")
+        : ((workerRun.orchestrator && workerRun.orchestrator.message) || "Studio Sheet Ready"));
     statusPill.textContent = isActive
       ? ((workerRun.orchestrator && workerRun.orchestrator.message) || "Generating...")
       : defaultStatus;
@@ -1945,6 +2605,7 @@ def render_mcp_app_html() -> str:
 
   function openLightbox(key) {
     if (!previewCache.has(key)) return;
+    closeProjectPopover(false);
     lightboxKey = key;
     lightboxModal.hidden = false;
     updateLightboxChrome();
@@ -2542,14 +3203,24 @@ def render_mcp_app_html() -> str:
       slots: g.slots || [],
       cells: (g.cells || []).map((c) => c.key + ":" + c.status + ":" + (c.kept ? 1 : 0) + ":" + (c.mtime_ns || 0) + ":" + (c.revision || 0) + ":" + (c.name || ""))
     }));
+    const projs = Array.isArray(st.projects)
+      ? st.projects.map((p) => (
+          (p.id || "") + ":" + (p.topic || "") + ":" + (p.status || "") + ":" +
+          (p.ready_count || 0) + ":" + (p.slot_count || 0) + ":" +
+          (p.gen_count || 1) + ":" + (p.artifact_type || "") + ":" + (p.active ? 1 : 0)
+        ))
+      : [];
     return JSON.stringify({
+      project_id: st.project_id || "",
+      artifact_type: st.artifact_type || "",
       topic: st.topic || "",
       kept: st.kept_keys || [],
       phase: wr.phase || "idle",
       wkept: wr.kept_keys || [],
       msg: (wr.orchestrator && wr.orchestrator.message) || "",
       workers: (wr.workers || []).map((w) => w.key + ":" + w.status + ":" + (w.step || "")),
-      gens: gens
+      gens: gens,
+      projects: projs
     });
   }
 
@@ -2597,6 +3268,7 @@ def render_mcp_app_html() -> str:
     try {
       const cur = currentGen();
       const args = { known_mtimes: buildKnownMtimes() };
+      if (currentProjectId) args.project_id = currentProjectId;
       if (cur && cur.gen) args.gen = cur.gen;
       if (!isManual && isWorkerActive()) {
         args.wait_ms = POLL_LONG_WAIT_MS;
@@ -2608,54 +3280,70 @@ def render_mcp_app_html() -> str:
       });
       const sc = res && res.structuredContent;
       if (sc && typeof sc === "object") {
-        if (typeof sc.state_version === "number" && sc.state_version > lastStateVersion) {
-          lastStateVersion = sc.state_version;
+        if (startEpoch !== stateEpoch) {
+          pollPending = true;
+          return;
+        }
+        bumpStateVersion(sc.state_version);
+        if (sc.state && typeof sc.state === "object") {
+          bumpStateVersion(sc.state.state_version);
         }
         let changed = false;
-        if (sc.state && typeof sc.state === "object" && startEpoch === stateEpoch) {
-          const nextSig = stateSignature(sc.state);
-          if (nextSig !== lastStateSig) {
-            const prevMaxGen = lastMaxGenSeen;
-            const nextTree = deriveGenerationTree(sc.state.generations || []);
-            const nextMaxGen = nextTree.maxGen;
-            if (Number(sc.state.existing_ready_count || 0) === 0 && nextTree.generations.length <= 1) {
-              overflowExpanded = false;
-            }
+        let switchedProject = false;
+        if (sc.state && typeof sc.state === "object") {
+          const nextPid = sc.state.project_id || sc.project_id || null;
+          if (nextPid && currentProjectId && nextPid !== currentProjectId) {
+            resetClientForProjectSwitch(nextPid, sc.state);
             gridState = sc.state;
-            lastStateSig = nextSig;
+            lastStateSig = stateSignature(sc.state);
             changed = true;
-            if (prevMaxGen === 0 && nextTree.generations.length > 1) {
-              activeGenNum = nextMaxGen;
-            } else if (prevMaxGen > 0 && nextMaxGen > prevMaxGen) {
-              activeGenNum = nextMaxGen;
-              const activeG = nextTree.byNum[activeGenNum];
-              const missingCache = activeG && Array.isArray(activeG.cells) && activeG.cells.some(
-                (c) => c.status === "ready" && !previewCache.has(String(c.key || "").toUpperCase())
-              );
-              if (missingCache) pollPending = true;
+            switchedProject = true;
+          } else {
+            if (nextPid && !currentProjectId) currentProjectId = nextPid;
+            const nextSig = stateSignature(sc.state);
+            if (nextSig !== lastStateSig) {
+              const prevMaxGen = lastMaxGenSeen;
+              const nextTree = deriveGenerationTree(sc.state.generations || []);
+              const nextMaxGen = nextTree.maxGen;
+              if (Number(sc.state.existing_ready_count || 0) === 0 && nextTree.generations.length <= 1) {
+                overflowExpanded = false;
+              }
+              gridState = sc.state;
+              lastStateSig = nextSig;
+              changed = true;
+              if (!nextTree.byNum[activeGenNum]) {
+                activeGenNum = nextMaxGen || 1;
+                lastMaxGenSeen = nextMaxGen || 0;
+              } else if (prevMaxGen === 0 && nextTree.generations.length > 1) {
+                activeGenNum = nextMaxGen;
+                lastMaxGenSeen = nextMaxGen;
+              } else if (prevMaxGen > 0 && nextMaxGen > prevMaxGen) {
+                activeGenNum = nextMaxGen;
+                lastMaxGenSeen = nextMaxGen;
+                const activeG = nextTree.byNum[activeGenNum];
+                const missingCache = activeG && Array.isArray(activeG.cells) && activeG.cells.some(
+                  (c) => c.status === "ready" && !previewCache.has(String(c.key || "").toUpperCase())
+                );
+                if (missingCache) pollPending = true;
+              } else {
+                lastMaxGenSeen = nextMaxGen;
+              }
             }
-            lastMaxGenSeen = nextMaxGen;
           }
         }
-        const removed = Array.isArray(sc.removed) ? sc.removed : [];
-        removed.forEach((rk) => {
-          if (previewCache.delete(String(rk).toUpperCase())) changed = true;
-        });
-        const previews = sc.previews && typeof sc.previews === "object" ? sc.previews : {};
-        const tokens = sc.preview_mtimes && typeof sc.preview_mtimes === "object" ? sc.preview_mtimes : {};
-        const kinds = sc.preview_kinds && typeof sc.preview_kinds === "object" ? sc.preview_kinds : {};
-        Object.keys(previews).forEach((k) => {
-          const ck = String(k).toUpperCase();
-          const html = previews[k];
-          if (typeof html === "string" && html.length > 0) {
-            previewCache.set(ck, {
-              token: String(tokens[k] || ""),
-              kind: kinds[k] === "svg" ? "svg" : "html",
-              html: html
-            });
-            changed = true;
+        if (applyPreviewsMap(sc)) {
+          changed = true;
+        }
+        if (switchedProject) {
+          const activeAfter = currentGen();
+          if (
+            activeAfter &&
+            Array.isArray(activeAfter.cells) &&
+            activeAfter.cells.some((c) => c.status === "ready" && !previewCache.has(String(c.key || "").toUpperCase()))
+          ) {
+            pollPending = true;
           }
-        });
+        }
         hasMore = Boolean(sc.has_more);
         pollFailedOnce = false;
         if (changed) render();
@@ -2714,6 +3402,9 @@ def render_mcp_app_html() -> str:
           gen: genNum,
           tags: promptTags
         };
+        if (currentProjectId) {
+          submitArgs.project_id = currentProjectId;
+        }
         if (
           (plan.mode === "keep_and_regenerate" || plan.mode === "branch_all") &&
           plan.parent_gen !== null &&
@@ -2725,15 +3416,23 @@ def render_mcp_app_html() -> str:
           name: "app_submit_reply",
           arguments: submitArgs
         });
-        if (stageRes && stageRes.structuredContent && submitEpoch === stateEpoch) {
-          gridState = stageRes.structuredContent;
-          const tGen = gridState.plan && Number(gridState.plan.target_gen || 0);
-          if (tGen > 0 && Array.isArray(gridState.generations)) {
-            if (gridState.generations.some((g) => Number(g.gen || 1) === tGen)) {
-              activeGenNum = tGen;
-            }
+        const stageSc = stageRes && stageRes.structuredContent;
+        if (stageSc && typeof stageSc === "object" && submitEpoch === stateEpoch) {
+          bumpStateVersion(stageSc.state_version);
+          const nextPid = stageSc.project_id || null;
+          if (nextPid && currentProjectId && nextPid !== currentProjectId) {
+            resetClientForProjectSwitch(nextPid, stageSc);
+          } else if (nextPid && !currentProjectId) {
+            currentProjectId = nextPid;
           }
+          gridState = stageSc;
           const syncedTree = deriveGenerationTree(gridState.generations || []);
+          const tGen = gridState.plan && Number(gridState.plan.target_gen || 0);
+          if (tGen > 0 && syncedTree.byNum[tGen]) {
+            activeGenNum = tGen;
+          } else if (!syncedTree.byNum[activeGenNum]) {
+            activeGenNum = syncedTree.maxGen || 1;
+          }
           lastMaxGenSeen = syncedTree.maxGen;
           lastStateSig = stateSignature(gridState);
           render();
@@ -2786,6 +3485,34 @@ def render_mcp_app_html() -> str:
   });
   refreshBtn.addEventListener("click", () => { fetchPreviews(true); });
 
+  if (topicPill) {
+    topicPill.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (!isSwitcherInteractive()) return;
+      if (projectPopoverOpen) {
+        closeProjectPopover(false);
+      } else {
+        openProjectPopover();
+      }
+    });
+  }
+
+  if (newProjectBtn) {
+    newProjectBtn.addEventListener("click", () => {
+      handleNewProject();
+    });
+  }
+
+  document.addEventListener("click", (ev) => {
+    if (!projectPopoverOpen) return;
+    const tgt = ev && ev.target;
+    const inPop = Boolean(projectPopoverEl && typeof projectPopoverEl.contains === "function" && projectPopoverEl.contains(tgt));
+    const inPill = Boolean(topicPill && typeof topicPill.contains === "function" && topicPill.contains(tgt));
+    if (!inPop && !inPill) {
+      closeProjectPopover(false);
+    }
+  });
+
   lbCloseBtn.addEventListener("click", () => { closeLightbox(); });
   lbPrevBtn.addEventListener("click", () => { stepLightbox(-1); });
   lbNextBtn.addEventListener("click", () => { stepLightbox(1); });
@@ -2796,6 +3523,54 @@ def render_mcp_app_html() -> str:
     if (ev.target === lightboxModal) closeLightbox();
   });
   window.addEventListener("keydown", (ev) => {
+    if (projectPopoverOpen) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeProjectPopover(true);
+        return;
+      }
+      const focusables = getPopoverFocusable();
+      if (focusables.length > 0) {
+        const curIdx = focusables.indexOf(document.activeElement);
+        if (ev.key === "ArrowDown") {
+          ev.preventDefault();
+          const nextEl = focusables[(curIdx + 1 + focusables.length) % focusables.length];
+          if (nextEl && typeof nextEl.focus === "function") nextEl.focus();
+          if (nextEl && typeof nextEl.scrollIntoView === "function") nextEl.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if (ev.key === "ArrowUp") {
+          ev.preventDefault();
+          const prevIdx = curIdx <= 0 ? (focusables.length - 1) : (curIdx - 1);
+          const prevEl = focusables[prevIdx];
+          if (prevEl && typeof prevEl.focus === "function") prevEl.focus();
+          if (prevEl && typeof prevEl.scrollIntoView === "function") prevEl.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if (ev.key === "Home") {
+          ev.preventDefault();
+          const firstEl = focusables[0];
+          if (firstEl && typeof firstEl.focus === "function") firstEl.focus();
+          if (firstEl && typeof firstEl.scrollIntoView === "function") firstEl.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if (ev.key === "End") {
+          ev.preventDefault();
+          const lastEl = focusables[focusables.length - 1];
+          if (lastEl && typeof lastEl.focus === "function") lastEl.focus();
+          if (lastEl && typeof lastEl.scrollIntoView === "function") lastEl.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if ((ev.key === "Enter" || ev.key === " ") && curIdx >= 0) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof focusables[curIdx].click === "function") focusables[curIdx].click();
+          return;
+        }
+      }
+      return;
+    }
     if (!lightboxKey) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
@@ -2820,10 +3595,21 @@ def render_mcp_app_html() -> str:
   if (typeof ResizeObserver === "function") {
     const ro = new ResizeObserver(() => {
       scaleAllIframes();
+      if (projectPopoverOpen) positionProjectPopover();
     });
     ro.observe(cardGridEl);
-  } else {
-    window.addEventListener("resize", scaleAllIframes);
+  }
+  window.addEventListener("resize", () => {
+    scaleAllIframes();
+    if (projectPopoverOpen) positionProjectPopover();
+  });
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+    window.visualViewport.addEventListener("resize", () => {
+      if (projectPopoverOpen) positionProjectPopover();
+    });
+    window.visualViewport.addEventListener("scroll", () => {
+      if (projectPopoverOpen) positionProjectPopover();
+    });
   }
 
   window.addEventListener("message", (event) => {
@@ -2858,16 +3644,42 @@ def render_mcp_app_html() -> str:
     }
     if (msg.method === "ui/notifications/tool-result") {
       const sc = msg.params && msg.params.structuredContent;
-      if (sc && typeof sc === "object") {
-        const prevMaxGen = lastMaxGenSeen;
+      if (sc && typeof sc === "object" && Array.isArray(sc.generations)) {
+        if (
+          Array.isArray(sc.projects) &&
+          sc.project_id &&
+          sc.projects.some((p) => p && p.active === true && p.id && String(p.id) !== String(sc.project_id))
+        ) {
+          return;
+        }
+        if (typeof sc.state_version === "number" && sc.state_version < lastStateVersion) {
+          return;
+        }
+        if (switchInFlight && typeof sc.state_version === "number" && sc.state_version <= lastStateVersion) {
+          return;
+        }
+        bumpStateVersion(sc.state_version);
+        const nextPid = sc.project_id || null;
         const nextTree = deriveGenerationTree(sc.generations || []);
         const nextMaxGen = nextTree.maxGen;
-        stateEpoch++;
-        gridState = sc;
-        if (nextTree.generations.length > 1 && (prevMaxGen === 0 || nextMaxGen > prevMaxGen)) {
-          activeGenNum = nextMaxGen;
+        if (nextPid && currentProjectId && nextPid !== currentProjectId) {
+          resetClientForProjectSwitch(nextPid, sc);
+          gridState = sc;
+        } else {
+          if (nextPid && !currentProjectId) currentProjectId = nextPid;
+          const prevMaxGen = lastMaxGenSeen;
+          stateEpoch++;
+          gridState = sc;
+          if (!nextTree.byNum[activeGenNum]) {
+            activeGenNum = nextMaxGen || 1;
+            lastMaxGenSeen = nextMaxGen || 0;
+          } else if (nextTree.generations.length > 1 && (prevMaxGen === 0 || nextMaxGen > prevMaxGen)) {
+            activeGenNum = nextMaxGen;
+            lastMaxGenSeen = nextMaxGen;
+          } else {
+            lastMaxGenSeen = nextMaxGen;
+          }
         }
-        lastMaxGenSeen = nextMaxGen;
         lastStateSig = stateSignature(sc);
         render();
         requestImmediatePoll();

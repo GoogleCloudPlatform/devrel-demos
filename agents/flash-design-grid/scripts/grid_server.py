@@ -20,6 +20,7 @@ import argparse
 import base64
 import contextlib
 import datetime as dt
+import hashlib
 import html
 import http.server
 import json
@@ -28,7 +29,11 @@ import os
 import pathlib
 import queue
 import re
+import secrets
+import shutil
 import socket
+import stat
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -38,6 +43,11 @@ try:
     import fcntl as _fcntl
 except ImportError:  # Windows fallback
     _fcntl = None  # type: ignore[assignment]
+
+try:
+    import msvcrt as _msvcrt
+except ImportError:  # POSIX fallback
+    _msvcrt = None  # type: ignore[assignment]
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parents[1]
 
@@ -84,6 +94,7 @@ def build_auto_prompt(keys: list[str] | tuple[str, ...]) -> str:
 ALL_LETTERS = [chr(ord("A") + i) for i in range(16)]
 MAX_GEN = 99
 CELL_KEY_RE = re.compile(r"^([1-9]\d?)([A-P])$")
+PROJECT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}\Z")
 REPLY_TAG_TOKEN_RE = re.compile(
     r"""(?:^|(?<=[\s,(\[{\-"']))(@?)([1-9]\d?[A-P]|V(?:1[0-6]|[1-9]))\b""",
     re.IGNORECASE,
@@ -381,6 +392,7 @@ def default_worker_run_state(
     clean_label = _sanitize_copy(backend_label or DEFAULT_BACKEND_LABEL)
     cnt = max(0, int(ready_count))
     unit_word = "variation" if cnt == 1 else "variations"
+    idle_msg = "Empty · ready to start" if cnt == 0 else f"Idle · {clean_label} ({cnt} {unit_word} ready)"
     now_ms = int(time.time() * 1000)
     return {
         "seq": 0,
@@ -399,7 +411,7 @@ def default_worker_run_state(
         "orchestrator": {
             "label": clean_label,
             "status": "IDLE",
-            "message": f"Idle · {clean_label} ({cnt} {unit_word} ready)",
+            "message": idle_msg,
             "started_ms": 0,
             "ended_ms": 0,
         },
@@ -647,48 +659,271 @@ def choose_available_port(preferred_port: int, host: str = "127.0.0.1", max_scan
         return int(sock.getsockname()[1])
 
 
-_MANIFEST_THREAD_LOCKS_GUARD = threading.Lock()
-_MANIFEST_THREAD_LOCKS: dict[str, threading.RLock] = {}
+_FILE_LOCKS_GUARD = threading.Lock()
+_FILE_LOCKS: dict[str, threading.RLock] = {}
+_FILE_LOCK_DEPTHS = threading.local()
+_PROJECT_SUMMARY_CACHE_GUARD = threading.Lock()
+_PROJECT_SUMMARY_CACHE: dict[tuple[str, int, int, int], dict[str, Any]] = {}
 
 
-def _get_manifest_thread_lock(watch_dir: pathlib.Path) -> threading.RLock:
-    key = str(pathlib.Path(watch_dir).resolve())
-    with _MANIFEST_THREAD_LOCKS_GUARD:
-        lock = _MANIFEST_THREAD_LOCKS.get(key)
+def _get_file_thread_lock(lock_path: pathlib.Path) -> threading.RLock:
+    key = str(pathlib.Path(lock_path).resolve())
+    with _FILE_LOCKS_GUARD:
+        lock = _FILE_LOCKS.get(key)
         if lock is None:
             lock = threading.RLock()
-            _MANIFEST_THREAD_LOCKS[key] = lock
+            _FILE_LOCKS[key] = lock
         return lock
+
+
+@contextlib.contextmanager
+def _file_lock(lock_path: pathlib.Path) -> Iterator[None]:
+    """Cross-platform process + thread lock using fcntl (POSIX) or msvcrt (Windows)."""
+    resolved = pathlib.Path(lock_path).expanduser().resolve()
+    key = str(resolved)
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    tlock = _get_file_thread_lock(resolved)
+    with tlock:
+        depths: dict[str, int] | None = getattr(_FILE_LOCK_DEPTHS, "depths", None)
+        if depths is None:
+            depths = {}
+            _FILE_LOCK_DEPTHS.depths = depths
+        cur_depth = depths.get(key, 0)
+        if cur_depth > 0:
+            depths[key] = cur_depth + 1
+            try:
+                yield
+            finally:
+                nxt = depths.get(key, 1) - 1
+                if nxt <= 0:
+                    depths.pop(key, None)
+                else:
+                    depths[key] = nxt
+            return
+        if _fcntl is not None:
+            fh = open(resolved, "a+b")
+            try:
+                _fcntl.flock(fh.fileno(), _fcntl.LOCK_EX)
+                depths[key] = 1
+                try:
+                    yield
+                finally:
+                    depths.pop(key, None)
+            finally:
+                try:
+                    _fcntl.flock(fh.fileno(), _fcntl.LOCK_UN)
+                except OSError:
+                    pass
+                fh.close()
+            return
+        if _msvcrt is not None:
+            fh = open(resolved, "a+b")
+            locked = False
+            try:
+                fh.seek(0, os.SEEK_END)
+                if fh.tell() == 0:
+                    fh.write(b"0")
+                    fh.flush()
+                deadline = time.monotonic() + 10.0
+                while True:
+                    fh.seek(0)
+                    try:
+                        _msvcrt.locking(fh.fileno(), _msvcrt.LK_NBLCK, 1)
+                        locked = True
+                        break
+                    except OSError:
+                        if time.monotonic() >= deadline:
+                            raise
+                        time.sleep(0.01)
+                depths[key] = 1
+                try:
+                    yield
+                finally:
+                    depths.pop(key, None)
+            finally:
+                if locked:
+                    try:
+                        fh.seek(0)
+                        _msvcrt.locking(fh.fileno(), _msvcrt.LK_UNLCK, 1)
+                    except OSError:
+                        pass
+                fh.close()
+            return
+        depths[key] = 1
+        try:
+            yield
+        finally:
+            depths.pop(key, None)
+
+
+@contextlib.contextmanager
+def projects_file_lock(workspace_root: pathlib.Path) -> Iterator[None]:
+    """Serialize read-modify-write mutations to projects.json and lazy migration."""
+    root = pathlib.Path(workspace_root).expanduser().resolve()
+    with _file_lock(root / ".projects.lock"):
+        yield
 
 
 @contextlib.contextmanager
 def manifest_file_lock(watch_dir: pathlib.Path) -> Iterator[None]:
     """Serialize read-modify-write mutations to grid_manifest.json across threads and processes."""
-    resolved = pathlib.Path(watch_dir).resolve()
-    resolved.mkdir(parents=True, exist_ok=True)
-    tlock = _get_manifest_thread_lock(resolved)
-    with tlock:
-        if _fcntl is None:
-            yield
-            return
-        lock_path = resolved / ".grid_manifest.lock"
-        fh = open(lock_path, "a+", encoding="utf-8")
+    resolved = pathlib.Path(watch_dir).expanduser().resolve()
+    with _file_lock(resolved / ".grid_manifest.lock"):
+        yield
+
+
+def _replace_with_retry(src: pathlib.Path, dst: pathlib.Path) -> None:
+    for attempt in range(3):
         try:
-            _fcntl.flock(fh.fileno(), _fcntl.LOCK_EX)
-            yield
-        finally:
-            try:
-                _fcntl.flock(fh.fileno(), _fcntl.LOCK_UN)
-            except OSError:
-                pass
-            fh.close()
+            src.replace(dst)
+            return
+        except PermissionError:
+            if attempt == 2:
+                raise
+            time.sleep(0.005)
 
 
 def _atomic_write_json(path: pathlib.Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.parent / f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    _replace_with_retry(tmp, path)
+
+
+def _atomic_write_text(path: pathlib.Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    tmp.write_text(content, encoding="utf-8")
+    _replace_with_retry(tmp, path)
+
+
+def _atomic_write_bytes(path: pathlib.Path, raw: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    tmp.write_bytes(raw)
+    _replace_with_retry(tmp, path)
+
+
+def is_valid_project_id(raw_id: Any) -> bool:
+    if not isinstance(raw_id, str):
+        return False
+    return bool(PROJECT_ID_RE.match(raw_id))
+
+
+def generate_project_id(topic: str = "", existing_ids: set[str] | None = None) -> str:
+    """Generate a Windows-safe <=37-char project ID: p-<8hex_unix_sec>-<slug_max_20>-<4hex_rand>."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(topic or "").lower()).strip("-")[:20].rstrip("-") or "project"
+    ts_hex = f"{int(time.time()) & 0xFFFFFFFF:08x}"
+    taken = existing_ids or set()
+    for _ in range(32):
+        cand = f"p-{ts_hex}-{slug}-{secrets.token_hex(2)}"
+        if cand not in taken:
+            return cand
+    return f"p-{ts_hex}-project-{secrets.token_hex(2)}"
+
+
+def _read_projects_index(workspace_root: pathlib.Path) -> dict[str, Any] | None:
+    pjson = pathlib.Path(workspace_root).expanduser().resolve() / "projects.json"
+    if not pjson.is_file():
+        return None
+    try:
+        data = json.loads(pjson.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("projects"), list):
+            return data
+    except Exception:
+        return None
+    return None
+
+
+def resolve_project_id(workspace_root: pathlib.Path, raw_id: str | None) -> str:
+    """Map legacy 'default' to legacy_default_id once projects.json exists."""
+    pid = str(raw_id or "").strip()
+    if pid == "default":
+        idx = _read_projects_index(workspace_root)
+        if idx is not None:
+            legacy = str(idx.get("legacy_default_id") or "").strip()
+            if legacy and PROJECT_ID_RE.match(legacy):
+                return legacy
+    return pid
+
+
+def _needs_safe_staging_dir(path: pathlib.Path) -> bool:
+    if os.environ.get("FLASH_GRID_STAGE_DIR", "").strip():
+        return True
+    resolved = pathlib.Path(path).expanduser().resolve()
+    parts = resolved.parts
+    if any(p.startswith(".") and p not in (".", "..") for p in parts):
+        return True
+    low_parts = [p.lower() for p in parts]
+    for i in range(len(low_parts) - 1):
+        if low_parts[i] == "library" and low_parts[i + 1] == "application support":
+            return True
+    if "appdata" in low_parts:
+        temp_root = pathlib.Path(tempfile.gettempdir()).expanduser().resolve()
+        if not resolved.is_relative_to(temp_root):
+            return True
+    return False
+
+
+def _resolve_stage_user_root(fallback_cache: list[pathlib.Path] | None = None) -> pathlib.Path:
+    if fallback_cache:
+        return fallback_cache[0]
+    if hasattr(os, "getuid"):
+        uid_or_hash = str(os.getuid())
+    else:
+        uid_or_hash = hashlib.sha256((os.environ.get("USERNAME") or "user").encode("utf-8")).hexdigest()[:8]
+    user_root = pathlib.Path(tempfile.gettempdir()) / f"fdg-stage-{uid_or_hash}"
+    try:
+        os.makedirs(user_root, mode=0o700, exist_ok=True)
+        st = os.lstat(user_root)
+        ok = (not stat.S_ISLNK(st.st_mode)) and stat.S_ISDIR(st.st_mode)
+        if ok and hasattr(os, "getuid"):
+            if st.st_uid != os.getuid():
+                ok = False
+            elif (st.st_mode & 0o077) != 0:
+                os.chmod(user_root, 0o700)
+        if ok:
+            return user_root
+    except OSError:
+        pass
+    fb = pathlib.Path(tempfile.mkdtemp(prefix=f"fdg-stage-{uid_or_hash}-"))
+    if fallback_cache is not None:
+        fallback_cache.append(fb)
+    return fb
+
+
+def resolve_stage_base(
+    workspace_root: pathlib.Path,
+    create: bool = True,
+    fallback_cache: list[pathlib.Path] | None = None,
+) -> pathlib.Path:
+    ws_resolved = pathlib.Path(workspace_root).expanduser().resolve()
+    ws_hash = hashlib.sha256(str(ws_resolved).encode("utf-8")).hexdigest()[:12]
+    env_dir = os.environ.get("FLASH_GRID_STAGE_DIR", "").strip()
+    if env_dir:
+        stage_base = pathlib.Path(env_dir).expanduser().resolve() / ws_hash
+    else:
+        user_root = _resolve_stage_user_root(fallback_cache=fallback_cache)
+        stage_base = user_root / ws_hash
+    if create:
+        os.makedirs(stage_base, mode=0o700, exist_ok=True)
+    return stage_base
+
+
+def resolve_staging_dir(
+    workspace_root: pathlib.Path,
+    project_id: str,
+    create: bool = True,
+    fallback_cache: list[pathlib.Path] | None = None,
+) -> pathlib.Path:
+    safe_pid = str(project_id or "default").strip()
+    if not PROJECT_ID_RE.match(safe_pid):
+        raise ValueError(f"Invalid project_id for staging: {project_id!r}")
+    stage_base = resolve_stage_base(workspace_root, create=create, fallback_cache=fallback_cache)
+    stage_dir = stage_base / safe_pid
+    if create:
+        os.makedirs(stage_dir, mode=0o700, exist_ok=True)
+    return stage_dir
 
 
 def build_generation_slots(
@@ -838,36 +1073,85 @@ def _read_manifest(watch_dir: pathlib.Path) -> dict[str, Any]:
         return {}
 
 
-def _locate_cell_source(watch_dir: pathlib.Path, key: str) -> tuple[str, pathlib.Path | None]:
-    """Return `(kind, path)` for a cell key (`1A`, `2B`, etc.)."""
+def _locate_cell_source(
+    watch_dir: pathlib.Path,
+    key: str,
+    preferred_type: str | None = None,
+) -> tuple[str, pathlib.Path | None]:
+    """Return `(kind, path)` for a cell key (`1A`, `2B`, etc.) honoring preferred_type."""
+    raw_pref = str(preferred_type or "").strip().lower()
+    if raw_pref in ("svg", "logo", "logos"):
+        pref = "svg"
+    elif raw_pref == "html":
+        pref = "html"
+    else:
+        pref = ""
+
     folder = watch_dir / key
+    if folder.is_dir():
+        if pref == "svg":
+            if (folder / "logo.svg").is_file():
+                return "svg", folder / "logo.svg"
+            svg_files = sorted(p for p in folder.glob("*.svg") if not p.name.startswith("."))
+            if svg_files:
+                return "svg", svg_files[0]
+        else:
+            if (folder / "index.html").is_file():
+                return "folder", folder / "index.html"
+            if pref == "":
+                if (folder / "logo.svg").is_file():
+                    return "svg", folder / "logo.svg"
+                svg_files = sorted(p for p in folder.glob("*.svg") if not p.name.startswith("."))
+                if svg_files:
+                    return "svg", svg_files[0]
+            html_files = sorted(p for p in folder.glob("*.html") if not p.name.startswith("."))
+            if html_files:
+                return "folder", html_files[0]
+
+    html_file = watch_dir / f"{key}.html"
+    svg_file = watch_dir / f"{key}.svg"
+    has_html = html_file.is_file()
+    has_svg = svg_file.is_file()
+
+    if has_html and has_svg:
+        if pref == "svg":
+            return "svg", svg_file
+        if pref == "html":
+            return "html", html_file
+        try:
+            if svg_file.stat().st_mtime_ns > html_file.stat().st_mtime_ns:
+                return "svg", svg_file
+        except OSError:
+            pass
+        return "html", html_file
+    if has_html:
+        return "html", html_file
+    if has_svg:
+        return "svg", svg_file
+
     if folder.is_dir():
         if (folder / "index.html").is_file():
             return "folder", folder / "index.html"
+        html_files = sorted(p for p in folder.glob("*.html") if not p.name.startswith("."))
+        if html_files:
+            return "folder", html_files[0]
         if (folder / "logo.svg").is_file():
             return "svg", folder / "logo.svg"
         svg_files = sorted(p for p in folder.glob("*.svg") if not p.name.startswith("."))
         if svg_files:
             return "svg", svg_files[0]
-        html_files = sorted(p for p in folder.glob("*.html") if not p.name.startswith("."))
-        if html_files:
-            return "folder", html_files[0]
-
-    html_file = watch_dir / f"{key}.html"
-    if html_file.is_file():
-        return "html", html_file
-
-    svg_file = watch_dir / f"{key}.svg"
-    if svg_file.is_file():
-        return "svg", svg_file
 
     return "missing", None
 
 
-def _count_existing_ready_cells(watch_dir: pathlib.Path) -> int:
+def _count_existing_ready_cells(
+    watch_dir: pathlib.Path,
+    preferred_type: str | None = None,
+) -> int:
     """Return true on-disk ready cell count across all generations."""
     if not watch_dir.is_dir():
         return 0
+    pref = preferred_type if preferred_type is not None else _read_manifest(watch_dir).get("artifact_type")
     ready = 0
     seen: set[str] = set()
     for entry in watch_dir.iterdir():
@@ -877,11 +1161,351 @@ def _count_existing_ready_cells(watch_dir: pathlib.Path) -> int:
         key = stem.upper()
         if not CELL_KEY_RE.match(key) or key in seen:
             continue
-        kind, src = _locate_cell_source(watch_dir, key)
+        kind, src = _locate_cell_source(watch_dir, key, preferred_type=pref)
         if kind != "missing" and src is not None and src.is_file():
             seen.add(key)
             ready += 1
     return ready
+
+
+def is_project_populated(
+    project_dir: pathlib.Path,
+    worker_run: dict[str, Any] | None = None,
+) -> bool:
+    """Return True iff project_dir has cells, generations/briefs, or an active run."""
+    if _count_existing_ready_cells(project_dir) > 0:
+        return True
+    manifest = _read_manifest(project_dir)
+    if manifest.get("generations") or manifest.get("briefs"):
+        return True
+    if str(manifest.get("status") or "").lower() == "running":
+        return True
+    phase = str((worker_run or {}).get("phase") or "idle").lower()
+    return phase in ("planning", "working")
+
+
+def _is_legacy_project_entry(entry: pathlib.Path) -> bool:
+    if entry.name in ("grid_manifest.json", "replies.jsonl", "attachments"):
+        return True
+    if entry.name.startswith(".") or entry.name == "projects":
+        return False
+    stem = entry.name if entry.is_dir() else entry.stem
+    if parse_cell_key(stem) is None:
+        return False
+    return bool(entry.is_dir() or entry.suffix.lower() in (".html", ".htm", ".svg"))
+
+
+def _infer_project_artifact_type(project_dir: pathlib.Path, manifest: dict[str, Any]) -> str:
+    m_type = str(manifest.get("artifact_type") or "").strip().lower()
+    if m_type in ("svg", "logo", "logos"):
+        return "svg"
+    svg_cnt = 0
+    html_cnt = 0
+    if project_dir.is_dir():
+        for entry in project_dir.iterdir():
+            if entry.name.startswith("."):
+                continue
+            stem = entry.name if entry.is_dir() else entry.stem
+            if parse_cell_key(stem) is None:
+                continue
+            if entry.is_dir():
+                if (entry / "index.html").is_file() or any(not p.name.startswith(".") for p in entry.glob("*.html")):
+                    html_cnt += 1
+                elif (entry / "logo.svg").is_file() or any(not p.name.startswith(".") for p in entry.glob("*.svg")):
+                    svg_cnt += 1
+            else:
+                suf = entry.suffix.lower()
+                if suf == ".svg":
+                    svg_cnt += 1
+                elif suf in (".html", ".htm"):
+                    html_cnt += 1
+    if svg_cnt > 0 and html_cnt == 0:
+        return "svg"
+    return "html"
+
+
+def _dir_mtime_bounds_ms(project_dir: pathlib.Path) -> tuple[int, int]:
+    now_ms = int(time.time() * 1000)
+    mtimes: list[int] = []
+    if project_dir.is_dir():
+        for entry in project_dir.iterdir():
+            if entry.name.startswith("."):
+                continue
+            try:
+                mtimes.append(int(entry.stat().st_mtime_ns // 1_000_000))
+            except OSError:
+                continue
+    if not mtimes:
+        return now_ms, now_ms
+    return min(mtimes), max(mtimes)
+
+
+def _merge_or_move_entry(src: pathlib.Path, dst: pathlib.Path) -> None:
+    if not dst.exists():
+        try:
+            os.replace(src, dst)
+            return
+        except OSError:
+            shutil.move(str(src), str(dst))
+            return
+    if src.is_dir() and dst.is_dir():
+        for child in list(src.iterdir()):
+            _merge_or_move_entry(child, dst / child.name)
+        try:
+            src.rmdir()
+        except OSError:
+            pass
+    elif src.is_file() and dst.is_file():
+        try:
+            if src.stat().st_size == dst.stat().st_size:
+                src.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _promote_or_resume_migration_locked(workspace_root: pathlib.Path) -> dict[str, Any]:
+    """Promote flat workspace to multi-project layout or resume interrupted migration (caller holds projects_file_lock)."""
+    root = pathlib.Path(workspace_root).expanduser().resolve()
+    pjson_path = root / "projects.json"
+    marker_path = root / ".migration_in_progress.json"
+
+    if pjson_path.is_file():
+        marker_path.unlink(missing_ok=True)
+        existing = _read_projects_index(root)
+        if existing is not None:
+            return existing
+
+    legacy_id = ""
+    if marker_path.is_file():
+        try:
+            mdata = json.loads(marker_path.read_text(encoding="utf-8"))
+            cand = str((mdata or {}).get("legacy_id") or "").strip()
+            if cand and PROJECT_ID_RE.match(cand):
+                legacy_id = cand
+        except Exception:
+            legacy_id = ""
+
+    if not legacy_id:
+        legacy_manifest = _read_manifest(root)
+        legacy_topic = str(legacy_manifest.get("topic") or "Previous Workspace").strip() or "Previous Workspace"
+        legacy_id = generate_project_id(legacy_topic)
+        _atomic_write_json(marker_path, {"legacy_id": legacy_id})
+
+    dest_dir = root / "projects" / legacy_id
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    for entry in list(root.iterdir()):
+        if not _is_legacy_project_entry(entry):
+            continue
+        _merge_or_move_entry(entry, dest_dir / entry.name)
+
+    dest_manifest = _read_manifest(dest_dir)
+    topic = str(dest_manifest.get("topic") or "Previous Workspace").strip() or "Previous Workspace"
+    art_type = _infer_project_artifact_type(dest_dir, dest_manifest)
+    created_at, updated_at = _dir_mtime_bounds_ms(dest_dir)
+    if updated_at < created_at:
+        updated_at = created_at
+
+    projects_data: dict[str, Any] = {
+        "schema_version": 1,
+        "active_project_id": legacy_id,
+        "legacy_default_id": legacy_id,
+        "projects": [
+            {
+                "id": legacy_id,
+                "topic": topic,
+                "artifact_type": art_type,
+                "created_at": created_at,
+                "updated_at": updated_at,
+            }
+        ],
+    }
+    _atomic_write_json(pjson_path, projects_data)
+    marker_path.unlink(missing_ok=True)
+    return projects_data
+
+
+def _append_new_project_locked(
+    workspace_root: pathlib.Path,
+    data: dict[str, Any],
+    topic: str,
+    eff_count: int,
+    clean_art: str,
+) -> tuple[str, pathlib.Path]:
+    """Create a fresh project directory, initialize its manifest, and activate it in projects.json."""
+    existing_ids = {str(p.get("id") or "") for p in (data.get("projects") or []) if isinstance(p, dict)}
+    final_topic = str(topic or "").strip() or "New Project"
+    new_id = generate_project_id(final_topic, existing_ids=existing_ids)
+    new_dir = workspace_root / "projects" / new_id
+    new_dir.mkdir(parents=True, exist_ok=True)
+
+    now_ms = int(time.time() * 1000)
+    max_existing_ts = max(
+        (int(p.get("updated_at") or 0) for p in (data.get("projects") or []) if isinstance(p, dict)),
+        default=0,
+    )
+    new_ts = max(now_ms, max_existing_ts + 1)
+    with manifest_file_lock(new_dir):
+        _atomic_write_json(
+            new_dir / "grid_manifest.json",
+            {
+                "topic": final_topic,
+                "count": eff_count,
+                "artifact_type": clean_art,
+                "status": "idle",
+                "kept_keys": [],
+            },
+        )
+    data.setdefault("projects", []).append(
+        {
+            "id": new_id,
+            "topic": final_topic,
+            "artifact_type": clean_art,
+            "created_at": new_ts,
+            "updated_at": new_ts,
+        }
+    )
+    data["active_project_id"] = new_id
+    _atomic_write_json(workspace_root / "projects.json", data)
+    return new_id, new_dir
+
+
+def create_project_in_workspace(
+    workspace_root: pathlib.Path,
+    topic: str = "",
+    count: int = 16,
+    artifact_type: str = "html",
+) -> tuple[str, pathlib.Path]:
+    """Promote workspace_root if needed and create/activate a fresh blank project directory."""
+    root = pathlib.Path(workspace_root).expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    clean_art = "svg" if str(artifact_type or "html").strip().lower() in ("svg", "logo", "logos") else "html"
+    eff_count = max(1, min(16, int(count or 16)))
+    with projects_file_lock(root):
+        data = _promote_or_resume_migration_locked(root)
+        return _append_new_project_locked(root, data, topic=topic, eff_count=eff_count, clean_art=clean_art)
+
+
+def resolve_active_project_dir(root_dir: pathlib.Path) -> pathlib.Path:
+    """Resolve active project directory for standalone CLI tools and snapshot export."""
+    root = pathlib.Path(root_dir).expanduser().resolve()
+    if (root / ".migration_in_progress.json").is_file():
+        with projects_file_lock(root):
+            _promote_or_resume_migration_locked(root)
+    idx = _read_projects_index(root)
+    if idx is not None:
+        active_id = str(idx.get("active_project_id") or "").strip()
+        if active_id and PROJECT_ID_RE.match(active_id):
+            cand = root / "projects" / active_id
+            if cand.is_dir():
+                return cand
+        entries = [e for e in (idx.get("projects") or []) if isinstance(e, dict)]
+        entries.sort(
+            key=lambda e: (
+                -int(e.get("updated_at") or 0),
+                -int(e.get("created_at") or 0),
+                str(e.get("id") or ""),
+            )
+        )
+        for entry in entries:
+            pid = str(entry.get("id") or "").strip()
+            if pid and PROJECT_ID_RE.match(pid):
+                cand = root / "projects" / pid
+                if cand.is_dir():
+                    return cand
+    return root
+
+
+def _summarize_project_dir(
+    project_dir: pathlib.Path,
+    entry: dict[str, Any],
+    worker_run: dict[str, Any] | None = None,
+    active: bool = False,
+    default_count: int = 16,
+    precomputed_state: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute cached project summary metadata overlaid with live worker status."""
+    now_ms = int(time.time() * 1000)
+    pdir = pathlib.Path(project_dir).expanduser().resolve()
+    pid = str(entry.get("id") or "default")
+    manifest_path = pdir / "grid_manifest.json"
+    try:
+        dir_mtime_ns = int(pdir.stat().st_mtime_ns) if pdir.is_dir() else 0
+    except OSError:
+        dir_mtime_ns = 0
+    try:
+        manifest_mtime_ns = int(manifest_path.stat().st_mtime_ns) if manifest_path.is_file() else 0
+    except OSError:
+        manifest_mtime_ns = 0
+    manifest_mtime_ms = manifest_mtime_ns // 1_000_000 if manifest_mtime_ns > 0 else 0
+
+    if precomputed_state is not None:
+        gens = precomputed_state.get("generations") or []
+        latest_g = gens[-1] if gens else {}
+        base = {
+            "topic": str(precomputed_state.get("topic") or entry.get("topic") or "Parallel Design Exploration"),
+            "gen_count": max(1, len(gens)),
+            "ready_count": int(latest_g.get("ready_count") or 0),
+            "slot_count": max(1, min(16, int(latest_g.get("count") or default_count or 16))),
+            "artifact_type": "svg" if str(precomputed_state.get("artifact_type") or entry.get("artifact_type") or "html").lower() == "svg" else "html",
+            "manifest_status": str(precomputed_state.get("status") or "").strip().lower(),
+        }
+    else:
+        cache_key = (str(pdir), dir_mtime_ns, manifest_mtime_ns, int(default_count))
+        with _PROJECT_SUMMARY_CACHE_GUARD:
+            cached = _PROJECT_SUMMARY_CACHE.get(cache_key)
+        if cached is not None:
+            base = cached
+        else:
+            manifest = _read_manifest(pdir)
+            st = scan_workspace_state(pdir, default_count=default_count, project_id=pid)
+            gens = st.get("generations") or []
+            latest_g = gens[-1] if gens else {}
+            m_topic = str(manifest.get("topic") or entry.get("topic") or "Parallel Design Exploration").strip() or "Parallel Design Exploration"
+            m_art = str(manifest.get("artifact_type") or entry.get("artifact_type") or "html").strip().lower()
+            base = {
+                "topic": m_topic,
+                "gen_count": max(1, len(gens)),
+                "ready_count": int(latest_g.get("ready_count") or 0),
+                "slot_count": max(1, min(16, int(latest_g.get("count") or default_count or 16))),
+                "artifact_type": "svg" if m_art == "svg" else "html",
+                "manifest_status": str(manifest.get("status") or "").strip().lower(),
+            }
+            with _PROJECT_SUMMARY_CACHE_GUARD:
+                if len(_PROJECT_SUMMARY_CACHE) > 512:
+                    _PROJECT_SUMMARY_CACHE.clear()
+                _PROJECT_SUMMARY_CACHE[cache_key] = base
+
+    w_phase = str((worker_run or {}).get("phase") or "idle").strip().lower()
+    if w_phase in ("planning", "working"):
+        proj_status = "running"
+    elif w_phase == "done":
+        proj_status = "ready" if int(base["ready_count"]) > 0 else "idle"
+    else:
+        m_status = str(base.get("manifest_status") or "").strip().lower()
+        if m_status == "running":
+            proj_status = "running"
+        elif m_status:
+            proj_status = m_status
+        else:
+            proj_status = "ready" if int(base["ready_count"]) > 0 else "idle"
+
+    created_at = int(entry.get("created_at") or manifest_mtime_ms or now_ms)
+    entry_updated = int(entry.get("updated_at") or created_at)
+    updated_at = max(entry_updated, manifest_mtime_ms)
+
+    return {
+        "id": pid,
+        "topic": str(base["topic"]),
+        "gen_count": int(base["gen_count"]),
+        "ready_count": int(base["ready_count"]),
+        "slot_count": int(base["slot_count"]),
+        "artifact_type": str(base["artifact_type"]),
+        "status": proj_status,
+        "active": bool(active),
+        "created_at": created_at,
+        "updated_at": updated_at,
+    }
 
 
 def _format_timing_badge(timing: dict[str, Any], status: str, ready_count: int, total_count: int) -> str:
@@ -907,9 +1531,12 @@ def scan_workspace_state(
     default_count: int = 16,
     public_base_url: str = "",
     cell_ports: dict[str, int] | None = None,
+    project_id: str = "default",
 ) -> dict[str, Any]:
     """Inspect watch_dir and return structured multi-generation Studio Sheet state."""
     watch_dir.mkdir(parents=True, exist_ok=True)
+    clean_pid = str(project_id or "default").strip() or "default"
+    quote_pid = urllib.parse.quote(clean_pid, safe="")
     manifest = _read_manifest(watch_dir)
     briefs_map: dict[str, Any] = manifest.get("briefs") or {}
     errors_map: dict[str, str] = manifest.get("errors") or {}
@@ -934,7 +1561,12 @@ def scan_workspace_state(
     )
     timing: dict[str, Any] = dict(manifest.get("timing") or {})
     run_status = str(manifest.get("status") or "idle")
-    artifact_type = str(manifest.get("artifact_type") or "html")
+    raw_artifact_type = str(manifest.get("artifact_type") or "").strip().lower()
+    artifact_type = (
+        raw_artifact_type
+        if raw_artifact_type in ("html", "svg")
+        else _infer_project_artifact_type(watch_dir, manifest)
+    )
     topic = str(manifest.get("topic") or "Parallel Design Exploration")
 
     configured_count = int(manifest.get("count") or default_count or 16)
@@ -1045,7 +1677,7 @@ def scan_workspace_state(
                 lineage_edges.append({"from": parent, "to": key, "lineage": lineage})
                 seen_edges.add((parent, key))
 
-            kind, src_path = _locate_cell_source(watch_dir, key)
+            kind, src_path = _locate_cell_source(watch_dir, key, preferred_type=artifact_type)
             status = "pending"
             recovered = False
             mtime_ns = 0
@@ -1061,7 +1693,7 @@ def scan_workspace_state(
                     low_txt = raw_txt.lower()
                     age_s = max(0.0, now_s - st.st_mtime)
                     is_complete = ("</svg>" in low_txt) if kind == "svg" else ("</html>" in low_txt)
-                    if not b_meta.get("name") and kind == "html":
+                    if not b_meta.get("name") and kind in ("html", "svg"):
                         m_title = re.search(r"<title[^>]*>([^<]{2,96})</title>", raw_txt, re.IGNORECASE)
                         if m_title:
                             extracted_title = html.unescape(m_title.group(1)).strip()
@@ -1092,11 +1724,11 @@ def scan_workspace_state(
             elif key in errors_map:
                 status = "error"
 
-            preview_url = f"/sites/{key}/"
+            preview_url = f"/sites/{key}/?p={quote_pid}"
             if mtime_ns:
-                preview_url = f"/sites/{key}/?v={mtime_ns}"
+                preview_url = f"/sites/{key}/?p={quote_pid}&v={mtime_ns}"
 
-            open_url = f"/sites/{key}/"
+            open_url = f"/sites/{key}/?p={quote_pid}"
             cell_port = (cell_ports or {}).get(key)
             if cell_port and public_base_url:
                 parsed_base = urllib.parse.urlsplit(public_base_url)
@@ -1104,7 +1736,7 @@ def scan_workspace_state(
                 scheme = parsed_base.scheme or "http"
                 open_url = f"{scheme}://{host_only}:{cell_port}/"
             elif public_base_url:
-                open_url = public_base_url.rstrip("/") + f"/sites/{key}/"
+                open_url = public_base_url.rstrip("/") + f"/sites/{key}/?p={quote_pid}"
 
             cells_out.append(
                 {
@@ -1129,7 +1761,7 @@ def scan_workspace_state(
                     "size_bytes": size_bytes,
                     "preview_url": preview_url,
                     "open_url": open_url,
-                    "raw_svg_url": f"/sites/{key}/logo.svg" if kind == "svg" else None,
+                    "raw_svg_url": f"/sites/{key}/logo.svg?p={quote_pid}" if kind == "svg" else None,
                     "cell_port": cell_port,
                     "arrived_s": cell_times_map.get(key),
                     "error": errors_map.get(key),
@@ -1187,7 +1819,7 @@ def scan_workspace_state(
                     cell["lineage"] = f"from Gen {g_parent}" if g_parent is not None else "Gen 1 seed"
 
     latest_gen = generations_out[-1]
-    existing_ready = _count_existing_ready_cells(watch_dir)
+    existing_ready = _count_existing_ready_cells(watch_dir, preferred_type=artifact_type)
     badge_text = _format_timing_badge(timing, run_status, latest_gen["ready_count"], latest_gen["count"])
     timing_out = {
         "plan_s": timing.get("plan_s"),
@@ -1213,6 +1845,8 @@ def scan_workspace_state(
     replies_list.reverse()
 
     return {
+        "project_id": clean_pid,
+        "server_now_ms": int(time.time() * 1000),
         "topic": topic,
         "status": run_status,
         "artifact_type": artifact_type,
@@ -1917,12 +2551,12 @@ def dispatch_reply(
 def render_cell_response(watch_dir: pathlib.Path, key: str, subpath: str) -> tuple[int, str, bytes]:
     """Serve cell HTML, wrapped/raw SVG, or multi-file subfolder assets safely."""
     clean_sub = urllib.parse.unquote(subpath or "").lstrip("/")
-    kind, src_path = _locate_cell_source(watch_dir, key)
+    manifest = _read_manifest(watch_dir)
+    kind, src_path = _locate_cell_source(watch_dir, key, preferred_type=manifest.get("artifact_type"))
     if kind == "missing" or src_path is None:
         msg = f"Cell {html.escape(key)} is not generated yet"
         return 404, "text/plain; charset=utf-8", msg.encode("utf-8")
 
-    manifest = _read_manifest(watch_dir)
     cell_name = str(((manifest.get("briefs") or {}).get(key) or {}).get("name") or "")
 
     if kind == "folder":
@@ -1996,8 +2630,16 @@ class StudioSheetServer:
         enable_live_runner: bool = False,
         backend: Any = None,
     ) -> None:
-        self.watch_dir = pathlib.Path(watch_dir).resolve()
-        self.watch_dir.mkdir(parents=True, exist_ok=True)
+        self.workspace_root = pathlib.Path(watch_dir).expanduser().resolve()
+        self.workspace_root.mkdir(parents=True, exist_ok=True)
+        self.watch_dir = self.workspace_root
+        self.active_project_id = "default"
+        self._legacy_default_id = ""
+        self._project_lock = threading.RLock()
+        self._last_projects_sig: tuple[int, int] | None = None
+        self._fallback_stage_root_cache: list[pathlib.Path] = []
+        self._ingested_stage_lock = threading.Lock()
+        self._ingested_stage_sigs: dict[tuple[str, str], tuple[int, int, int]] = {}
         self.web_dir = pathlib.Path(__file__).resolve().parents[1] / "web"
         self.host = host
         self.requested_port = int(port)
@@ -2031,8 +2673,10 @@ class StudioSheetServer:
         self._last_fingerprint = ""
         self._worker_lock = threading.Lock()
         self._worker_seq = 0
-        self._worker_run: dict[str, Any] = default_worker_run_state(self._count_ready_slots())
-        self._staged_target_baseline: dict[str, tuple[int, int]] = {}
+        self._run_seq = 0
+        self._worker_runs_by_project: dict[str, dict[str, Any]] = {}
+        self._staged_target_baselines: dict[str, dict[str, tuple[int, int]]] = {}
+        self._pending_manifest_reconcile: set[str] = set()
         self._live_runner_lock = threading.Lock()
         self._live_queue_lock = threading.Lock()
         self._live_queue_cond = threading.Condition(self._live_queue_lock)
@@ -2040,26 +2684,748 @@ class StudioSheetServer:
         self._live_fifo_queue: list[dict[str, Any]] = []
         self._live_runner_busy = False
         self._live_dispatcher_thread: threading.Thread | None = None
+        self._init_project_state()
+        self._worker_runs_by_project[self.active_project_id] = default_worker_run_state(
+            self._count_ready_slots(self.active_project_id)
+        )
+
+    def _projects_json_sig(self) -> tuple[int, int] | None:
+        pjson = self.workspace_root / "projects.json"
+        if not pjson.is_file():
+            return None
+        try:
+            st = pjson.stat()
+            return (int(st.st_mtime_ns), int(st.st_size))
+        except OSError:
+            return None
+
+    def _init_project_state(self) -> None:
+        with self._project_lock:
+            with projects_file_lock(self.workspace_root):
+                self.sync_projects_from_disk_locked()
+
+    def sync_projects_from_disk_locked(self) -> tuple[bool, str | None]:
+        """Resume any crash marker, reload projects.json unconditionally, and rekey 'default' memory state.
+
+        Caller must hold _project_lock and projects_file_lock(self.workspace_root).
+        """
+        if (self.workspace_root / ".migration_in_progress.json").is_file():
+            _promote_or_resume_migration_locked(self.workspace_root)
+        changed = self._apply_projects_index_from_disk_locked()
+        if self._legacy_default_id:
+            self._rekey_default_memory_state(self._legacy_default_id)
+            return changed, self._legacy_default_id
+        return changed, None
+
+    def _apply_projects_index_from_disk_locked(self) -> bool:
+        pjson = self.workspace_root / "projects.json"
+        if not pjson.is_file():
+            changed = self.active_project_id != "default" or self.watch_dir != self.workspace_root
+            self.active_project_id = "default"
+            self._legacy_default_id = ""
+            self.watch_dir = self.workspace_root
+            self._last_projects_sig = None
+            return changed
+
+        sig = self._projects_json_sig()
+        idx = _read_projects_index(self.workspace_root)
+        if idx is None:
+            return False
+        legacy = str(idx.get("legacy_default_id") or "").strip()
+        if legacy and PROJECT_ID_RE.match(legacy):
+            self._legacy_default_id = legacy
+            self._rekey_default_memory_state(legacy)
+        active_id = str(idx.get("active_project_id") or "").strip()
+        target_dir: pathlib.Path | None = None
+        if active_id and PROJECT_ID_RE.match(active_id):
+            cand = self.workspace_root / "projects" / active_id
+            if cand.is_dir():
+                target_dir = cand
+        if target_dir is None:
+            entries = [e for e in (idx.get("projects") or []) if isinstance(e, dict)]
+            entries.sort(
+                key=lambda e: (
+                    -int(e.get("updated_at") or 0),
+                    -int(e.get("created_at") or 0),
+                    str(e.get("id") or ""),
+                )
+            )
+            for entry in entries:
+                pid = str(entry.get("id") or "").strip()
+                if pid and PROJECT_ID_RE.match(pid):
+                    cand = self.workspace_root / "projects" / pid
+                    if cand.is_dir():
+                        active_id = pid
+                        target_dir = cand
+                        break
+        if target_dir is None:
+            active_id = "default"
+            target_dir = self.workspace_root
+        changed = (active_id != self.active_project_id) or (target_dir != self.watch_dir)
+        self.active_project_id = active_id
+        self.watch_dir = target_dir
+        self._last_projects_sig = sig
+        if changed:
+            self.refresh_disk_fingerprint()
+        return changed
+
+    def sync_projects_from_disk(self) -> bool:
+        """Detect out-of-band projects.json changes or crash markers and repoint active project."""
+        if (self.workspace_root / ".migration_in_progress.json").is_file():
+            with self._project_lock:
+                with projects_file_lock(self.workspace_root):
+                    changed, _legacy = self.sync_projects_from_disk_locked()
+                    return changed
+        sig = self._projects_json_sig()
+        if sig == self._last_projects_sig:
+            return False
+        with self._project_lock:
+            return self._apply_projects_index_from_disk_locked()
+
+    def is_multi_project(self) -> bool:
+        return (self.workspace_root / "projects.json").is_file()
+
+    def _resolve_project_id_and_dir(self, project_id: str | None) -> tuple[str | None, pathlib.Path | None]:
+        if project_id is None or project_id == "":
+            return self.active_project_id, self.watch_dir
+        if not is_valid_project_id(project_id):
+            return None, None
+        raw_pid = str(project_id).strip()
+        idx = _read_projects_index(self.workspace_root)
+        if idx is None:
+            if raw_pid == "default" and not self.is_multi_project():
+                return "default", self.workspace_root
+            return raw_pid, None
+        pid = raw_pid
+        if pid == "default":
+            legacy = str(idx.get("legacy_default_id") or "").strip()
+            if legacy and PROJECT_ID_RE.match(legacy):
+                pid = legacy
+        known_ids = {str(e.get("id") or "") for e in (idx.get("projects") or []) if isinstance(e, dict)}
+        if pid not in known_ids:
+            return pid, None
+        cand = self.workspace_root / "projects" / pid
+        return (pid, cand) if cand.is_dir() else (pid, None)
+
+    def _resolve_project_dir_by_id(self, project_id: str | None) -> pathlib.Path | None:
+        if project_id is None or project_id == "":
+            return self.watch_dir
+        return self._resolve_project_id_and_dir(project_id)[1]
+
+    def get_stage_base(self, create: bool = True) -> pathlib.Path:
+        return resolve_stage_base(
+            self.workspace_root,
+            create=create,
+            fallback_cache=self._fallback_stage_root_cache,
+        )
+
+    def get_project_staging_dir(self, project_id: str | None = None, create: bool = True) -> pathlib.Path:
+        pid = resolve_project_id(self.workspace_root, project_id or self.active_project_id)
+        return resolve_staging_dir(
+            self.workspace_root,
+            pid,
+            create=create,
+            fallback_cache=self._fallback_stage_root_cache,
+        )
+
+    def clear_staged_targets(self, project_id: str, targets: list[str]) -> None:
+        if not _needs_safe_staging_dir(self.workspace_root):
+            return
+        stage_base = self.get_stage_base(create=False)
+        if not stage_base.is_dir():
+            return
+        resolved_pid = resolve_project_id(self.workspace_root, project_id)
+        candidate_pids = [resolved_pid]
+        if self._legacy_default_id and resolved_pid == self._legacy_default_id:
+            candidate_pids.append("default")
+        clean_targets = [str(k).strip().upper() for k in targets if parse_cell_key(k)]
+        for sub_name in candidate_pids:
+            sdir = stage_base / sub_name
+            if not sdir.is_dir():
+                continue
+            for tk in clean_targets:
+                for ext in ("html", "svg"):
+                    fp = sdir / f"{tk}.{ext}"
+                    try:
+                        if fp.is_file() or fp.is_symlink():
+                            fp.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    with self._ingested_stage_lock:
+                        self._ingested_stage_sigs.pop((resolved_pid, f"{tk}.{ext}"), None)
+                        self._ingested_stage_sigs.pop((sub_name, f"{tk}.{ext}"), None)
+
+    def clear_project_staging(self, project_id: str) -> None:
+        if not _needs_safe_staging_dir(self.workspace_root):
+            return
+        stage_base = self.get_stage_base(create=False)
+        resolved_pid = resolve_project_id(self.workspace_root, project_id)
+        if stage_base.is_dir():
+            shutil.rmtree(stage_base / resolved_pid, ignore_errors=True)
+            if self._legacy_default_id and resolved_pid == self._legacy_default_id:
+                shutil.rmtree(stage_base / "default", ignore_errors=True)
+        with self._ingested_stage_lock:
+            for k in [k for k in self._ingested_stage_sigs if k[0] in (resolved_pid, project_id)]:
+                self._ingested_stage_sigs.pop(k, None)
+
+    def _rekey_default_memory_state(self, legacy_id: str) -> None:
+        with self._worker_lock:
+            if "default" in self._worker_runs_by_project:
+                default_wr = self._worker_runs_by_project.pop("default")
+                existing_wr = self._worker_runs_by_project.get(legacy_id)
+                if existing_wr is None or (int(existing_wr.get("seq") or 0) == 0 and int(default_wr.get("seq") or 0) > 0):
+                    self._worker_runs_by_project[legacy_id] = default_wr
+            if "default" in self._staged_target_baselines:
+                default_base = self._staged_target_baselines.pop("default")
+                self._staged_target_baselines.setdefault(legacy_id, default_base)
+            if "default" in self._pending_manifest_reconcile:
+                self._pending_manifest_reconcile.discard("default")
+                self._pending_manifest_reconcile.add(legacy_id)
+        with self._ingested_stage_lock:
+            rekeyed: dict[tuple[str, str], tuple[int, int, int]] = {}
+            for (pid, fname), sig in list(self._ingested_stage_sigs.items()):
+                rekeyed[(legacy_id if pid == "default" else pid, fname)] = sig
+            self._ingested_stage_sigs = rekeyed
+
+    def ensure_promoted_locked(self) -> tuple[dict[str, Any], str | None]:
+        """Promote flat workspace to multi-project mode (caller holds _project_lock + projects_file_lock)."""
+        if self.is_multi_project():
+            (self.workspace_root / ".migration_in_progress.json").unlink(missing_ok=True)
+            existing = _read_projects_index(self.workspace_root)
+            if existing is not None:
+                legacy = str(existing.get("legacy_default_id") or "").strip()
+                if legacy and is_valid_project_id(legacy):
+                    self._legacy_default_id = legacy
+                    self._rekey_default_memory_state(legacy)
+                return existing, None
+        data = _promote_or_resume_migration_locked(self.workspace_root)
+        legacy_id = str(data.get("legacy_default_id") or "")
+        if legacy_id:
+            self._legacy_default_id = legacy_id
+            self._rekey_default_memory_state(legacy_id)
+            self.active_project_id = legacy_id
+            self.watch_dir = self.workspace_root / "projects" / legacy_id
+        self._last_projects_sig = self._projects_json_sig()
+        return data, legacy_id or None
+
+    def _peek_worker_status(self, project_id: str) -> dict[str, Any] | None:
+        with self._worker_lock:
+            wr = self._worker_runs_by_project.get(project_id)
+            return dict(wr) if isinstance(wr, dict) else None
+
+    def _prune_orphan_empty_drafts_locked(self, data: dict[str, Any], keep_ids: set[str]) -> bool:
+        kept: list[dict[str, Any]] = []
+        pruned_any = False
+        legacy_id = str(data.get("legacy_default_id") or "")
+        for entry in data.get("projects") or []:
+            if not isinstance(entry, dict):
+                continue
+            pid = str(entry.get("id") or "")
+            if not pid or pid in keep_ids or pid == legacy_id:
+                kept.append(entry)
+                continue
+            pdir = self.workspace_root / "projects" / pid
+            wr = self._peek_worker_status(pid)
+            if not is_project_populated(pdir, wr):
+                pruned_any = True
+                shutil.rmtree(pdir, ignore_errors=True)
+                self.clear_project_staging(pid)
+                with self._worker_lock:
+                    self._worker_runs_by_project.pop(pid, None)
+                    self._staged_target_baselines.pop(pid, None)
+                    self._pending_manifest_reconcile.discard(pid)
+            else:
+                kept.append(entry)
+        if pruned_any:
+            data["projects"] = kept
+        return pruned_any
+
+    def create_new_project_locked(
+        self,
+        topic: str = "",
+        count: int | None = None,
+        artifact_type: str | None = None,
+        allow_dedup: bool = True,
+    ) -> tuple[str, pathlib.Path, str | None, bool]:
+        """Create and activate a new blank project (caller holds _project_lock + projects_file_lock)."""
+        _changed, synced_legacy = self.sync_projects_from_disk_locked()
+        clean_topic = str(topic or "").strip()
+        raw_art = str(artifact_type).strip().lower() if artifact_type is not None else ""
+        has_explicit_art = bool(raw_art)
+        clean_art = "svg" if raw_art == "svg" else "html"
+        clamped_count = max(1, min(16, int(count))) if count is not None else None
+
+        active_wr = self._peek_worker_status(self.active_project_id)
+        if allow_dedup and not is_project_populated(self.watch_dir, active_wr):
+            if clean_topic or clamped_count is not None or has_explicit_art:
+                with manifest_file_lock(self.watch_dir):
+                    manifest = _read_manifest(self.watch_dir)
+                    if clean_topic:
+                        manifest["topic"] = clean_topic
+                    if clamped_count is not None:
+                        manifest["count"] = clamped_count
+                        self.default_count = clamped_count
+                    if has_explicit_art:
+                        manifest["artifact_type"] = clean_art
+                    manifest.setdefault("status", "idle")
+                    manifest.setdefault("kept_keys", [])
+                    _atomic_write_json(self.watch_dir / "grid_manifest.json", manifest)
+                if self.is_multi_project():
+                    self.touch_project_metadata_locked(
+                        self.active_project_id,
+                        topic=clean_topic or None,
+                        artifact_type=clean_art if has_explicit_art else None,
+                        bump_updated_at=False,
+                    )
+            return self.active_project_id, self.watch_dir, synced_legacy, False
+
+        data, promoted_legacy_id = self.ensure_promoted_locked()
+        self._prune_orphan_empty_drafts_locked(data, keep_ids={self.active_project_id})
+
+        eff_count = clamped_count if clamped_count is not None else self.default_count
+        if clamped_count is not None:
+            self.default_count = clamped_count
+        new_id, new_dir = _append_new_project_locked(
+            self.workspace_root,
+            data,
+            topic=clean_topic or "New Project",
+            eff_count=eff_count,
+            clean_art=clean_art,
+        )
+        self._last_projects_sig = self._projects_json_sig()
+        self.active_project_id = new_id
+        self.watch_dir = new_dir
+        with self._worker_lock:
+            self._worker_runs_by_project.setdefault(
+                new_id,
+                default_worker_run_state(0),
+            )
+        self.refresh_disk_fingerprint()
+        return new_id, new_dir, promoted_legacy_id or synced_legacy, True
+
+    def switch_project_locked(self, raw_project_id: str) -> tuple[str, pathlib.Path]:
+        """Validate, resolve alias, and switch active project WITHOUT bumping updated_at."""
+        self.sync_projects_from_disk_locked()
+        if not is_valid_project_id(raw_project_id):
+            raise ValueError(f"Invalid project_id: {raw_project_id!r}")
+        pid = resolve_project_id(self.workspace_root, raw_project_id)
+        if not self.is_multi_project():
+            if pid == "default":
+                return "default", self.workspace_root
+            raise KeyError(f"Unknown project_id: {raw_project_id}")
+
+        data = _read_projects_index(self.workspace_root)
+        if data is None:
+            raise KeyError(f"Unknown project_id: {raw_project_id}")
+        known = {str(p.get("id") or "") for p in (data.get("projects") or []) if isinstance(p, dict)}
+        target_dir = self.workspace_root / "projects" / pid
+        if pid not in known or not target_dir.is_dir():
+            raise KeyError(f"Unknown project_id: {raw_project_id}")
+
+        if data.get("active_project_id") != pid:
+            data["active_project_id"] = pid
+            _atomic_write_json(self.workspace_root / "projects.json", data)
+            self._last_projects_sig = self._projects_json_sig()
+        changed = (self.active_project_id != pid) or (self.watch_dir != target_dir)
+        self.active_project_id = pid
+        self.watch_dir = target_dir
+        if changed:
+            self.refresh_disk_fingerprint()
+        return pid, target_dir
+
+    def touch_project_metadata_locked(
+        self,
+        project_id: str,
+        topic: str | None = None,
+        artifact_type: str | None = None,
+        bump_updated_at: bool = True,
+    ) -> None:
+        """Update projects.json metadata on content mutations (caller holds _project_lock + projects_file_lock)."""
+        if not self.is_multi_project():
+            return
+        data = _read_projects_index(self.workspace_root)
+        if data is None:
+            return
+        pid = resolve_project_id(self.workspace_root, project_id)
+        now_ms = int(time.time() * 1000)
+        changed = False
+        for entry in data.get("projects") or []:
+            if not isinstance(entry, dict) or entry.get("id") != pid:
+                continue
+            if topic is not None and str(topic).strip():
+                if entry.get("topic") != str(topic).strip():
+                    entry["topic"] = str(topic).strip()
+                    changed = True
+            if artifact_type is not None:
+                clean_art = "svg" if str(artifact_type).strip().lower() == "svg" else "html"
+                if entry.get("artifact_type") != clean_art:
+                    entry["artifact_type"] = clean_art
+                    changed = True
+            if bump_updated_at:
+                prev_upd = int(entry.get("updated_at") or 0)
+                entry["updated_at"] = max(now_ms, prev_upd)
+                changed = True
+            break
+        if changed:
+            _atomic_write_json(self.workspace_root / "projects.json", data)
+            self._last_projects_sig = self._projects_json_sig()
+
+    def list_projects_summary(self, active_state: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        """Return newest-first project summary list for state['projects'] and GET /api/projects."""
+        if not self.is_multi_project():
+            created_at, updated_at = _dir_mtime_bounds_ms(self.workspace_root)
+            manifest = _read_manifest(self.workspace_root)
+            entry = {
+                "id": "default",
+                "topic": str(manifest.get("topic") or "Parallel Design Exploration"),
+                "artifact_type": str(manifest.get("artifact_type") or "html"),
+                "created_at": created_at,
+                "updated_at": updated_at,
+            }
+            return [
+                _summarize_project_dir(
+                    self.workspace_root,
+                    entry,
+                    worker_run=self._peek_worker_status("default"),
+                    active=True,
+                    default_count=self.default_count,
+                    precomputed_state=active_state,
+                )
+            ]
+
+        idx = _read_projects_index(self.workspace_root)
+        if idx is None:
+            return []
+        active_state_pid = str(active_state.get("project_id") or "") if isinstance(active_state, dict) else ""
+        active_pid = active_state_pid or self.active_project_id
+        out: list[dict[str, Any]] = []
+        for entry in idx.get("projects") or []:
+            if not isinstance(entry, dict):
+                continue
+            pid = str(entry.get("id") or "").strip()
+            if not pid or not PROJECT_ID_RE.match(pid):
+                continue
+            pdir = self.workspace_root / "projects" / pid
+            if not pdir.is_dir():
+                continue
+            is_act = pid == active_pid
+            out.append(
+                _summarize_project_dir(
+                    pdir,
+                    entry,
+                    worker_run=self._peek_worker_status(pid),
+                    active=is_act,
+                    default_count=self.default_count,
+                    precomputed_state=active_state if is_act else None,
+                )
+            )
+        out.sort(key=lambda item: (-int(item["updated_at"]), -int(item["created_at"]), str(item["id"])))
+        return out
+
+    def _recover_staged_files_on_start(self) -> None:
+        """Ingest any newer staged files left over from a prior crash on server startup."""
+        if not _needs_safe_staging_dir(self.workspace_root):
+            return
+        stage_base = self.get_stage_base(create=False)
+        if not stage_base.is_dir():
+            return
+        for sub in list(stage_base.iterdir()):
+            try:
+                sub_st = os.lstat(sub)
+            except OSError:
+                continue
+            if stat.S_ISLNK(sub_st.st_mode) or not stat.S_ISDIR(sub_st.st_mode):
+                continue
+            raw_pid = sub.name
+            if not PROJECT_ID_RE.match(raw_pid):
+                continue
+            migrating = (self.workspace_root / ".migration_in_progress.json").is_file()
+            hint_pid = resolve_project_id(self.workspace_root, raw_pid)
+            hint_dir = self._resolve_project_dir_by_id(hint_pid)
+            if not migrating and (hint_dir is None or not hint_dir.is_dir()):
+                continue
+            for fp in list(sub.iterdir()):
+                try:
+                    st = os.lstat(fp)
+                except OSError:
+                    continue
+                if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or st.st_size <= 0:
+                    continue
+                ext_dot = fp.suffix.lower()
+                if ext_dot not in (".html", ".svg"):
+                    continue
+                parsed = parse_cell_key(fp.stem)
+                if parsed is None:
+                    continue
+                norm_key = f"{parsed[0]}{parsed[1]}"
+                ext = ext_dot.lstrip(".")
+                sig = (int(st.st_ino), int(st.st_mtime_ns), int(st.st_size))
+                with self._ingested_stage_lock:
+                    if self._ingested_stage_sigs.get((hint_pid, fp.name)) == sig:
+                        continue
+                need_read = migrating or hint_dir is None
+                if not need_read and hint_dir is not None:
+                    hint_dest = hint_dir / f"{norm_key}.{ext}"
+                    if not hint_dest.is_file():
+                        need_read = True
+                    else:
+                        try:
+                            need_read = st.st_mtime_ns > hint_dest.stat().st_mtime_ns
+                        except OSError:
+                            need_read = True
+                raw_bytes: bytes | None = None
+                if need_read:
+                    try:
+                        raw_bytes = fp.read_bytes()
+                    except OSError:
+                        continue
+                with self._project_lock:
+                    with projects_file_lock(self.workspace_root):
+                        self.sync_projects_from_disk_locked()
+                        resolved_pid = resolve_project_id(self.workspace_root, raw_pid)
+                        project_dir = self._resolve_project_dir_by_id(resolved_pid)
+                        if project_dir is None or not project_dir.is_dir():
+                            continue
+                        with self._ingested_stage_lock:
+                            if self._ingested_stage_sigs.get((resolved_pid, fp.name)) == sig:
+                                continue
+                        try:
+                            pre_st = os.lstat(fp)
+                        except OSError:
+                            continue
+                        if stat.S_ISLNK(pre_st.st_mode) or not stat.S_ISREG(pre_st.st_mode):
+                            continue
+                        if (int(pre_st.st_ino), int(pre_st.st_mtime_ns), int(pre_st.st_size)) != sig:
+                            continue
+                        dest = project_dir / f"{norm_key}.{ext}"
+                        should_ingest = not dest.is_file()
+                        if not should_ingest:
+                            try:
+                                should_ingest = st.st_mtime_ns > dest.stat().st_mtime_ns
+                            except OSError:
+                                should_ingest = True
+                        if should_ingest:
+                            try:
+                                if raw_bytes is None:
+                                    raw_bytes = fp.read_bytes()
+                                _atomic_write_bytes(dest, raw_bytes)
+                                alt_ext = "html" if ext == "svg" else "svg"
+                                alt_path = project_dir / f"{norm_key}.{alt_ext}"
+                                if alt_path.is_file():
+                                    alt_path.unlink(missing_ok=True)
+                            except OSError:
+                                continue
+                        try:
+                            st2 = os.lstat(fp)
+                            sig2 = (int(st2.st_ino), int(st2.st_mtime_ns), int(st2.st_size))
+                            if sig2 == sig:
+                                with self._ingested_stage_lock:
+                                    self._ingested_stage_sigs[(resolved_pid, fp.name)] = sig
+                        except OSError:
+                            pass
+
+    def _ingest_staged_files(self) -> list[tuple[str, str]]:
+        """Scan all per-project staging dirs and atomically copy newly finished cards into canonical dirs."""
+        if not _needs_safe_staging_dir(self.workspace_root):
+            return []
+        stage_base = self.get_stage_base(create=False)
+        if not stage_base.is_dir():
+            return []
+        ingested: list[tuple[str, str]] = []
+        now_s = time.time()
+        for sub in list(stage_base.iterdir()):
+            try:
+                sub_st = os.lstat(sub)
+            except OSError:
+                continue
+            if stat.S_ISLNK(sub_st.st_mode) or not stat.S_ISDIR(sub_st.st_mode):
+                continue
+            raw_pid = sub.name
+            if not PROJECT_ID_RE.match(raw_pid):
+                continue
+            migrating = (self.workspace_root / ".migration_in_progress.json").is_file()
+            hint_pid = resolve_project_id(self.workspace_root, raw_pid)
+            hint_dir = self._resolve_project_dir_by_id(hint_pid)
+            if not migrating and (hint_dir is None or not hint_dir.is_dir()):
+                continue
+            for fp in list(sub.iterdir()):
+                try:
+                    st = os.lstat(fp)
+                except OSError:
+                    continue
+                if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or st.st_size <= 0:
+                    continue
+                ext_dot = fp.suffix.lower()
+                if ext_dot not in (".html", ".svg"):
+                    continue
+                parsed = parse_cell_key(fp.stem)
+                if parsed is None:
+                    continue
+                norm_key = f"{parsed[0]}{parsed[1]}"
+                ext = ext_dot.lstrip(".")
+                sig = (int(st.st_ino), int(st.st_mtime_ns), int(st.st_size))
+                with self._ingested_stage_lock:
+                    if self._ingested_stage_sigs.get((hint_pid, fp.name)) == sig:
+                        continue
+                try:
+                    raw_bytes = fp.read_bytes()
+                except OSError:
+                    continue
+                low = raw_bytes.decode("utf-8", errors="replace").lower()
+                is_complete = ("</svg>" in low) if ext == "svg" else ("</html>" in low)
+                if not is_complete and (now_s - st.st_mtime) < 0.25:
+                    continue
+                ingested_pid: str | None = None
+                with self._project_lock:
+                    with projects_file_lock(self.workspace_root):
+                        self.sync_projects_from_disk_locked()
+                        resolved_pid = resolve_project_id(self.workspace_root, raw_pid)
+                        project_dir = self._resolve_project_dir_by_id(resolved_pid)
+                        if project_dir is None or not project_dir.is_dir():
+                            continue
+                        with self._ingested_stage_lock:
+                            if self._ingested_stage_sigs.get((resolved_pid, fp.name)) == sig:
+                                continue
+                        try:
+                            pre_st = os.lstat(fp)
+                        except OSError:
+                            continue
+                        if stat.S_ISLNK(pre_st.st_mode) or not stat.S_ISREG(pre_st.st_mode):
+                            continue
+                        if (int(pre_st.st_ino), int(pre_st.st_mtime_ns), int(pre_st.st_size)) != sig:
+                            continue
+                        dest = project_dir / f"{norm_key}.{ext}"
+                        try:
+                            _atomic_write_bytes(dest, raw_bytes)
+                            alt_ext = "html" if ext == "svg" else "svg"
+                            alt_path = project_dir / f"{norm_key}.{alt_ext}"
+                            if alt_path.is_file():
+                                alt_path.unlink(missing_ok=True)
+                        except OSError:
+                            continue
+                        try:
+                            st2 = os.lstat(fp)
+                            sig2 = (int(st2.st_ino), int(st2.st_mtime_ns), int(st2.st_size))
+                            if sig2 == sig:
+                                with self._ingested_stage_lock:
+                                    self._ingested_stage_sigs[(resolved_pid, fp.name)] = sig
+                        except OSError:
+                            pass
+                        ingested_pid = resolved_pid
+                if ingested_pid is not None:
+                    ingested.append((ingested_pid, norm_key))
+        return ingested
 
     @property
     def public_base_url(self) -> str:
         host_str = "127.0.0.1" if self.host == "127.0.0.1" else self.public_host
         return f"http://{host_str}:{self.port}"
 
-    def _count_ready_slots(self) -> int:
-        manifest = _read_manifest(self.watch_dir)
-        cfg_count = max(1, min(16, int(manifest.get("count") or self.default_count or 16)))
-        ready = _count_existing_ready_cells(self.watch_dir)
-        return ready if ready > 0 else cfg_count
+    def _count_ready_slots(self, project_id: str | None = None) -> int:
+        pdir = self._resolve_project_dir_by_id(project_id) if project_id else self.watch_dir
+        if pdir is None:
+            pdir = self.watch_dir
+        manifest = _read_manifest(pdir)
+        return _count_existing_ready_cells(pdir, preferred_type=manifest.get("artifact_type"))
 
-    def _check_worker_lease_locked(self, now_ms: int) -> bool:
-        phase = str(self._worker_run.get("phase") or "idle")
+    def _resolve_worker_pid(self, project_id: str | None = None) -> str:
+        if project_id is None or project_id == "":
+            return self.active_project_id
+        if not is_valid_project_id(project_id):
+            raise ValueError("Invalid project_id")
+        resolved = resolve_project_id(self.workspace_root, project_id)
+        if self._resolve_project_dir_by_id(resolved) is None:
+            raise KeyError("Unknown project")
+        return resolved
+
+    def _reconcile_expired_manifest(self, project_id: str) -> None:
+        """Clear stale manifest status='running' after a worker lease expires (call outside _worker_lock)."""
+        mig_marker = self.workspace_root / ".migration_in_progress.json"
+        for _ in range(5):
+            if mig_marker.is_file():
+                time.sleep(0.005)
+                continue
+            resolved_pid, pdir = self._resolve_project_id_and_dir(project_id)
+            if resolved_pid is None:
+                with self._worker_lock:
+                    self._pending_manifest_reconcile.discard(project_id)
+                return
+            if pdir is None or not pdir.is_dir():
+                if resolve_project_id(self.workspace_root, project_id) == project_id and not mig_marker.is_file():
+                    with self._worker_lock:
+                        self._pending_manifest_reconcile.discard(project_id)
+                    return
+                time.sleep(0.005)
+                continue
+            manifest_path = pdir / "grid_manifest.json"
+            if not manifest_path.is_file():
+                cur_pid, cur_dir = self._resolve_project_id_and_dir(project_id)
+                if mig_marker.is_file() or cur_pid != resolved_pid or cur_dir != pdir:
+                    time.sleep(0.005)
+                    continue
+                with self._worker_lock:
+                    self._pending_manifest_reconcile.discard(project_id)
+                    self._pending_manifest_reconcile.discard(resolved_pid)
+                return
+            retry = False
+            with manifest_file_lock(pdir):
+                cur_pid, cur_dir = self._resolve_project_id_and_dir(project_id)
+                if mig_marker.is_file() or cur_pid != resolved_pid or cur_dir != pdir:
+                    retry = True
+                else:
+                    with self._worker_lock:
+                        cur_wr = self._worker_runs_by_project.get(resolved_pid)
+                        if cur_wr is None and resolved_pid != project_id:
+                            cur_wr = self._worker_runs_by_project.get(project_id)
+                        cur_phase = str((cur_wr or {}).get("phase") or "idle")
+                        if cur_phase in ("planning", "working"):
+                            self._pending_manifest_reconcile.discard(project_id)
+                            self._pending_manifest_reconcile.discard(resolved_pid)
+                            return
+                    if not manifest_path.is_file():
+                        post_pid, post_dir = self._resolve_project_id_and_dir(project_id)
+                        if mig_marker.is_file() or post_pid != resolved_pid or post_dir != pdir:
+                            retry = True
+                    else:
+                        manifest = _read_manifest(pdir)
+                        if manifest and str(manifest.get("status") or "").strip().lower() == "running":
+                            ready_cnt = _count_existing_ready_cells(pdir, preferred_type=manifest.get("artifact_type"))
+                            manifest["status"] = "ready" if ready_cnt > 0 else "idle"
+                            post_pid, post_dir = self._resolve_project_id_and_dir(project_id)
+                            if mig_marker.is_file() or post_pid != resolved_pid or post_dir != pdir:
+                                retry = True
+                            else:
+                                _atomic_write_json(manifest_path, manifest)
+                        else:
+                            post_pid, post_dir = self._resolve_project_id_and_dir(project_id)
+                            if mig_marker.is_file() or post_pid != resolved_pid or post_dir != pdir:
+                                retry = True
+                    if not retry:
+                        with self._worker_lock:
+                            self._pending_manifest_reconcile.discard(project_id)
+                            self._pending_manifest_reconcile.discard(resolved_pid)
+                        return
+            if retry:
+                time.sleep(0.005)
+                continue
+            return
+
+    def _get_worker_run_locked(self, pid: str) -> dict[str, Any]:
+        wr = self._worker_runs_by_project.get(pid)
+        if wr is None:
+            wr = default_worker_run_state(self._count_ready_slots(pid))
+            self._worker_runs_by_project[pid] = wr
+        return wr
+
+    def _check_worker_lease_locked(self, pid: str, now_ms: int) -> str | None:
+        wr = self._get_worker_run_locked(pid)
+        phase = str(wr.get("phase") or "idle")
         if phase not in ("planning", "working"):
-            return False
-        deadline = int(self._worker_run.get("lease_deadline_ms") or 0)
+            return None
+        deadline = int(wr.get("lease_deadline_ms") or 0)
         expired = bool(deadline > 0 and now_ms >= deadline)
-        rpid = self._worker_run.get("runner_pid")
-        pid_grace = int(self._worker_run.get("_pid_grace_ms") or 0)
+        rpid = wr.get("runner_pid")
+        pid_grace = int(wr.get("_pid_grace_ms") or 0)
         if not expired and isinstance(rpid, int) and rpid > 0 and now_ms >= pid_grace:
             try:
                 os.kill(rpid, 0)
@@ -2068,254 +3434,316 @@ class StudioSheetServer:
             except OSError:
                 pass
         if not expired:
-            return False
+            return None
 
         self._worker_seq += 1
-        if self._worker_run.get("_awaiting_runner"):
+        self._pending_manifest_reconcile.add(pid)
+        if wr.get("_awaiting_runner"):
             fresh = default_worker_run_state(
-                self._count_ready_slots(),
-                self._worker_run.get("backend_label") or DEFAULT_BACKEND_LABEL,
-                kept_keys=list(self._worker_run.get("kept_keys") or []),
+                self._count_ready_slots(pid),
+                wr.get("backend_label") or DEFAULT_BACKEND_LABEL,
+                kept_keys=list(wr.get("kept_keys") or []),
             )
             fresh["seq"] = self._worker_seq
-            fresh["last_run"] = self._worker_run.get("last_run")
+            fresh["last_run"] = wr.get("last_run")
             fresh["server_now_ms"] = now_ms
-            self._worker_run = fresh
-            return True
+            self._worker_runs_by_project[pid] = fresh
+            return pid
 
-        self._worker_run["seq"] = self._worker_seq
-        self._worker_run["phase"] = "error"
-        self._worker_run["lease_deadline_ms"] = 0
+        wr["seq"] = self._worker_seq
+        wr["phase"] = "error"
+        wr["lease_deadline_ms"] = 0
         updated_workers: list[dict[str, Any]] = []
-        for w in self._worker_run.get("workers") or []:
+        for w in wr.get("workers") or []:
             wc = dict(w)
             if str(wc.get("status") or "").upper() in ("QUEUED", "STREAMING", "WORKING", ""):
                 wc["status"] = "ERROR"
                 wc["step"] = "Interrupted"
                 wc["ended_ms"] = now_ms
             updated_workers.append(wc)
-        self._worker_run["workers"] = updated_workers
-        orch = dict(self._worker_run.get("orchestrator") or {})
+        wr["workers"] = updated_workers
+        orch = dict(wr.get("orchestrator") or {})
         orch["status"] = "ERROR"
         orch["ended_ms"] = now_ms
         orch["message"] = "Runner interrupted · worker lease expired"
-        self._worker_run["orchestrator"] = orch
-        self._worker_run["server_now_ms"] = now_ms
-        self._worker_run["last_run"] = {
-            "run_id": self._worker_run.get("run_id") or "",
+        wr["orchestrator"] = orch
+        wr["server_now_ms"] = now_ms
+        wr["last_run"] = {
+            "run_id": wr.get("run_id") or "",
             "phase": "error",
-            "targets": list(self._worker_run.get("targets") or []),
-            "kept_keys": list(self._worker_run.get("kept_keys") or []),
+            "targets": list(wr.get("targets") or []),
+            "kept_keys": list(wr.get("kept_keys") or []),
             "orchestrator": dict(orch),
             "workers": [dict(x) for x in updated_workers],
         }
-        return True
+        return pid
 
-    def _snapshot_worker_locked(self, now_ms: int) -> dict[str, Any]:
-        if self._worker_run.get("phase") == "idle":
-            cnt = self._count_ready_slots()
-            lbl = _sanitize_copy(self._worker_run.get("backend_label") or DEFAULT_BACKEND_LABEL)
+    def _snapshot_worker_locked(self, pid: str, now_ms: int) -> dict[str, Any]:
+        wr = self._get_worker_run_locked(pid)
+        if wr.get("phase") == "idle":
+            cnt = self._count_ready_slots(pid)
+            lbl = _sanitize_copy(wr.get("backend_label") or DEFAULT_BACKEND_LABEL)
             unit_word = "variation" if cnt == 1 else "variations"
-            self._worker_run["ready_count"] = cnt
-            orch = dict(self._worker_run.get("orchestrator") or {})
+            wr["ready_count"] = cnt
+            orch = dict(wr.get("orchestrator") or {})
             orch["label"] = lbl
             orch["status"] = "IDLE"
-            orch["message"] = f"Idle · {lbl} ({cnt} {unit_word} ready)"
-            self._worker_run["orchestrator"] = orch
-        snap = {k: v for k, v in self._worker_run.items() if not k.startswith("_")}
-        snap["orchestrator"] = dict(self._worker_run.get("orchestrator") or {})
-        snap["workers"] = [dict(w) for w in (self._worker_run.get("workers") or [])]
-        snap["targets"] = list(self._worker_run.get("targets") or [])
-        snap["kept_keys"] = list(self._worker_run.get("kept_keys") or [])
+            orch["message"] = (
+                "Empty · ready to start"
+                if cnt == 0
+                else f"Idle · {lbl} ({cnt} {unit_word} ready)"
+            )
+            wr["orchestrator"] = orch
+        snap = {k: v for k, v in wr.items() if not k.startswith("_")}
+        snap["project_id"] = pid
+        snap["orchestrator"] = dict(wr.get("orchestrator") or {})
+        snap["workers"] = [dict(w) for w in (wr.get("workers") or [])]
+        snap["targets"] = list(wr.get("targets") or [])
+        snap["kept_keys"] = list(wr.get("kept_keys") or [])
         snap["server_now_ms"] = now_ms
         return snap
 
-    def current_worker_status(self) -> dict[str, Any]:
+    def current_worker_status(self, project_id: str | None = None, broadcast: bool = True) -> dict[str, Any]:
+        target_pid = self._resolve_worker_pid(project_id)
         now_ms = int(time.time() * 1000)
-        expired = False
         with self._worker_lock:
-            expired = self._check_worker_lease_locked(now_ms)
-            snap = self._snapshot_worker_locked(now_ms)
-        if expired:
+            expired_pid = self._check_worker_lease_locked(target_pid, now_ms)
+            needs_reconcile = bool(expired_pid) or (target_pid in self._pending_manifest_reconcile)
+            snap = self._snapshot_worker_locked(target_pid, now_ms)
+        if needs_reconcile:
+            self._reconcile_expired_manifest(target_pid)
+        if broadcast and expired_pid and target_pid == self.active_project_id:
             self._broadcast_workers(snap)
         return snap
 
-    def apply_worker_event(self, payload: dict[str, Any]) -> dict[str, Any]:
-        now_ms = int(time.time() * 1000)
+    def _apply_worker_event_locked(
+        self,
+        target_pid: str,
+        payload: dict[str, Any],
+        now_ms: int,
+    ) -> dict[str, Any]:
         raw_phase = str(payload.get("phase") or "idle").strip().lower()
         phase = raw_phase if raw_phase in VALID_WORKER_PHASES else "idle"
 
-        with self._worker_lock:
-            self._worker_seq += 1
-            prev = self._worker_run
-            orch_in = payload.get("orchestrator") if isinstance(payload.get("orchestrator"), dict) else {}
-            backend_label = _sanitize_copy(
-                payload.get("backend_label")
-                or orch_in.get("label")
-                or prev.get("backend_label")
-                or DEFAULT_BACKEND_LABEL
+        self._worker_seq += 1
+        prev = self._get_worker_run_locked(target_pid)
+        orch_in = payload.get("orchestrator") if isinstance(payload.get("orchestrator"), dict) else {}
+        backend_label = _sanitize_copy(
+            payload.get("backend_label")
+            or orch_in.get("label")
+            or prev.get("backend_label")
+            or DEFAULT_BACKEND_LABEL
+        )
+        ready_cnt = self._count_ready_slots(target_pid)
+
+        if phase == "idle":
+            kept_in = payload.get("kept_keys")
+            fresh = default_worker_run_state(
+                ready_cnt,
+                backend_label,
+                kept_keys=list(kept_in) if isinstance(kept_in, list) else [],
             )
-            ready_cnt = self._count_ready_slots()
+            fresh["seq"] = self._worker_seq
+            fresh["last_run"] = prev.get("last_run")
+            fresh["server_now_ms"] = now_ms
+            self._worker_runs_by_project[target_pid] = fresh
+            return self._snapshot_worker_locked(target_pid, now_ms)
 
-            if phase == "idle":
-                kept_in = payload.get("kept_keys")
-                fresh = default_worker_run_state(
-                    ready_cnt,
-                    backend_label,
-                    kept_keys=list(kept_in) if isinstance(kept_in, list) else [],
-                )
-                fresh["seq"] = self._worker_seq
-                fresh["last_run"] = prev.get("last_run")
-                fresh["server_now_ms"] = now_ms
-                self._worker_run = fresh
-                snap = self._snapshot_worker_locked(now_ms)
+        prev_phase = str(prev.get("phase") or "idle")
+        prev_run_id = str(prev.get("run_id") or "")
+        explicit_run_id = _sanitize_copy(payload.get("run_id") or "")
+        if phase in ("planning", "working"):
+            self._pending_manifest_reconcile.discard(target_pid)
+            if explicit_run_id:
+                if explicit_run_id == prev_run_id and prev_phase in ("done", "error"):
+                    self._run_seq += 1
+                    run_id = f"{explicit_run_id}-{self._run_seq}"
+                else:
+                    if explicit_run_id != prev_run_id:
+                        self._run_seq += 1
+                    run_id = explicit_run_id
+            elif prev_run_id and prev_phase in ("planning", "working", "waiting"):
+                run_id = prev_run_id
             else:
-                run_id = _sanitize_copy(payload.get("run_id") or prev.get("run_id") or f"run-{now_ms}")
-                same_run = bool(run_id and run_id == prev.get("run_id"))
-                raw_targets = payload.get("targets") if isinstance(payload.get("targets"), list) else (prev.get("targets") if same_run else [])
-                targets: list[str] = []
-                for item in raw_targets or []:
-                    tk = str(item or "").strip().upper()
-                    if tk and tk not in targets:
-                        targets.append(tk)
+                self._run_seq += 1
+                run_id = f"run-{now_ms}-{self._run_seq}"
+        elif explicit_run_id:
+            run_id = explicit_run_id
+        elif prev_run_id:
+            run_id = prev_run_id
+        else:
+            self._run_seq += 1
+            run_id = f"run-{now_ms}-{self._run_seq}"
+        same_run = bool(run_id and run_id == prev_run_id)
+        raw_targets = payload.get("targets") if isinstance(payload.get("targets"), list) else (prev.get("targets") if same_run else [])
+        targets: list[str] = []
+        for item in raw_targets or []:
+            tk = str(item or "").strip().upper()
+            if tk and tk not in targets:
+                targets.append(tk)
 
-                if isinstance(payload.get("kept_keys"), list):
-                    kept_keys: list[str] = []
-                    for item in payload.get("kept_keys") or []:
-                        kk = str(item or "").strip().upper()
-                        if CELL_KEY_RE.match(kk) and kk not in kept_keys:
-                            kept_keys.append(kk)
-                elif same_run:
-                    kept_keys = list(prev.get("kept_keys") or [])
-                else:
-                    kept_keys = []
+        if isinstance(payload.get("kept_keys"), list):
+            kept_keys: list[str] = []
+            for item in payload.get("kept_keys") or []:
+                kk = str(item or "").strip().upper()
+                if CELL_KEY_RE.match(kk) and kk not in kept_keys:
+                    kept_keys.append(kk)
+        elif same_run:
+            kept_keys = list(prev.get("kept_keys") or [])
+        else:
+            kept_keys = []
 
-                kept_set = set(kept_keys)
-                targets = [t for t in targets if t not in kept_set]
+        kept_set = set(kept_keys)
+        targets = [t for t in targets if t not in kept_set]
 
-                prev_orch = prev.get("orchestrator") if isinstance(prev.get("orchestrator"), dict) else {}
-                started_ms = int(
-                    orch_in.get("started_ms")
-                    or (prev_orch.get("started_ms") if same_run else 0)
-                    or now_ms
-                )
-                ended_ms = int(
-                    orch_in.get("ended_ms")
-                    or (now_ms if phase in ("done", "error") else 0)
-                )
+        prev_orch = prev.get("orchestrator") if isinstance(prev.get("orchestrator"), dict) else {}
+        started_ms = int(
+            orch_in.get("started_ms")
+            or (prev_orch.get("started_ms") if same_run else 0)
+            or now_ms
+        )
+        ended_ms = int(
+            orch_in.get("ended_ms")
+            or (now_ms if phase in ("done", "error") else 0)
+        )
 
-                workers_out: list[dict[str, Any]] = []
-                if isinstance(payload.get("workers"), list):
-                    for w_item in payload["workers"]:
-                        if not isinstance(w_item, dict):
-                            continue
-                        wk = str(w_item.get("key") or "").strip().upper()
-                        if not wk or wk in kept_set:
-                            continue
-                        workers_out.append(
-                            {
-                                "key": wk,
-                                "name": _sanitize_copy(w_item.get("name") or ""),
-                                "status": _sanitize_copy(str(w_item.get("status") or "QUEUED").upper()),
-                                "step": _sanitize_copy(w_item.get("step") or ""),
-                                "started_ms": int(w_item.get("started_ms") or started_ms),
-                                "ended_ms": int(w_item.get("ended_ms") or 0),
-                            }
-                        )
-                elif same_run:
-                    workers_out = [dict(w) for w in (prev.get("workers") or []) if w.get("key") not in kept_set]
-
-                tag_preview = ", ".join(f"@{k}" for k in targets[:4])
-                if len(targets) > 4:
-                    tag_preview += f" +{len(targets) - 4}"
-                target_noun = f"{len(targets)} card" if len(targets) == 1 else f"{len(targets)} cards"
-                target_clause = f"{target_noun} ({tag_preview})" if tag_preview else target_noun
-
-                explicit_msg = _sanitize_copy(orch_in.get("message") or "").strip()
-                if explicit_msg:
-                    orch_msg = explicit_msg
-                elif phase == "planning":
-                    orch_msg = f"Gemini Planner: planning updates for {tag_preview or 'grid'}"
-                elif phase == "working":
-                    orch_msg = f"Updating {target_clause}"
-                elif phase == "done":
-                    dur_s = max(0.1, (ended_ms - started_ms) / 1000.0)
-                    orch_msg = f"Done · Updated {target_clause} in {dur_s:.1f}s"
-                elif phase == "error":
-                    orch_msg = "Runner interrupted · inspect worker status"
-                else:
-                    orch_msg = f"Waiting · {backend_label}"
-
-                status_map = {
-                    "planning": "WORKING",
-                    "working": "WORKING",
-                    "waiting": "WAITING",
-                    "done": "DONE",
-                    "error": "ERROR",
-                }
-                orch_status = _sanitize_copy(str(orch_in.get("status") or status_map.get(phase, "WORKING")).upper())
-
-                awaiting_runner = bool(payload.get("awaiting_runner"))
-                default_ttl = 120000 if awaiting_runner else 30000
-                lease_ttl_ms = max(40, int(payload.get("lease_ttl_ms") or (prev.get("lease_ttl_ms") if same_run else default_ttl) or default_ttl))
-                raw_pid = payload.get("runner_pid") if "runner_pid" in payload else (prev.get("runner_pid") if same_run else None)
-                runner_pid = int(raw_pid) if isinstance(raw_pid, int) and raw_pid > 0 else None
-                with self._live_queue_lock:
-                    q_cnt = len(self._live_now_queue) + len(self._live_fifo_queue)
-                if "queued_count" in payload:
-                    q_cnt = max(0, int(payload.get("queued_count") or 0))
-
-                orch_obj = {
-                    "label": backend_label,
-                    "status": orch_status,
-                    "message": orch_msg,
-                    "started_ms": started_ms,
-                    "ended_ms": ended_ms,
-                }
-                next_state: dict[str, Any] = {
-                    "seq": self._worker_seq,
-                    "run_id": run_id,
-                    "phase": phase,
-                    "mode": str(payload.get("mode") or (prev.get("mode") if same_run else "") or ""),
-                    "backend_label": backend_label,
-                    "ready_count": ready_cnt,
-                    "targets": targets,
-                    "kept_keys": kept_keys,
-                    "runner_pid": runner_pid if phase in ("planning", "working") else None,
-                    "lease_ttl_ms": lease_ttl_ms,
-                    "lease_deadline_ms": (now_ms + lease_ttl_ms) if phase in ("planning", "working") else 0,
-                    "_pid_grace_ms": (now_ms + min(lease_ttl_ms, 900)) if runner_pid else 0,
-                    "_awaiting_runner": awaiting_runner if phase in ("planning", "working") else False,
-                    "staged_handoff": bool(payload.get("staged_handoff")) if phase in ("planning", "working") else False,
-                    "queued_count": q_cnt,
-                    "server_now_ms": now_ms,
-                    "orchestrator": orch_obj,
-                    "workers": workers_out,
-                    "last_run": prev.get("last_run"),
-                }
-                if phase in ("done", "error"):
-                    next_state["last_run"] = {
-                        "run_id": run_id,
-                        "phase": phase,
-                        "targets": list(targets),
-                        "kept_keys": list(kept_keys),
-                        "orchestrator": dict(orch_obj),
-                        "workers": [dict(w) for w in workers_out],
+        workers_out: list[dict[str, Any]] = []
+        if isinstance(payload.get("workers"), list):
+            for w_item in payload["workers"]:
+                if not isinstance(w_item, dict):
+                    continue
+                wk = str(w_item.get("key") or "").strip().upper()
+                if not wk or wk in kept_set:
+                    continue
+                workers_out.append(
+                    {
+                        "key": wk,
+                        "name": _sanitize_copy(w_item.get("name") or ""),
+                        "status": _sanitize_copy(str(w_item.get("status") or "QUEUED").upper()),
+                        "step": _sanitize_copy(w_item.get("step") or ""),
+                        "started_ms": int(w_item.get("started_ms") or started_ms),
+                        "ended_ms": int(w_item.get("ended_ms") or 0),
                     }
-                self._worker_run = next_state
-                snap = self._snapshot_worker_locked(now_ms)
+                )
+        elif same_run:
+            workers_out = [dict(w) for w in (prev.get("workers") or []) if w.get("key") not in kept_set]
 
-        self._broadcast_workers(snap)
-        return snap
+        tag_preview = ", ".join(f"@{k}" for k in targets[:4])
+        if len(targets) > 4:
+            tag_preview += f" +{len(targets) - 4}"
+        target_noun = f"{len(targets)} card" if len(targets) == 1 else f"{len(targets)} cards"
+        target_clause = f"{target_noun} ({tag_preview})" if tag_preview else target_noun
 
-    def mark_worker_cell_done(self, cell_key: str, step: str = "Ready") -> dict[str, Any]:
-        """Mark a single staged worker DONE and transition to phase=done once all targets finish."""
-        ck = str(cell_key or "").strip().upper()
+        explicit_msg = _sanitize_copy(orch_in.get("message") or "").strip()
+        if explicit_msg:
+            orch_msg = explicit_msg
+        elif phase == "planning":
+            orch_msg = f"Gemini Planner: planning updates for {tag_preview or 'grid'}"
+        elif phase == "working":
+            orch_msg = f"Updating {target_clause}"
+        elif phase == "done":
+            dur_s = max(0.1, (ended_ms - started_ms) / 1000.0)
+            orch_msg = f"Done · Updated {target_clause} in {dur_s:.1f}s"
+        elif phase == "error":
+            orch_msg = "Runner interrupted · inspect worker status"
+        else:
+            orch_msg = f"Waiting · {backend_label}"
+
+        status_map = {
+            "planning": "WORKING",
+            "working": "WORKING",
+            "waiting": "WAITING",
+            "done": "DONE",
+            "error": "ERROR",
+        }
+        orch_status = _sanitize_copy(str(orch_in.get("status") or status_map.get(phase, "WORKING")).upper())
+
+        awaiting_runner = bool(payload.get("awaiting_runner"))
+        default_ttl = 120000 if awaiting_runner else 30000
+        lease_ttl_ms = max(40, int(payload.get("lease_ttl_ms") or (prev.get("lease_ttl_ms") if same_run else default_ttl) or default_ttl))
+        raw_pid = payload.get("runner_pid") if "runner_pid" in payload else (prev.get("runner_pid") if same_run else None)
+        runner_pid = int(raw_pid) if isinstance(raw_pid, int) and raw_pid > 0 else None
+        with self._live_queue_lock:
+            q_cnt = len(self._live_now_queue) + len(self._live_fifo_queue)
+        if "queued_count" in payload:
+            q_cnt = max(0, int(payload.get("queued_count") or 0))
+
+        orch_obj = {
+            "label": backend_label,
+            "status": orch_status,
+            "message": orch_msg,
+            "started_ms": started_ms,
+            "ended_ms": ended_ms,
+        }
+        next_state: dict[str, Any] = {
+            "seq": self._worker_seq,
+            "run_id": run_id,
+            "phase": phase,
+            "mode": str(payload.get("mode") or (prev.get("mode") if same_run else "") or ""),
+            "backend_label": backend_label,
+            "ready_count": ready_cnt,
+            "targets": targets,
+            "kept_keys": kept_keys,
+            "runner_pid": runner_pid if phase in ("planning", "working") else None,
+            "lease_ttl_ms": lease_ttl_ms,
+            "lease_deadline_ms": (now_ms + lease_ttl_ms) if phase in ("planning", "working") else 0,
+            "_pid_grace_ms": (now_ms + min(lease_ttl_ms, 900)) if runner_pid else 0,
+            "_awaiting_runner": awaiting_runner if phase in ("planning", "working") else False,
+            "staged_handoff": bool(payload.get("staged_handoff")) if phase in ("planning", "working") else False,
+            "queued_count": q_cnt,
+            "server_now_ms": now_ms,
+            "orchestrator": orch_obj,
+            "workers": workers_out,
+            "last_run": prev.get("last_run"),
+        }
+        if phase in ("done", "error"):
+            next_state["last_run"] = {
+                "run_id": run_id,
+                "phase": phase,
+                "targets": list(targets),
+                "kept_keys": list(kept_keys),
+                "orchestrator": dict(orch_obj),
+                "workers": [dict(w) for w in workers_out],
+            }
+        self._worker_runs_by_project[target_pid] = next_state
+        return self._snapshot_worker_locked(target_pid, now_ms)
+
+    def apply_worker_event(
+        self,
+        payload: dict[str, Any],
+        project_id: str | None = None,
+        broadcast: bool = True,
+    ) -> dict[str, Any]:
+        target_pid = self._resolve_worker_pid(project_id or payload.get("project_id"))
         now_ms = int(time.time() * 1000)
         with self._worker_lock:
-            workers = [dict(w) for w in (self._worker_run.get("workers") or [])]
+            snap = self._apply_worker_event_locked(target_pid, payload, now_ms)
+        if broadcast and target_pid == self.active_project_id:
+            self._broadcast_workers(snap)
+        return snap
+
+    def mark_worker_cell_done(
+        self,
+        cell_key: str,
+        step: str = "Ready",
+        project_id: str | None = None,
+        broadcast: bool = True,
+        expected_run_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Mark a single staged worker DONE and transition to phase=done once all targets finish."""
+        target_pid = self._resolve_worker_pid(project_id)
+        ck = str(cell_key or "").strip().upper()
+        now_ms = int(time.time() * 1000)
+        should_broadcast = False
+        with self._worker_lock:
+            wr = self._get_worker_run_locked(target_pid)
+            if expected_run_id is not None and str(wr.get("run_id") or "") != str(expected_run_id):
+                snap = self._snapshot_worker_locked(target_pid, now_ms)
+                snap["matched"] = False
+                return snap
+            workers = [dict(w) for w in (wr.get("workers") or [])]
             if not workers:
-                return self._snapshot_worker_locked(now_ms)
+                return self._snapshot_worker_locked(target_pid, now_ms)
             updated = False
             for w in workers:
                 if w.get("key") == ck:
@@ -2324,10 +3752,10 @@ class StudioSheetServer:
                     w["ended_ms"] = now_ms
                     updated = True
             if not updated:
-                return self._snapshot_worker_locked(now_ms)
+                return self._snapshot_worker_locked(target_pid, now_ms)
             all_done = all(str(w.get("status") or "").upper() in ("DONE", "ERROR") for w in workers)
-            phase = "done" if all_done else str(self._worker_run.get("phase") or "working")
-            orch = dict(self._worker_run.get("orchestrator") or {})
+            phase = "done" if all_done else str(wr.get("phase") or "working")
+            orch = dict(wr.get("orchestrator") or {})
             if all_done:
                 started_ms = int(orch.get("started_ms") or now_ms)
                 dur_s = max(0.1, (now_ms - started_ms) / 1000.0)
@@ -2335,32 +3763,73 @@ class StudioSheetServer:
                 orch["ended_ms"] = now_ms
                 orch["message"] = f"Done · Updated {len(workers)} card{'s' if len(workers) != 1 else ''} in {dur_s:.1f}s"
             payload = {
-                "run_id": self._worker_run.get("run_id") or f"run-{now_ms}",
+                "run_id": wr.get("run_id") or f"run-{now_ms}",
                 "phase": phase,
-                "mode": self._worker_run.get("mode") or "",
-                "backend_label": self._worker_run.get("backend_label") or DEFAULT_BACKEND_LABEL,
-                "targets": list(self._worker_run.get("targets") or []),
-                "kept_keys": list(self._worker_run.get("kept_keys") or []),
+                "mode": wr.get("mode") or "",
+                "backend_label": wr.get("backend_label") or DEFAULT_BACKEND_LABEL,
+                "targets": list(wr.get("targets") or []),
+                "kept_keys": list(wr.get("kept_keys") or []),
                 "orchestrator": orch,
                 "workers": workers,
-                "awaiting_runner": not all_done and bool(self._worker_run.get("_awaiting_runner")),
+                "awaiting_runner": not all_done and bool(wr.get("_awaiting_runner")),
             }
-        return self.apply_worker_event(payload)
+            snap = self._apply_worker_event_locked(target_pid, payload, now_ms)
+            should_broadcast = broadcast and target_pid == self.active_project_id
+        if should_broadcast:
+            self._broadcast_workers(snap)
+        return snap
 
-    def current_state(self) -> dict[str, Any]:
+    def _build_state_for_dir(
+        self,
+        pid: str,
+        target_dir: pathlib.Path,
+        *,
+        is_active: bool,
+        broadcast: bool = True,
+        captured_state_version: int | None = None,
+    ) -> dict[str, Any]:
+        worker_snap = self.current_worker_status(project_id=pid, broadcast=broadcast)
         st = scan_workspace_state(
-            self.watch_dir,
+            target_dir,
             default_count=self.default_count,
             public_base_url=self.public_base_url,
             cell_ports=self.cell_ports,
+            project_id=pid,
         )
-        st["worker_run"] = self.current_worker_status()
+        st["project_id"] = pid
+        st["state_version"] = self.state_version if captured_state_version is None else captured_state_version
+        st["server_now_ms"] = int(time.time() * 1000)
+        st["worker_run"] = worker_snap
+        st["projects"] = self.list_projects_summary(active_state=st if is_active else None)
         return st
 
-    def _compute_disk_fingerprint(self) -> str:
+    def current_state(self, project_id: str | None = None) -> dict[str, Any]:
+        self.sync_projects_from_disk()
+        with self._project_lock:
+            if project_id is not None:
+                if not is_valid_project_id(project_id):
+                    raise ValueError(f"Invalid project_id: {project_id!r}")
+                pid, target_dir = self._resolve_project_id_and_dir(project_id)
+                if pid is None or target_dir is None:
+                    raise KeyError(f"Unknown project_id: {project_id}")
+            else:
+                pid = self.active_project_id
+                target_dir = self.watch_dir
+            is_active = pid == self.active_project_id
+            captured_version = self.state_version
+        return self._build_state_for_dir(
+            pid,
+            target_dir,
+            is_active=is_active,
+            broadcast=True,
+            captured_state_version=captured_version,
+        )
+
+    def _compute_disk_fingerprint(self, target_dir: pathlib.Path | None = None) -> str:
+        scan_dir = target_dir if target_dir is not None else self.watch_dir
         parts: list[str] = []
         try:
-            for entry in sorted(self.watch_dir.iterdir(), key=lambda p: p.name):
+            for entry in sorted(scan_dir.iterdir(), key=lambda p: p.name):
                 if entry.name.startswith("."):
                     continue
                 try:
@@ -2408,7 +3877,10 @@ class StudioSheetServer:
 
     def _broadcast_state(self) -> None:
         self.notify_state_change()
-        payload = json.dumps(self.current_state(), ensure_ascii=False)
+        state = self.current_state()
+        if state.get("project_id") != self.active_project_id:
+            return
+        payload = json.dumps(state, ensure_ascii=False)
         with self._sse_lock:
             dead: list[queue.Queue[tuple[str, str]]] = []
             for client_q in self._sse_clients:
@@ -2442,67 +3914,271 @@ class StudioSheetServer:
                 if dq in self._sse_clients:
                     self._sse_clients.remove(dq)
 
+    def _mark_manifest_ready(
+        self,
+        project_dir: pathlib.Path,
+        project_id: str | None = None,
+        expected_run_id: str | None = None,
+    ) -> None:
+        if project_id is None:
+            manifest_path = project_dir / "grid_manifest.json"
+            if not manifest_path.is_file():
+                return
+            with manifest_file_lock(project_dir):
+                manifest = _read_manifest(project_dir)
+                if manifest and manifest.get("status") != "ready":
+                    manifest["status"] = "ready"
+                    _atomic_write_json(manifest_path, manifest)
+            return
+        mig_marker = self.workspace_root / ".migration_in_progress.json"
+        for _ in range(5):
+            if mig_marker.is_file():
+                time.sleep(0.005)
+                continue
+            resolved_pid, pdir = self._resolve_project_id_and_dir(project_id)
+            if resolved_pid is None:
+                return
+            if pdir is None or not pdir.is_dir():
+                if resolve_project_id(self.workspace_root, project_id) == project_id and not mig_marker.is_file():
+                    return
+                time.sleep(0.005)
+                continue
+            manifest_path = pdir / "grid_manifest.json"
+            if not manifest_path.is_file():
+                cur_pid, cur_dir = self._resolve_project_id_and_dir(project_id)
+                if mig_marker.is_file() or cur_pid != resolved_pid or cur_dir != pdir:
+                    time.sleep(0.005)
+                    continue
+                return
+            retry = False
+            with manifest_file_lock(pdir):
+                cur_pid, cur_dir = self._resolve_project_id_and_dir(project_id)
+                if mig_marker.is_file() or cur_pid != resolved_pid or cur_dir != pdir:
+                    retry = True
+                else:
+                    with self._worker_lock:
+                        cur_wr = self._worker_runs_by_project.get(resolved_pid)
+                        if cur_wr is None and resolved_pid != project_id:
+                            cur_wr = self._worker_runs_by_project.get(project_id)
+                        has_wr = isinstance(cur_wr, dict)
+                        cur_phase = str(cur_wr.get("phase") or "") if has_wr else ""
+                        cur_run_id = str(cur_wr.get("run_id") or "") if has_wr else ""
+                    if not has_wr:
+                        post_pid, post_dir = self._resolve_project_id_and_dir(project_id)
+                        if mig_marker.is_file() or post_pid != resolved_pid or post_dir != pdir:
+                            retry = True
+                        else:
+                            return
+                    elif cur_phase != "done":
+                        return
+                    elif expected_run_id is not None and cur_run_id != expected_run_id:
+                        return
+                    elif not manifest_path.is_file():
+                        post_pid, post_dir = self._resolve_project_id_and_dir(project_id)
+                        if mig_marker.is_file() or post_pid != resolved_pid or post_dir != pdir:
+                            retry = True
+                        else:
+                            return
+                    else:
+                        manifest = _read_manifest(pdir)
+                        post_pid, post_dir = self._resolve_project_id_and_dir(project_id)
+                        if mig_marker.is_file() or post_pid != resolved_pid or post_dir != pdir:
+                            retry = True
+                        else:
+                            if manifest and manifest.get("status") != "ready":
+                                manifest["status"] = "ready"
+                                _atomic_write_json(manifest_path, manifest)
+                            return
+            if retry:
+                time.sleep(0.005)
+                continue
+            return
+
+    def _complete_worker_cells(
+        self,
+        pid: str,
+        cell_keys: list[str],
+        expected_run_id: str | None = None,
+    ) -> tuple[dict[str, Any] | None, bool]:
+        """Mark completed worker cells done silently and mark manifest ready before caller broadcasts."""
+        if not cell_keys:
+            return None, False
+        prev_wr = self._peek_worker_status(pid)
+        prev_seq = int((prev_wr or {}).get("seq") or 0)
+        last_snap: dict[str, Any] | None = None
+        for ck in cell_keys:
+            snap = self.mark_worker_cell_done(
+                ck,
+                step="Ready",
+                project_id=pid,
+                broadcast=False,
+                expected_run_id=expected_run_id,
+            )
+            if snap.get("matched") is False:
+                return None, False
+            last_snap = snap
+        if last_snap is None:
+            return None, False
+        if last_snap.get("phase") == "done":
+            ready_run_id = expected_run_id if expected_run_id is not None else str(last_snap.get("run_id") or "")
+            pdir = self._resolve_project_dir_by_id(pid)
+            if pdir is not None:
+                self._mark_manifest_ready(pdir, project_id=pid, expected_run_id=ready_run_id)
+        updated = int(last_snap.get("seq") or 0) != prev_seq
+        return last_snap, updated
+
     def _watch_loop(self) -> None:
         while not self._stop_event.is_set():
-            fp = self._compute_disk_fingerprint()
+            projects_changed = self.sync_projects_from_disk()
+            with self._worker_lock:
+                pre_ingest_run_ids = {
+                    pid: str(run.get("run_id") or "")
+                    for pid, run in self._worker_runs_by_project.items()
+                    if isinstance(run, dict) and run.get("run_id")
+                }
+            ingested = self._ingest_staged_files()
+            inactive_changed = False
+            active_worker_changed = False
+            active_worker_snap: dict[str, Any] | None = None
+
+            ingested_by_pid: dict[str, list[str]] = {}
+            for pid, ck in ingested:
+                ingested_by_pid.setdefault(pid, []).append(ck)
+            for pid, keys in ingested_by_pid.items():
+                expected_rid = pre_ingest_run_ids.get(pid)
+                if expected_rid is None and pid == self._legacy_default_id:
+                    expected_rid = pre_ingest_run_ids.get("default")
+                if expected_rid is None:
+                    if pid != self.active_project_id:
+                        inactive_changed = True
+                    continue
+                try:
+                    snap, updated = self._complete_worker_cells(pid, keys, expected_run_id=expected_rid)
+                except (ValueError, KeyError):
+                    continue
+                if updated:
+                    if pid == self.active_project_id and snap is not None:
+                        active_worker_snap = snap
+                        active_worker_changed = True
+                    else:
+                        inactive_changed = True
+
+            with self._project_lock:
+                active_pid = self.active_project_id
+                active_dir = self.watch_dir
+            fp = self._compute_disk_fingerprint(active_dir)
             changed = False
             with self._fingerprint_lock:
                 if fp != self._last_fingerprint:
                     self._last_fingerprint = fp
                     changed = True
             if changed:
+                active_manifest = _read_manifest(active_dir)
+                pref_type = active_manifest.get("artifact_type")
                 if (
-                    _count_existing_ready_cells(self.watch_dir) == 0
-                    and _read_manifest(self.watch_dir) == {}
+                    _count_existing_ready_cells(active_dir, preferred_type=pref_type) == 0
+                    and active_manifest == {}
                 ):
                     reset_snap: dict[str, Any] | None = None
                     with self._live_queue_lock:
                         live_busy = self._live_runner_busy
                     with self._worker_lock:
-                        cur_phase = str(self._worker_run.get("phase") or "idle")
+                        wr = self._get_worker_run_locked(active_pid)
+                        cur_phase = str(wr.get("phase") or "idle")
                         if cur_phase != "idle" and (not live_busy or cur_phase in ("done", "error", "waiting")):
                             self._worker_seq += 1
                             fresh = default_worker_run_state(
-                                self._count_ready_slots(),
-                                self._worker_run.get("backend_label") or DEFAULT_BACKEND_LABEL,
+                                self._count_ready_slots(active_pid),
+                                wr.get("backend_label") or DEFAULT_BACKEND_LABEL,
                             )
                             fresh["seq"] = self._worker_seq
                             fresh["last_run"] = None
-                            self._worker_run = fresh
-                            reset_snap = self._snapshot_worker_locked(int(time.time() * 1000))
+                            self._worker_runs_by_project[active_pid] = fresh
+                            reset_snap = self._snapshot_worker_locked(active_pid, int(time.time() * 1000))
                     if reset_snap is not None:
                         self._broadcast_workers(reset_snap)
-                else:
-                    completed_keys: list[str] = []
-                    with self._worker_lock:
-                        awaiting = bool(self._worker_run.get("_awaiting_runner"))
-                        cur_phase = str(self._worker_run.get("phase") or "idle")
-                        if awaiting and cur_phase in ("working", "waiting", "planning"):
-                            for w in self._worker_run.get("workers") or []:
-                                wk = str(w.get("key") or "").upper()
-                                st_label = str(w.get("status") or "").upper()
-                                if not wk or st_label in ("DONE", "ERROR"):
-                                    continue
-                                base = self._staged_target_baseline.get(wk)
-                                kind, src_p = _locate_cell_source(self.watch_dir, wk)
-                                if kind != "missing" and src_p is not None and src_p.is_file():
-                                    try:
-                                        fstat = src_p.stat()
-                                        sig = (int(fstat.st_mtime_ns), int(fstat.st_size))
-                                        if fstat.st_size > 0 and (base is None or sig != base):
-                                            completed_keys.append(wk)
-                                    except OSError:
-                                        pass
-                    for ck in completed_keys:
-                        self.mark_worker_cell_done(ck, step="Ready")
-                self._broadcast_state()
-            now_ms = int(time.time() * 1000)
-            expired_snap: dict[str, Any] | None = None
+
+            # Scan all active-run projects unconditionally so direct writes in inactive
+            # (non-staged) project dirs or files racing with refresh_disk_fingerprint() complete.
+            pending_runs: list[tuple[str, str, list[str], dict[str, tuple[int, int]]]] = []
             with self._worker_lock:
-                if self._check_worker_lease_locked(now_ms):
-                    expired_snap = self._snapshot_worker_locked(now_ms)
-            if expired_snap is not None:
-                self._broadcast_workers(expired_snap)
+                for pid, wr in list(self._worker_runs_by_project.items()):
+                    if not isinstance(wr, dict):
+                        continue
+                    cur_phase = str(wr.get("phase") or "idle")
+                    if not wr.get("_awaiting_runner") or cur_phase not in ("working", "waiting", "planning"):
+                        continue
+                    pending_keys = [
+                        str(w.get("key") or "").upper()
+                        for w in (wr.get("workers") or [])
+                        if str(w.get("key") or "").strip()
+                        and str(w.get("status") or "").upper() not in ("DONE", "ERROR")
+                    ]
+                    if pending_keys:
+                        pending_runs.append(
+                            (
+                                pid,
+                                str(wr.get("run_id") or ""),
+                                pending_keys,
+                                dict(self._staged_target_baselines.get(pid) or {}),
+                            )
+                        )
+
+            for pid, run_id, pending_keys, baseline_map in pending_runs:
+                pdir = self._resolve_project_dir_by_id(pid)
+                if pdir is None or not pdir.is_dir():
+                    continue
+                pref_type = _read_manifest(pdir).get("artifact_type")
+                completed_keys: list[str] = []
+                for wk in pending_keys:
+                    base = baseline_map.get(wk)
+                    kind, src_p = _locate_cell_source(pdir, wk, preferred_type=pref_type)
+                    if kind != "missing" and src_p is not None and src_p.is_file():
+                        try:
+                            fstat = src_p.stat()
+                            sig = (int(fstat.st_mtime_ns), int(fstat.st_size))
+                            if fstat.st_size > 0 and (base is None or sig != base):
+                                completed_keys.append(wk)
+                        except OSError:
+                            pass
+                if not completed_keys:
+                    continue
+                try:
+                    snap, updated = self._complete_worker_cells(pid, completed_keys, expected_run_id=run_id)
+                except (ValueError, KeyError):
+                    continue
+                if updated:
+                    if pid == self.active_project_id and snap is not None:
+                        active_worker_snap = snap
+                        active_worker_changed = True
+                    else:
+                        inactive_changed = True
+
+            now_ms = int(time.time() * 1000)
+            expired_pids: list[str] = []
+            expired_active_snap: dict[str, Any] | None = None
+            with self._worker_lock:
+                for pid in list(self._worker_runs_by_project.keys()):
+                    exp_pid = self._check_worker_lease_locked(pid, now_ms)
+                    if exp_pid:
+                        expired_pids.append(exp_pid)
+                        if exp_pid == self.active_project_id:
+                            expired_active_snap = self._snapshot_worker_locked(exp_pid, now_ms)
+                        else:
+                            inactive_changed = True
+            for exp_pid in expired_pids:
+                self._reconcile_expired_manifest(exp_pid)
+
+            if projects_changed:
+                self._broadcast_state()
+                self._broadcast_workers(self.current_worker_status(broadcast=False))
+            else:
+                final_worker_snap = expired_active_snap if expired_active_snap is not None else active_worker_snap
+                if final_worker_snap is not None:
+                    self._broadcast_workers(final_worker_snap)
+                if changed or inactive_changed or active_worker_changed or expired_active_snap is not None:
+                    self._broadcast_state()
+
             self._stop_event.wait(self.poll_interval)
 
     def resolve_reply_plan(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -2523,16 +4199,21 @@ class StudioSheetServer:
         phase: str = "working",
         backend_label: str = DEFAULT_BACKEND_LABEL,
         staged_handoff: bool = False,
+        project_id: str | None = None,
+        broadcast: bool = True,
     ) -> dict[str, Any] | None:
         """Stage targeted worker spinners and kept badges immediately."""
+        target_pid = self._resolve_worker_pid(project_id)
+        target_dir = self._resolve_project_dir_by_id(target_pid) or self.watch_dir
         clean_keep = [k for k in (kept_keys or []) if CELL_KEY_RE.match(str(k).upper())]
         keep_set = set(clean_keep)
         clean_targets = [t for t in (targets or []) if t not in keep_set]
         if not clean_targets:
             return None
+        pref_type = _read_manifest(target_dir).get("artifact_type")
         baseline: dict[str, tuple[int, int]] = {}
         for tk in clean_targets:
-            kind, src_p = _locate_cell_source(self.watch_dir, tk)
+            kind, src_p = _locate_cell_source(target_dir, tk, preferred_type=pref_type)
             if kind != "missing" and src_p is not None and src_p.is_file():
                 try:
                     fst = src_p.stat()
@@ -2540,7 +4221,9 @@ class StudioSheetServer:
                 except OSError:
                     pass
         with self._worker_lock:
-            self._staged_target_baseline = baseline
+            self._staged_target_baselines[target_pid] = baseline
+            self._run_seq += 1
+            reply_run_seq = self._run_seq
         now_ms = int(time.time() * 1000)
         tag_str = ", ".join(f"@{k}" for k in clean_targets[:4])
         if len(clean_targets) > 4:
@@ -2554,7 +4237,7 @@ class StudioSheetServer:
                 message = f"Regenerating {target_noun} ({tag_str})"
         return self.apply_worker_event(
             {
-                "run_id": f"reply-{now_ms}",
+                "run_id": f"reply-{now_ms}-{reply_run_seq}",
                 "phase": phase,
                 "mode": mode,
                 "backend_label": backend_label,
@@ -2577,17 +4260,22 @@ class StudioSheetServer:
                     }
                     for k in clean_targets
                 ],
-            }
+            },
+            project_id=target_pid,
+            broadcast=broadcast,
         )
 
-    def _set_queued_count(self, count: int) -> None:
+    def _set_queued_count(self, count: int, project_id: str | None = None) -> None:
+        target_pid = self._resolve_worker_pid(project_id)
         now_ms = int(time.time() * 1000)
         with self._worker_lock:
             self._worker_seq += 1
-            self._worker_run["seq"] = self._worker_seq
-            self._worker_run["queued_count"] = max(0, int(count))
-            snap = self._snapshot_worker_locked(now_ms)
-        self._broadcast_workers(snap)
+            wr = self._get_worker_run_locked(target_pid)
+            wr["seq"] = self._worker_seq
+            wr["queued_count"] = max(0, int(count))
+            snap = self._snapshot_worker_locked(target_pid, now_ms)
+        if target_pid == self.active_project_id:
+            self._broadcast_workers(snap)
 
     def _ensure_live_dispatcher_locked(self) -> None:
         if self._live_dispatcher_thread is not None and self._live_dispatcher_thread.is_alive():
@@ -2597,10 +4285,12 @@ class StudioSheetServer:
 
     def _execute_live_job_locked(self, job: dict[str, Any], rem_queued: int) -> None:
         run_id = job["run_id"]
+        job_pid = str(job.get("project_id") or self.active_project_id)
+        job_dir = pathlib.Path(job.get("project_dir") or self.watch_dir)
         init_ev = dict(job["initial_event"])
         init_ev["queued_count"] = rem_queued
         try:
-            self.apply_worker_event(init_ev)
+            self.apply_worker_event(init_ev, project_id=job_pid)
         finally:
             job["started_event"].set()
 
@@ -2612,7 +4302,7 @@ class StudioSheetServer:
             if kind in ("generate", "regenerate_all", "branch_all"):
                 run_grid_mod.run_design_grid(
                     topic=job["topic"],
-                    out_dir=self.watch_dir,
+                    out_dir=job_dir,
                     count=len(job.get("slots") or job["targets"]),
                     gen=int(job.get("target_gen") or 1),
                     worker_model=worker_id,
@@ -2625,7 +4315,7 @@ class StudioSheetServer:
                 )
             elif kind == "keep_and_regenerate":
                 run_grid_mod.regenerate_around_keepers(
-                    out_dir=self.watch_dir,
+                    out_dir=job_dir,
                     keep_keys=job["keep_keys"],
                     target_keys=job["targets"],
                     instruction=job["instruction"],
@@ -2640,7 +4330,7 @@ class StudioSheetServer:
                 )
             else:
                 run_grid_mod.revise_cells_batch(
-                    out_dir=self.watch_dir,
+                    out_dir=job_dir,
                     cell_keys=job["targets"],
                     instruction=job["instruction"],
                     run_id=run_id,
@@ -2662,7 +4352,8 @@ class StudioSheetServer:
                         "status": "ERROR",
                         "message": f"Runner interrupted · {err_note or 'run failed'}",
                     },
-                }
+                },
+                project_id=job_pid,
             )
 
     def _live_dispatcher_loop(self) -> None:
@@ -2709,7 +4400,7 @@ class StudioSheetServer:
             self._live_queue_cond.notify_all()
 
         if not was_idle:
-            self._set_queued_count(q_cnt)
+            self._set_queued_count(q_cnt, project_id=job.get("project_id"))
             return
         job["started_event"].wait(timeout=1.0)
 
@@ -2724,6 +4415,7 @@ class StudioSheetServer:
         parent_gen: int | None = None,
         slots: list[str] | None = None,
         keep_keys: list[str] | None = None,
+        project_id: str | None = None,
     ) -> None:
         """Enqueue serialized live grid generation, branch, or full regeneration."""
         clean_topic = str(topic or "").strip()
@@ -2731,6 +4423,8 @@ class StudioSheetServer:
             return
         if targets is not None and len(targets) == 0:
             return
+        target_pid = self._resolve_worker_pid(project_id)
+        target_dir = self._resolve_project_dir_by_id(target_pid) or self.watch_dir
         clean_targets = list(targets if targets is not None else [f"{target_gen}{ALL_LETTERS[i]}" for i in range(self.default_count)])
         clean_keep = [k for k in (keep_keys or []) if parse_cell_key(k)]
         now_ms = int(time.time() * 1000)
@@ -2740,6 +4434,8 @@ class StudioSheetServer:
         job = {
             "kind": kind,
             "run_id": run_id,
+            "project_id": target_pid,
+            "project_dir": str(target_dir),
             "topic": clean_topic,
             "targets": clean_targets,
             "target_gen": target_gen,
@@ -2779,6 +4475,7 @@ class StudioSheetServer:
         target_gen: int | None = None,
         slots: list[str] | None = None,
         parent_gen: int | None = None,
+        project_id: str | None = None,
     ) -> None:
         """Enqueue serialized live regeneration around kept cards."""
         clean_keep = [k for k in keep_keys if CELL_KEY_RE.match(k)]
@@ -2786,6 +4483,8 @@ class StudioSheetServer:
         clean_targets = [t for t in targets if t not in keep_set]
         if not clean_targets or not instruction.strip():
             return
+        target_pid = self._resolve_worker_pid(project_id)
+        target_dir = self._resolve_project_dir_by_id(target_pid) or self.watch_dir
         now_ms = int(time.time() * 1000)
         run_id = f"live-keep-{now_ms}"
         keep_str = ", ".join(f"@{k}" for k in clean_keep[:4])
@@ -2794,6 +4493,8 @@ class StudioSheetServer:
         job = {
             "kind": "keep_and_regenerate",
             "run_id": run_id,
+            "project_id": target_pid,
+            "project_dir": str(target_dir),
             "keep_keys": clean_keep,
             "targets": clean_targets,
             "target_gen": target_gen,
@@ -2830,10 +4531,13 @@ class StudioSheetServer:
         model: str = "",
         attachments: list[dict[str, Any]] | None = None,
         dispatch_mode: str = "now",
+        project_id: str | None = None,
     ) -> None:
         """Enqueue serialized live batch revision thread for targeted cells."""
         if not targets or not instruction.strip():
             return
+        target_pid = self._resolve_worker_pid(project_id)
+        target_dir = self._resolve_project_dir_by_id(target_pid) or self.watch_dir
         now_ms = int(time.time() * 1000)
         run_id = f"live-{now_ms}"
         tag_str = ", ".join(f"@{k}" for k in targets[:4])
@@ -2843,6 +4547,8 @@ class StudioSheetServer:
         job = {
             "kind": "revise",
             "run_id": run_id,
+            "project_id": target_pid,
+            "project_dir": str(target_dir),
             "targets": list(targets),
             "keep_keys": [],
             "instruction": instruction,
@@ -2874,8 +4580,8 @@ class StudioSheetServer:
         self._enqueue_live_job(job)
 
     def _write_server_dotfile(self) -> None:
-        dot_path = self.watch_dir / ".grid_server.json"
-        tmp_path = self.watch_dir / f".grid_server.{os.getpid()}.tmp"
+        dot_path = self.workspace_root / ".grid_server.json"
+        tmp_path = self.workspace_root / f".grid_server.{os.getpid()}.tmp"
         data = {
             "port": self.port,
             "pid": os.getpid(),
@@ -2883,12 +4589,12 @@ class StudioSheetServer:
         }
         try:
             tmp_path.write_text(json.dumps(data), encoding="utf-8")
-            tmp_path.replace(dot_path)
+            _replace_with_retry(tmp_path, dot_path)
         except OSError:
             pass
 
     def _remove_server_dotfile(self) -> None:
-        dot_path = self.watch_dir / ".grid_server.json"
+        dot_path = self.workspace_root / ".grid_server.json"
         try:
             if dot_path.is_file():
                 meta = json.loads(dot_path.read_text(encoding="utf-8"))
@@ -2969,6 +4675,19 @@ class StudioSheetServer:
                 if route == "/api/state":
                     self._send_json(200, outer.current_state(), head_only=head_only)
                     return
+                if route == "/api/projects":
+                    outer.sync_projects_from_disk()
+                    self._send_json(
+                        200,
+                        {
+                            "active_project_id": outer.active_project_id,
+                            "projects": outer.list_projects_summary(),
+                            "state_version": outer.state_version,
+                            "server_now_ms": int(time.time() * 1000),
+                        },
+                        head_only=head_only,
+                    )
+                    return
                 if route == "/api/models":
                     self._send_json(
                         200,
@@ -3018,8 +4737,11 @@ class StudioSheetServer:
                     if "/" not in rest:
                         key = rest.upper()
                         if CELL_KEY_RE.match(key):
+                            loc = f"/sites/{key}/"
+                            if parsed.query:
+                                loc = f"{loc}?{parsed.query}"
                             self.send_response(302)
-                            self.send_header("Location", f"/sites/{key}/")
+                            self.send_header("Location", loc)
                             self.end_headers()
                             return
                         self._send_bytes(404, "text/plain; charset=utf-8", b"Not found")
@@ -3029,15 +4751,68 @@ class StudioSheetServer:
                     if not CELL_KEY_RE.match(key):
                         self._send_bytes(404, "text/plain; charset=utf-8", b"Invalid cell key")
                         return
-                    status, ctype, body = render_cell_response(outer.watch_dir, key, sub)
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    p_vals = qs.get("p") or []
+                    raw_p = str(p_vals[0]) if p_vals else ""
+                    if raw_p:
+                        if not is_valid_project_id(raw_p):
+                            self._send_bytes(400, "text/plain; charset=utf-8", b"Invalid project id", head_only=head_only)
+                            return
+                        outer.sync_projects_from_disk()
+                        target_dir = outer._resolve_project_dir_by_id(raw_p)
+                        if target_dir is None or not target_dir.is_dir():
+                            self._send_bytes(404, "text/plain; charset=utf-8", b"Project not found", head_only=head_only)
+                            return
+                    else:
+                        target_dir = outer.watch_dir
+                    status, ctype, body = render_cell_response(target_dir, key, sub)
                     self._send_bytes(status, ctype, body, head_only=head_only)
                     return
 
                 self._send_bytes(404, "text/plain; charset=utf-8", b"Route not found", head_only=head_only)
 
+            def _handle_create_project(self, payload: dict[str, Any]) -> None:
+                topic_in = str(payload.get("topic") or "").strip()
+                raw_cnt = payload.get("count")
+                cnt_in: int | None = None
+                if raw_cnt is not None and not (isinstance(raw_cnt, str) and raw_cnt.strip() == ""):
+                    if isinstance(raw_cnt, (bool, float)):
+                        self._send_json(400, {"ok": False, "error": "Invalid count"})
+                        return
+                    try:
+                        cnt_in = int(raw_cnt)
+                    except (TypeError, ValueError):
+                        self._send_json(400, {"ok": False, "error": "Invalid count"})
+                        return
+                raw_art = payload.get("artifact_type")
+                art_in: str | None = (
+                    str(raw_art).strip()
+                    if raw_art is not None and str(raw_art).strip() != ""
+                    else None
+                )
+                with outer._project_lock:
+                    with projects_file_lock(outer.workspace_root):
+                        outer.sync_projects_from_disk_locked()
+                        pid, pdir, _legacy, _created = outer.create_new_project_locked(
+                            topic=topic_in,
+                            count=cnt_in,
+                            artifact_type=art_in,
+                            allow_dedup=True,
+                        )
+                        outer.notify_state_change()
+                        state = outer._build_state_for_dir(
+                            pid,
+                            pdir,
+                            is_active=(pid == outer.active_project_id),
+                            broadcast=False,
+                        )
+                outer._broadcast_state()
+                outer._broadcast_workers(outer.current_worker_status(broadcast=False))
+                self._send_json(200, {"ok": True, "project_id": state["project_id"], "state": state})
+
             def do_POST(self) -> None:
                 parsed = urllib.parse.urlsplit(self.path)
-                if parsed.path not in ("/api/reply", "/api/worker_event"):
+                if parsed.path not in ("/api/reply", "/api/worker_event", "/api/projects", "/api/projects/switch"):
                     self._send_json(404, {"ok": False, "error": "Unknown endpoint"})
                     return
                 length = int(self.headers.get("Content-Length") or 0)
@@ -3050,22 +4825,202 @@ class StudioSheetServer:
                     self._send_json(400, {"ok": False, "error": "Invalid JSON body"})
                     return
 
+                if parsed.path == "/api/projects":
+                    self._handle_create_project(payload)
+                    return
+
+                if parsed.path == "/api/projects/switch":
+                    action = str(payload.get("action") or "").strip().lower()
+                    if action in ("new", "create"):
+                        self._handle_create_project(payload)
+                        return
+                    raw_pid = payload.get("project_id")
+                    if not is_valid_project_id(raw_pid):
+                        self._send_json(400, {"ok": False, "error": "Invalid project_id"})
+                        return
+                    sw_err: tuple[int, str] | None = None
+                    state: dict[str, Any] = {}
+                    with outer._project_lock:
+                        with projects_file_lock(outer.workspace_root):
+                            outer.sync_projects_from_disk_locked()
+                            try:
+                                pid, pdir = outer.switch_project_locked(raw_pid)
+                            except ValueError as exc:
+                                sw_err = (400, str(exc))
+                            except KeyError as exc:
+                                sw_err = (404, str(exc.args[0]) if exc.args else str(exc))
+                            else:
+                                outer.notify_state_change()
+                                state = outer._build_state_for_dir(
+                                    pid,
+                                    pdir,
+                                    is_active=(pid == outer.active_project_id),
+                                    broadcast=False,
+                                )
+                    if sw_err is not None:
+                        self._send_json(sw_err[0], {"ok": False, "error": sw_err[1]})
+                        return
+                    outer._broadcast_state()
+                    outer._broadcast_workers(outer.current_worker_status(broadcast=False))
+                    self._send_json(200, {"ok": True, "project_id": state["project_id"], "state": state})
+                    return
+
                 if parsed.path == "/api/worker_event":
-                    snap = outer.apply_worker_event(payload)
+                    raw_ev_pid = payload.get("project_id")
+                    resolved_ev_pid: str | None = None
+                    if raw_ev_pid is not None and raw_ev_pid != "":
+                        if not is_valid_project_id(raw_ev_pid):
+                            self._send_json(400, {"ok": False, "error": "Invalid project_id"})
+                            return
+                        outer.sync_projects_from_disk()
+                        resolved_ev_pid, ev_dir = outer._resolve_project_id_and_dir(raw_ev_pid)
+                        if resolved_ev_pid is None or ev_dir is None:
+                            self._send_json(404, {"ok": False, "error": "Unknown project"})
+                            return
+                    try:
+                        resolved_ev_pid = outer._resolve_worker_pid(resolved_ev_pid)
+                    except ValueError:
+                        self._send_json(400, {"ok": False, "error": "Invalid project_id"})
+                        return
+                    except KeyError:
+                        self._send_json(404, {"ok": False, "error": "Unknown project"})
+                        return
+                    try:
+                        snap = outer.apply_worker_event(payload, project_id=resolved_ev_pid)
+                    except ValueError:
+                        self._send_json(400, {"ok": False, "error": "Invalid worker event payload"})
+                        return
+                    except KeyError:
+                        self._send_json(404, {"ok": False, "error": "Unknown project"})
+                        return
                     self._send_json(200, {"ok": True, "status": snap})
                     return
 
-                pre_state = outer.current_state()
-                plan = resolve_reply_plan(payload, pre_state, default_count=outer.default_count)
-                plan_mode = plan["mode"]
-                if plan_mode == "blocked":
+                raw_reply_pid = payload.get("project_id")
+                has_reply_pid = raw_reply_pid is not None and raw_reply_pid != ""
+                if has_reply_pid and not is_valid_project_id(raw_reply_pid):
+                    self._send_json(400, {"ok": False, "error": "Invalid project_id"})
+                    return
+
+                has_live_runner = False
+                if outer.enable_live_runner:
+                    run_grid_mod = _import_run_grid()
+                    has_live_runner = (outer._backend is not None) or run_grid_mod.has_live_runner_configured()
+                staged_worker_snap: dict[str, Any] | None = None
+                did_stage_waiting = False
+                was_active = False
+                reply_err: tuple[int, str] | None = None
+                blocked_plan: dict[str, Any] | None = None
+                target_pid = ""
+                plan: dict[str, Any] = {}
+                plan_mode = ""
+                result: dict[str, Any] = {}
+                with outer._project_lock:
+                    with projects_file_lock(outer.workspace_root):
+                        outer.sync_projects_from_disk_locked()
+                        if has_reply_pid:
+                            try:
+                                target_pid, target_dir = outer.switch_project_locked(raw_reply_pid)
+                            except ValueError as exc:
+                                reply_err = (400, str(exc))
+                                target_dir = outer.watch_dir
+                            except KeyError as exc:
+                                reply_err = (404, str(exc.args[0]) if exc.args else str(exc))
+                                target_dir = outer.watch_dir
+                        else:
+                            target_pid = outer.active_project_id
+                            target_dir = outer.watch_dir
+
+                        if reply_err is None:
+                            pre_state = outer._build_state_for_dir(
+                                target_pid,
+                                target_dir,
+                                is_active=(target_pid == outer.active_project_id),
+                                broadcast=False,
+                            )
+                            plan = resolve_reply_plan(payload, pre_state, default_count=outer.default_count)
+                            plan_mode = plan["mode"]
+                            if plan_mode == "blocked":
+                                blocked_plan = plan
+                            else:
+                                dispatch_payload = dict(payload)
+                                if dispatch_payload.get("gen") is None or str(dispatch_payload.get("gen")).strip() == "":
+                                    dispatch_payload["gen"] = int(pre_state.get("max_gen") or 1)
+                                if plan_mode in ("keep_and_regenerate", "branch_all") and plan.get("parent_gen") is not None:
+                                    dispatch_payload.setdefault("parent_gen", plan.get("parent_gen"))
+
+                                result = dispatch_reply(
+                                    watch_dir=target_dir,
+                                    payload=dispatch_payload,
+                                    conversation_id="" if outer.enable_live_runner else outer.conversation_id,
+                                    standalone=True if outer.enable_live_runner else outer.standalone,
+                                )
+                                if result.get("ok"):
+                                    targets = plan["targets"]
+                                    kept_keys = plan["keep"]
+                                    target_gen = plan["target_gen"]
+                                    plan_slots = list(plan.get("slots") or [])
+                                    parent_gen = plan.get("parent_gen")
+                                    msg_txt = str(payload.get("message") or payload.get("formatted") or result.get("formatted") or "").strip()
+
+                                    should_update_manifest = (
+                                        plan_mode in ("keep_and_regenerate", "branch_all", "regenerate_all")
+                                        and bool(plan_slots)
+                                        and target_gen is not None
+                                    )
+                                    stage_wait_msg = ""
+                                    if outer.enable_live_runner and not has_live_runner:
+                                        did_stage_waiting = True
+                                        stage_wait_msg = "Queued for Antigravity · export GEMINI_API_KEY for direct browser runs"
+                                    elif (not outer.enable_live_runner) and targets and msg_txt:
+                                        did_stage_waiting = True
+                                        stage_wait_msg = (
+                                            f"Gen {target_gen} · Queued keeping {', '.join('@' + k for k in kept_keys[:3])}"
+                                            if kept_keys
+                                            else f"Queued for Antigravity · {len(targets)} card{'s' if len(targets) != 1 else ''}"
+                                        )
+                                    if should_update_manifest or did_stage_waiting:
+                                        manifest_path = target_dir / "grid_manifest.json"
+                                        with manifest_file_lock(target_dir):
+                                            if should_update_manifest:
+                                                manifest = _read_manifest(target_dir)
+                                                manifest["kept_keys"] = list(kept_keys)
+                                                ensure_generation_record(
+                                                    manifest,
+                                                    gen_num=int(target_gen),
+                                                    slots=plan_slots,
+                                                    kept_keys=kept_keys,
+                                                    target_keys=targets,
+                                                    parent_gen=parent_gen,
+                                                    instruction=msg_txt,
+                                                    base_count=int(manifest.get("count") or outer.default_count or len(plan_slots)),
+                                                )
+                                                _atomic_write_json(manifest_path, manifest)
+                                            if did_stage_waiting:
+                                                staged_worker_snap = outer.stage_reply_workers(
+                                                    targets=targets,
+                                                    kept_keys=kept_keys,
+                                                    mode=plan_mode,
+                                                    phase="waiting",
+                                                    message=stage_wait_msg,
+                                                    project_id=target_pid,
+                                                    broadcast=False,
+                                                )
+
+                                    outer.touch_project_metadata_locked(target_pid, bump_updated_at=True)
+                                    was_active = target_pid == outer.active_project_id
+
+                if reply_err is not None:
+                    self._send_json(reply_err[0], {"ok": False, "error": reply_err[1]})
+                    return
+                if blocked_plan is not None:
                     self._send_json(
                         200,
                         {
                             "ok": True,
                             "dispatched": False,
                             "mode": "blocked",
-                            "plan": plan,
+                            "plan": blocked_plan,
                             "targets": [],
                             "kept_keys": [],
                             "slots": [],
@@ -3074,18 +5029,6 @@ class StudioSheetServer:
                     )
                     return
 
-                dispatch_payload = dict(payload)
-                if dispatch_payload.get("gen") is None or str(dispatch_payload.get("gen")).strip() == "":
-                    dispatch_payload["gen"] = int(pre_state.get("max_gen") or 1)
-                if plan_mode in ("keep_and_regenerate", "branch_all") and plan.get("parent_gen") is not None:
-                    dispatch_payload.setdefault("parent_gen", plan.get("parent_gen"))
-
-                result = dispatch_reply(
-                    watch_dir=outer.watch_dir,
-                    payload=dispatch_payload,
-                    conversation_id="" if outer.enable_live_runner else outer.conversation_id,
-                    standalone=True if outer.enable_live_runner else outer.standalone,
-                )
                 if result.get("ok"):
                     targets = plan["targets"]
                     kept_keys = plan["keep"]
@@ -3093,23 +5036,7 @@ class StudioSheetServer:
                     plan_slots = list(plan.get("slots") or [])
                     parent_gen = plan.get("parent_gen")
                     msg_txt = str(payload.get("message") or payload.get("formatted") or result.get("formatted") or "").strip()
-
-                    if plan_mode in ("keep_and_regenerate", "branch_all", "regenerate_all") and plan_slots and target_gen is not None:
-                        manifest_path = outer.watch_dir / "grid_manifest.json"
-                        with manifest_file_lock(outer.watch_dir):
-                            manifest = _read_manifest(outer.watch_dir)
-                            manifest["kept_keys"] = list(kept_keys)
-                            ensure_generation_record(
-                                manifest,
-                                gen_num=int(target_gen),
-                                slots=plan_slots,
-                                kept_keys=kept_keys,
-                                target_keys=targets,
-                                parent_gen=parent_gen,
-                                instruction=msg_txt,
-                                base_count=int(manifest.get("count") or outer.default_count or len(plan_slots)),
-                            )
-                            _atomic_write_json(manifest_path, manifest)
+                    result["project_id"] = target_pid
 
                     result["plan"] = plan
                     result["targets"] = targets
@@ -3118,23 +5045,14 @@ class StudioSheetServer:
                     result["generation"] = target_gen
 
                     if outer.enable_live_runner:
-                        run_grid_mod = _import_run_grid()
-                        has_runner = (outer._backend is not None) or run_grid_mod.has_live_runner_configured()
                         chosen_model = str(result.get("model") or payload.get("model") or DEFAULT_DOCK_MODEL)
                         dispatch_mode = str(result.get("dispatch_mode") or "now")
                         saved_atts = result.get("attachments") or []
 
-                        if not has_runner:
-                            wait_snap = outer.stage_reply_workers(
-                                targets=targets,
-                                kept_keys=kept_keys,
-                                mode=plan_mode,
-                                phase="waiting",
-                                message="Queued for Antigravity · export GEMINI_API_KEY for direct browser runs",
-                            )
+                        if not has_live_runner:
                             result["dispatched"] = False
                             result["mode"] = "queued"
-                            result["worker_run"] = wait_snap
+                            result["worker_run"] = staged_worker_snap
                         elif plan_mode in ("generate", "regenerate_all", "branch_all") and msg_txt:
                             outer.launch_live_generation_thread(
                                 topic=msg_txt,
@@ -3146,10 +5064,11 @@ class StudioSheetServer:
                                 parent_gen=parent_gen,
                                 slots=plan_slots,
                                 keep_keys=kept_keys,
+                                project_id=target_pid,
                             )
                             result["dispatched"] = True
                             result["mode"] = "live_runner"
-                            result["worker_run"] = outer.current_worker_status()
+                            result["worker_run"] = outer.current_worker_status(project_id=target_pid)
                         elif plan_mode == "keep_and_regenerate" and targets and msg_txt:
                             outer.launch_live_keep_and_regenerate_thread(
                                 keep_keys=kept_keys,
@@ -3161,10 +5080,11 @@ class StudioSheetServer:
                                 target_gen=target_gen,
                                 slots=plan_slots,
                                 parent_gen=parent_gen,
+                                project_id=target_pid,
                             )
                             result["dispatched"] = True
                             result["mode"] = "live_runner"
-                            result["worker_run"] = outer.current_worker_status()
+                            result["worker_run"] = outer.current_worker_status(project_id=target_pid)
                         elif targets and msg_txt:
                             outer.launch_live_revision_thread(
                                 targets=targets,
@@ -3172,24 +5092,18 @@ class StudioSheetServer:
                                 model=chosen_model,
                                 attachments=saved_atts,
                                 dispatch_mode=dispatch_mode,
+                                project_id=target_pid,
                             )
                             result["dispatched"] = True
                             result["mode"] = "live_runner"
-                            result["worker_run"] = outer.current_worker_status()
-                    elif targets and msg_txt:
-                        snap = outer.stage_reply_workers(
-                            targets=targets,
-                            kept_keys=kept_keys,
-                            mode=plan_mode,
-                            phase="waiting",
-                            message=(
-                                f"Gen {target_gen} · Queued keeping {', '.join('@' + k for k in kept_keys[:3])}"
-                                if kept_keys
-                                else f"Queued for Antigravity · {len(targets)} card{'s' if len(targets) != 1 else ''}"
-                            ),
-                        )
-                        if snap is not None:
-                            result["worker_run"] = snap
+                            result["worker_run"] = outer.current_worker_status(project_id=target_pid)
+                    elif did_stage_waiting:
+                        if staged_worker_snap is not None:
+                            result["worker_run"] = staged_worker_snap
+                if was_active and staged_worker_snap is not None:
+                    outer._broadcast_workers(staged_worker_snap)
+                if result.get("ok") and was_active and did_stage_waiting:
+                    outer.refresh_disk_fingerprint()
                 status_code = 200 if result.get("ok") else 400
                 outer._broadcast_state()
                 self._send_json(status_code, result)
@@ -3201,6 +5115,7 @@ class StudioSheetServer:
         self.port = int(self._httpd.server_address[1])
         self._write_server_dotfile()
         self._start_cell_port_servers()
+        self._recover_staged_files_on_start()
         self._last_fingerprint = self._compute_disk_fingerprint()
         self._stop_event.clear()
 
@@ -3271,13 +5186,15 @@ def export_snapshot_html(
     live_url: str = "",
 ) -> pathlib.Path:
     """Export a clean self-contained HTML snapshot of the current Studio Sheet."""
-    state = scan_workspace_state(pathlib.Path(watch_dir).resolve(), public_base_url=live_url)
+    resolved_dir = resolve_active_project_dir(pathlib.Path(watch_dir).resolve())
+    state = scan_workspace_state(resolved_dir, public_base_url=live_url)
+    pref_type = state.get("artifact_type")
     gen_obj = state["generations"][-1]
     cards_html: list[str] = []
 
     for cell in gen_obj["cells"]:
         key = cell["key"]
-        kind, src_path = _locate_cell_source(pathlib.Path(watch_dir), key)
+        kind, src_path = _locate_cell_source(resolved_dir, key, preferred_type=pref_type)
         preview = '<div class="empty">Pending</div>'
         if src_path is not None and src_path.is_file():
             raw = src_path.read_text(encoding="utf-8", errors="replace")

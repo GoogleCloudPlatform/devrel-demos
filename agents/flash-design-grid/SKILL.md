@@ -25,16 +25,21 @@ Explore 1 to 16 live visual concepts side by side on an interactive Studio Sheet
 
 When `flash-design-grid_studio` MCP tools are available, start with zero setup delay:
 
-1. **No probing before opening.** Never inspect workspace files, run `ls` or `git status`, read plugin scripts or MCP `.json` schemas, check Python, call `get_grid_state`, call `reset_grid`, or load unrelated skills first. Skip clarifying questions on open-ended requests and open 4 distinct directions right away.
+1. **No probing before opening.** For a new design request, never inspect workspace files, run `ls` or `git status`, read plugin scripts or MCP `.json` schemas, check Python, call `get_grid_state`, call `reset_grid`, or load unrelated skills first. Skip clarifying questions on open-ended requests and open 4 distinct directions right away.
 2. **First tool turn (parallel):** Call `open_design_grid` and `stage_generation` in parallel (default `count=4`, range 1 to 16, `"svg"` for logos or icons):
    - `call_mcp_tool(ServerName="flash-design-grid_studio", ToolName="open_design_grid", Arguments={"topic": "<short topic>", "count": 4})`
    - `call_mcp_tool(ServerName="flash-design-grid_studio", ToolName="stage_generation", Arguments={"topic": "<short topic>", "count": 4, "gen": 1, "artifact_type": "html"})`
-   `stage_generation` returns `watch_dir` and exact per-slot file paths in `target_paths` (`{"1A": "<watch_dir>/1A.html", ...}`).
+   `stage_generation` returns `project_id`, `watch_dir`, and exact per-slot file paths in `target_paths` (`{"1A": "<watch_dir>/1A.html", ...}`).
 3. **Second tool turn (parallel subagents writing directly to disk):** Launch `invoke_subagent` workers in parallel (`TypeName="self"`): 1 worker per card for 1 to 8 cards, or 2 cards per worker across 8 workers for 9 to 16 cards. Give each worker a 2-sentence brief (style name, palette, layout) plus its exact path from `target_paths`.
-   - **Instant per-card streaming:** Each subagent writes ONLY its own file (`<watch_dir>/<KEY>.html` or `<watch_dir>/<KEY>.svg`) via `write_file(Path="<target_path>", Content="...", Overwrite=True)`, with zero shared manifest lock, zero subagent MCP calls, and zero parent batching. Include `<title>Style Name</title>` in `<head>` for the card label. The 40 ms file watcher detects each file immediately and wakes the side pane.
+   - **Instant per-card streaming:** Each subagent writes ONLY its own file (`<watch_dir>/<KEY>.html` or `<watch_dir>/<KEY>.svg`) via `write_file(Path="<target_path>", Content="...", Overwrite=True)`, with zero shared manifest lock, zero subagent MCP calls, and zero parent batching. Include `<title>Style Name</title>` inside `<head>` for HTML or inside `<svg>` for SVG so card labels populate cleanly on direct file writes. The 40 ms file watcher detects each file immediately and wakes the side pane.
    - **Compact card budget:** Target **70 to 110 lines** per complete, self-contained HTML5 or SVG document (inline CSS/SVG only, zero external CDN fonts or scripts) for fast streaming and clean rendering inside the strict-CSP side pane.
-   - If a host cannot write to `watch_dir` directly, fall back to `write_design_cell(cell_key=..., content=..., name=..., accent=...)` or let the parent call `write_design_cell`.
+   - If a host cannot write to `watch_dir` directly, fall back to `write_design_cell(cell_key=..., content=..., artifact_type="html"|"svg", name=..., accent=..., project_id=...)` or let the parent call `write_design_cell`.
 4. **Stay inside the side pane:** Keep Antigravity Desktop users in the side pane instead of linking to a browser tab. Wait for all workers to finish, then reply concisely.
+5. **Projects and safe staging:**
+   - Starting a new topic on a populated grid automatically creates an isolated project so earlier projects stay intact in the header project switcher.
+   - To revise specific cards in place inside the current project, pass `targets` (such as `["1A", "1B"]`) to `stage_generation`. Targeted calls infer the generation from the target keys, inherit `artifact_type` unless overridden, and keep the project topic intact. To redo cards inside the current project instead of creating a new one, pass `new_project=false`.
+   - When the user asks to open or switch to an earlier project in chat, call `get_grid_state` to read `projects`, then call `open_design_grid(project_id=...)`.
+   - Always write subagent files to the exact paths returned in `target_paths` (never construct hidden config paths manually), and pass `project_id` when falling back to `write_design_cell`.
 
 ### Subagent Model Options
 
@@ -51,7 +56,7 @@ When the user selects cards and clicks **Send**, or writes `keep 1A and 1B` / `@
 
 1. Call `stage_keep_and_regenerate` immediately with no file probing:
    - `call_mcp_tool(ServerName="flash-design-grid_studio", ToolName="stage_keep_and_regenerate", Arguments={"keep_keys": ["1A", "1B"], "instruction": "<user instruction>"})`
-2. Prior generations (`1A..1D`) stay untouched on disk and in their tabs. `Gen N+1` carries `keep_keys` as `Kept` with zero spinner flicker and returns `watch_dir`, `target_keys`, `target_paths`, and `kept_cells`.
+2. `stage_keep_and_regenerate` accepts an optional `project_id` and returns `watch_dir`, `target_keys`, `target_paths`, and `kept_cells`. Prior generations (`1A..1D`) stay untouched on disk and in their tabs, and `Gen N+1` carries `keep_keys` as `Kept` with zero spinner flicker.
 3. Launch parallel `invoke_subagent` workers for ONLY the exact paths in `target_paths` (`2C.html`, `2D.html`, and so on), each writing its own file via `write_file`. Never overwrite kept or prior-generation files.
 
 ### Reply Routing and Branching Rules
