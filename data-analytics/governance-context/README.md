@@ -1,52 +1,52 @@
-# Data Governance with GenAI Context (Codelab Resources)
+# Data governance with AI context (Codelab resources)
 
-This repository provides the foundational infrastructure, governance scripts, and application code required for the **How to Build a Governance-Aware GenAI Agent** codelab series.
+This repository provides the infrastructure scripts, governance metadata templates, and application code for the **Build a Governance-Aware AI Agent** Codelab series.
 
 ## Purpose
 
-This repository serves as a starting point for exploring how Generative AI agents can utilize **Knowledge Catalog metadata** as a strict context boundary. By following this sample, you will learn how to build a system where an AI agent strictly answers using only trusted, certified data, preventing hallucinations and ensuring compliance.
+This sample shows how AI agents can use **Knowledge Catalog metadata** as an explicit context boundary. By verifying strongly typed metadata (Aspects) before recommending tables, the agent answers only from trusted, certified data rather than guessing from table or column names.
 
-## Codelab Series
+## Codelab series
 
-This repository supports a two-part codelab:
-*   **[Part 1: Build the Data Foundation with Knowledge Catalog Metadata](https://codelabs.developers.google.com/governance-context-part1)** - Setting up the BigQuery data lake, applying Knowledge Catalog Aspects, and local prototyping with the AGY CLI.
-*   **[Part 2: Deploy an Enterprise Governance-Aware Agent with MCP and Cloud Run](https://codelabs.developers.google.com/governance-context-part2)** - Scaling the prototype to production using the Model Context Protocol (MCP) server and Google's Agent Development Kit (ADK).
-
----
-
-## Repository Structure & File Details
-
-The repository is divided into infrastructure setup, governance automation, and the AI agent application.
-
-### 1. Infrastructure Setup
-Scripts and templates used to provision the initial "messy" data lake.
-*   **`setup_bq_tables.sh`**: A shell script that creates three BigQuery Datasets (`finance_mart`, `marketing_prod`, `analyst_sandbox`) and their respective tables, and populates them with sample data immediately.
-*   **`cleanup_data_lake.sh`**: A shell script to clean up all the BigQuery datasets and the Knowledge Catalog Aspect Type.
-*   **`aspect_template.json`**: The JSON schema defining the custom Knowledge Catalog Aspect Type (`official-data-product-spec`) which acts as our governance template.
-
-### 2. Data Governance Automation
-Scripts in the root directory used to simulate an automated CI/CD governance pipeline.
-*   **`generate_payloads.sh`**: Dynamically generates YAML files (`aspect_payloads/*.yaml`). These payloads represent different governance rules (e.g., Gold/Internal, Silver/Realtime, Bronze/Sandbox) based on the Knowledge Catalog Aspect Type schema.
-*   **`apply_governance.sh`**: A shell script that iterates through the BigQuery tables and uses the `gcloud dataplex entries update` command to attach the generated YAML metadata (Aspects) to the actual tables.
-
-### 3. AI Agent Local Prototyping (Agent Skill)
-*   **`.agents/skills/knowledge-catalog-governance/SKILL.md`**: The Agent Skill definition file. It contains the system instructions and the 3-phase algorithm (Metadata Discovery -> Search Execution -> Verification) for the AGY CLI, ensuring the agent strictly queries governed data.
-
-### 4. Production AI Agent Application (MCP & ADK)
-Located in the `mcp_server/` directory, these files are used in Part 2 to deploy the enterprise-grade web application.
-*   **`mcp_server/agent.py`**: The core application logic built using **Google's Agent Development Kit (ADK)**. 
-    *   It securely connects to the Google-managed Knowledge Catalog MCP server to fetch available tools.
-    *   It orchestrates a `SequentialAgent` workflow, utilizing a *Governance Researcher Agent* (equipped with the `knowledge-catalog-governance` skill) and a *Compliance Formatter Agent* (to format the output for the user).
-*   **`mcp_server/main.py`**: The FastAPI server entrypoint running Uvicorn to serve the agent web app.
-*   **`mcp_server/Dockerfile`**: The container blueprint to build and package the production backend for Cloud Run.
-*   **`mcp_server/requirements.txt`**: Python dependencies required to run the ADK application (`google-adk[gcp,mcp]`, `fastapi`, `uvicorn`, etc.).
-*   **`mcp_server/__init__.py`**: Python package initialization file.
+This repository supports a two-part Codelab:
+* **[Part 1: Build a data foundation with Knowledge Catalog metadata](https://codelabs.developers.google.com/governance-context-part1)**: Sets up the BigQuery data lake, registers and applies Knowledge Catalog Aspects, and prototypes governance rules locally in the CLI.
+* **[Part 2: Deploy an enterprise governance-aware agent with MCP and Cloud Run](https://codelabs.developers.google.com/governance-context-part2)**: Scales the prototype to production using the Google-managed Knowledge Catalog MCP Server and Google's Agent Development Kit (ADK).
 
 ---
 
-## Getting Started
+## Repository structure and file details
 
-To begin, please refer to the codelab documentation for step-by-step instructions. You will clone this repository directly into your Google Cloud Shell environment during the setup phase.
+The repository is organized into infrastructure setup, governance automation, local skill prototyping, and the production agent application.
 
-1. Start with **Part 1** to provision the infrastructure and apply the Knowledge Catalog governance metadata.
-2. Proceed to **Part 2** to deploy the `mcp_server` configurations to Cloud Run and interact with the AI Agent via a web UI.
+### 1. Infrastructure setup
+Scripts and templates used to provision the sample BigQuery data lake.
+* **`setup_bq_tables.sh`**: Creates three BigQuery datasets (`finance_mart`, `marketing_prod`, `analyst_sandbox`) and their tables in `${REGION}` (default `us-central1`), and inserts sample rows idempotently when tables are empty.
+* **`cleanup_data_lake.sh`**: Deletes the BigQuery datasets and the Knowledge Catalog Aspect Type in `${REGION}`.
+* **`aspect_template.json`**: JSON schema defining the custom Knowledge Catalog Aspect Type (`official-data-product-spec`).
+
+### 2. Data governance automation
+Scripts in the root directory that simulate an automated governance pipeline.
+* **`generate_payloads.sh`**: Generates YAML files (`aspect_payloads/*.yaml`) scoped to `${PROJECT_ID}` and `${REGION}` representing four governance scenarios (Gold/Internal, Gold/Public, Silver/Realtime, Bronze/Sandbox).
+* **`apply_governance.sh`**: Iterates through the BigQuery tables in `${REGION}` and runs `gcloud dataplex entries update` to attach the generated YAML metadata (Aspects).
+
+### 3. AI agent local prototyping (Agent Skill)
+* **`.agents/skills/knowledge-catalog-governance/SKILL.md`**: Agent Skill definition containing the four-phase workflow (Environment Discovery, Search and Filter, Detailed Verification, Formulate Response) for verifying Knowledge Catalog Aspects before recommending tables.
+
+### 4. Production AI agent application (MCP and ADK)
+Located in the `mcp_server/` directory, these files are used in Part 2 to deploy the web application.
+* **`mcp_server/agent.py`**: Core application built with **Google's Agent Development Kit (ADK)**.
+  * Connects to the Google-managed Knowledge Catalog MCP Server (`https://dataplex.googleapis.com/mcp`) with dynamic per-request OAuth2 token refresh.
+  * Runs a `SequentialAgent` workflow with a `governance_researcher` agent (equipped with the `knowledge-catalog-governance` skill) and a `compliance_formatter` agent.
+* **`mcp_server/main.py`**: FastAPI server entrypoint running Uvicorn with the ADK web UI enabled.
+* **`mcp_server/Dockerfile`**: Container definition for deploying the backend to Cloud Run.
+* **`mcp_server/requirements.txt`**: Python dependencies for the ADK application.
+* **`mcp_server/__init__.py`**: Python package initialization file.
+
+---
+
+## Getting started
+
+Follow the Codelab instructions to clone this directory into Google Cloud Shell:
+
+1. Start with **Part 1** to provision the BigQuery datasets, register the Aspect Type, apply Knowledge Catalog metadata, and test the governance skill locally.
+2. Continue to **Part 2** to test and deploy `mcp_server/` to Cloud Run with the ADK web interface.

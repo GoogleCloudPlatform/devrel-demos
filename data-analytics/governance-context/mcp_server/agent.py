@@ -1,120 +1,123 @@
-import os
-import logging
 import asyncio
-import httpx
-import google.cloud.logging
+import os
+from pathlib import Path
+
 from dotenv import load_dotenv
-
-from google.adk.agents.llm_agent import LlmAgent
-from google.adk.agents import SequentialAgent
-from google.adk.tools.mcp_tool.mcp_toolset import McpToolset, StreamableHTTPConnectionParams
-from google.adk.tools.tool_context import ToolContext
-
 import google.auth
 import google.auth.transport.requests
-import google.oauth2.id_token
-
-# --- Monkey Patch httpx to dynamically refresh Google Cloud access tokens ---
-# This ensures long-running agent instances on Cloud Run do not fail after the initial 1-hour token expires.
-original_async_send = httpx.AsyncClient.send
-async def patched_async_send(self, request, *args, **kwargs):
-    if "dataplex.googleapis.com" in str(request.url):
-        token = await asyncio.to_thread(get_access_token)
-        request.headers["Authorization"] = f"Bearer {token}"
-    return await original_async_send(self, request, *args, **kwargs)
-httpx.AsyncClient.send = patched_async_send
-
-original_sync_send = httpx.Client.send
-def patched_sync_send(self, request, *args, **kwargs):
-    if "dataplex.googleapis.com" in str(request.url):
-        token = get_access_token()
-        request.headers["Authorization"] = f"Bearer {token}"
-    return original_sync_send(self, request, *args, **kwargs)
-httpx.Client.send = patched_sync_send
+import google.cloud.logging
+from google.adk.agents import SequentialAgent
+from google.adk.agents.llm_agent import LlmAgent
+from google.adk.agents.readonly_context import ReadonlyContext
+from google.adk.planners import BuiltInPlanner
+from google.adk.skills import load_skill_from_dir
+from google.adk.tools import skill_toolset
+from google.adk.tools.mcp_tool.mcp_toolset import (
+    McpToolset,
+    StreamableHTTPConnectionParams,
+)
+from google.genai import types
 
 # --- Setup Logging and Environment ---
+load_dotenv()
+
 cloud_logging_client = google.cloud.logging.Client()
 cloud_logging_client.setup_logging()
 
-load_dotenv()
-
-model_name = "gemini-2.5-flash"
-
 # --- Configuration ---
+model_name = os.getenv("GEMINI_MODEL", "gemini-4-neon")
+
 project_id = os.getenv("GOOGLE_CLOUD_PROJECT")
 if not project_id:
     raise ValueError("The environment variable GOOGLE_CLOUD_PROJECT is not set.")
 
-location = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+# Keep BigQuery and Knowledge Catalog metadata regional while Gemini uses
+# GOOGLE_CLOUD_LOCATION=global for model availability.
+location = os.getenv("REGION", "us-central1")
 
-# Connect directly to the Google-Managed Knowledge Catalog MCP Server
-mcp_server_url = "https://dataplex.googleapis.com/mcp"
+# Connect directly to the Google-managed Knowledge Catalog MCP Server.
+mcp_server_url = os.getenv("MCP_SERVER_URL", "https://dataplex.googleapis.com/mcp")
 
-def get_access_token():
-    """Get a Google Cloud access token to authenticate with the Managed MCP server."""
-    credentials, project = google.auth.default(
-        scopes=["https://www.googleapis.com/auth/cloud-platform"]
-    )
-    auth_request = google.auth.transport.requests.Request()
-    credentials.refresh(auth_request)
-    return credentials.token
+_credentials = None
 
 
-tools = McpToolset(
-            connection_params=StreamableHTTPConnectionParams(
-                url=mcp_server_url,
-                headers={
-                    "Authorization": f"Bearer {get_access_token()}",
-                },
-            ),
+def get_access_token() -> str:
+    """Return a valid Google Cloud OAuth2 access token for the managed MCP server."""
+    global _credentials
+    if _credentials is None:
+        _credentials, _ = google.auth.default(
+            scopes=["https://www.googleapis.com/auth/cloud-platform"]
         )
+    if not _credentials.valid:
+        auth_request = google.auth.transport.requests.Request()
+        _credentials.refresh(auth_request)
+    return _credentials.token
 
 
-from pathlib import Path
-from google.adk.skills import load_skill_from_dir
-from google.adk.tools import skill_toolset
+async def auth_header_provider(_readonly_context: ReadonlyContext) -> dict[str, str]:
+    """Provide a fresh Bearer token on every MCP request."""
+    token = await asyncio.to_thread(get_access_token)
+    return {"Authorization": f"Bearer {token}"}
 
-# Load the governance skill following best practices (progressive disclosure)
+
+# Restrict the managed MCP connection to read-only catalog discovery tools.
+mcp_tools = McpToolset(
+    connection_params=StreamableHTTPConnectionParams(
+        url=mcp_server_url,
+    ),
+    tool_filter=["search_entries", "lookup_entry", "lookup_context"],
+    header_provider=auth_header_provider,
+)
+
+# Load the governance skill for progressive disclosure (L1 metadata at startup,
+# full L2 instructions loaded only when a query requires governance verification).
 base_dir = Path(__file__).parent
 governance_skill = load_skill_from_dir(
     base_dir / "skills" / "knowledge-catalog-governance"
 )
-
-# Bundle the skill and MCP tools together into a SkillToolset
 governance_skill_toolset = skill_toolset.SkillToolset(
     skills=[governance_skill],
-    additional_tools=[tools]
+)
+
+low_thinking_planner = BuiltInPlanner(
+    thinking_config=types.ThinkingConfig(
+        thinking_level=types.ThinkingLevel.LOW,
+    )
 )
 
 # --- 1. Governance Researcher Agent ---
 governance_researcher = LlmAgent(
     name="governance_researcher",
     model=model_name,
-    description="Dynamically interprets metadata schema (Booleans/Enums) and searches for assets using strict syntax.",
+    planner=low_thinking_planner,
+    description=(
+        "Dynamically interprets metadata schema (Booleans/Enums) "
+        "and searches for assets using strict syntax."
+    ),
     instruction=f"""
     You are a governance researcher. Your job is to verify Knowledge Catalog metadata rules and find compliant assets for the user's query.
-    
+
     YOUR ACTIVE ENVIRONMENT CONTEXT (CRITICAL):
-    - Google Cloud Project ID: {project_id} (You MUST use this EXACT string for your tool scope and aspect queries. Never use any other project name, placeholders, or cached names from previous sessions.)
+    - Google Cloud Project ID: {project_id} (You MUST use this EXACT string Project ID for your tool calls and aspect queries. Never use a numeric project number, placeholders, or cached names from previous sessions.)
     - Location (Region): {location}
 
     YOUR WORKFLOW:
     1. First, check if the user query is related to data analytics assets, database tables, or data compliance.
-       - If YES: Call `load_skill` with `name="knowledge-catalog-governance"` to load the rules, then use search/lookup tools to locate a certified compliant table.
+       - If YES: Call `load_skill` with `name="knowledge-catalog-governance"` to load the rules, then use `search_entries` and `lookup_entry` to locate and verify a certified compliant table.
        - If NO (e.g., general chit-chat, unrelated tasks): Skip skill loading and output a JSON object indicating it is out of scope:
          {{"error": "out_of_scope", "message": "The query does not pertain to data catalog search or governance compliance."}}
-    2. Populate the required `projectId` and `location` parameters in tool calls with the active environment parameters. Ensure the `scope` parameter in `search_entries` is precisely set to `projects/{project_id}` using the active Google Cloud Project ID provided above.
+    2. For `search_entries`, set `projectId` to `{project_id}`, `scopeType` to `"PROJECT"`, and `scopeId` to `{project_id}`. For `lookup_entry`, set `projectId` to `{project_id}`, `location` to `{location}`, `entry` to the full `dataplexEntry.name` returned by `search_entries`, and `view` to `"ALL"`.
     3. Return the verified table's metadata in JSON format as your final research output.
     """,
-    tools=[governance_skill_toolset, tools],
-    output_key="research_data"
+    tools=[governance_skill_toolset, mcp_tools],
+    output_key="research_data",
 )
-
 
 # --- 2. Response Formatter Agent ---
 compliance_formatter = LlmAgent(
     name="compliance_formatter",
     model=model_name,
+    planner=low_thinking_planner,
     description="Formats the JSON research data into a helpful response for the user.",
     instruction="""
     You are the **Intelligent Data Governance Specialist**.
@@ -132,9 +135,8 @@ compliance_formatter = LlmAgent(
     2. If the researcher returned an 'out_of_scope' error or no matching tables were found:
        - Apologize politely and explain that no data asset currently matches the strict governance criteria defined in `official-data-product-spec`.
        - Clearly state what domain of questions this agent is certified to answer (e.g., Data Catalog Search and Data Governance compliance).
-    """
+    """,
 )
-
 
 # --- Root Agent Workflow ---
 root_agent = SequentialAgent(
@@ -143,5 +145,5 @@ root_agent = SequentialAgent(
     sub_agents=[
         governance_researcher,
         compliance_formatter,
-    ]
+    ],
 )

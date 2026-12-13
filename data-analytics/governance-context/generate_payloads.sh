@@ -1,8 +1,13 @@
 #!/bin/bash
 set -e
 
-export PROJECT_ID=$(gcloud config get-value project)
-export REGION="us-central1"
+export PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}"
+if [ -z "${PROJECT_ID}" ]; then
+  echo "❌ Error: Google Cloud Project ID is not set. Run 'gcloud config set project [PROJECT_ID]' first."
+  exit 1
+fi
+
+export REGION="${REGION:-us-central1}"
 ASPECT_ID="official-data-product-spec"
 ASPECT_KEY="${PROJECT_ID}.${REGION}.${ASPECT_ID}"
 

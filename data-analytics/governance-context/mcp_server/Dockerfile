@@ -7,5 +7,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# main.py를 실행하여 유비콘(Uvicorn) 구동
+# Run main.py to start the Uvicorn server.
 CMD ["python", "main.py"]
