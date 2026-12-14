@@ -20,9 +20,13 @@ Works for any single-table or parent/child interleaved Spanner schema defined vi
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 import datetime
+import decimal
 import json
+import math
+import re
 from typing import Any
 
 __all__ = [
@@ -114,17 +118,159 @@ def coerce_spanner_value(col_name: str, raw_val: Any, col_types: dict[str, str])
     return str(raw_val)
 
 
-def _norm_compare(val: Any) -> Any:
+_RFC3339_TIMESTAMP_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})[Tt ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?([Zz]|[+-]\d{2}:\d{2})$"
+)
+_NAIVE_ISO_TIMESTAMP_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})[Tt ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?$"
+)
+_ASCII_INT_RE = re.compile(r"^-?(?:0|[1-9][0-9]*)$")
+
+
+def _timestamp_compare_key(
+    val: Any, *, allow_naive_str: bool = False
+) -> tuple[str, datetime.datetime, int] | None:
+    """Return a canonical UTC (tag, second_dt, nanoseconds) key for Spanner TIMESTAMP values."""
+    if isinstance(val, datetime.datetime):
+        # Extract sub-second nanoseconds before timezone conversion because
+        # google.api_core.datetime_helpers.DatetimeWithNanoseconds.astimezone() resets .nanosecond.
+        raw_nano = getattr(val, "nanosecond", 0) or 0
+        nanos = int(raw_nano) if raw_nano else val.microsecond * 1000
+        aware = val if val.tzinfo is not None else val.replace(tzinfo=datetime.timezone.utc)
+        try:
+            dt_utc = aware.astimezone(datetime.timezone.utc)
+        except OverflowError:
+            return None
+        sec_dt = datetime.datetime(
+            dt_utc.year,
+            dt_utc.month,
+            dt_utc.day,
+            dt_utc.hour,
+            dt_utc.minute,
+            dt_utc.second,
+            tzinfo=datetime.timezone.utc,
+        )
+        return ("_ts", sec_dt, nanos)
+
+    if not isinstance(val, str):
+        return None
+
+    candidate = val.strip() if allow_naive_str else val
+    match = _RFC3339_TIMESTAMP_RE.match(candidate)
+    if match is not None:
+        date_part, time_part, frac_part, tz_part = match.groups()
+        tz_norm = "+00:00" if tz_part in ("Z", "z") else tz_part
+    elif allow_naive_str:
+        naive_match = _NAIVE_ISO_TIMESTAMP_RE.match(candidate)
+        if naive_match is None:
+            return None
+        date_part, time_part, frac_part = naive_match.groups()
+        tz_norm = "+00:00"
+    else:
+        return None
+
+    try:
+        dt = datetime.datetime.fromisoformat(f"{date_part}T{time_part}{tz_norm}")
+        dt_utc = dt.astimezone(datetime.timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+    sec_dt = datetime.datetime(
+        dt_utc.year,
+        dt_utc.month,
+        dt_utc.day,
+        dt_utc.hour,
+        dt_utc.minute,
+        dt_utc.second,
+        tzinfo=datetime.timezone.utc,
+    )
+    nanos = int(frac_part.ljust(9, "0")) if frac_part else 0
+    return ("_ts", sec_dt, nanos)
+
+
+def _norm_compare(val: Any, col_type: str | None = None) -> Any:
     if val is None:
         return None
+    if col_type == "STRING":
+        return str(val)
+    if col_type == "BOOL":
+        if isinstance(val, bool):
+            return ("_bool", val)
+        low = str(val).strip().lower()
+        if low == "true":
+            return ("_bool", True)
+        if low == "false":
+            return ("_bool", False)
+        return str(val)
+    if col_type == "INT64":
+        if isinstance(val, bool):
+            return ("_bool", val)
+        try:
+            return int(val)
+        except (TypeError, ValueError):
+            return str(val)
+    if col_type == "FLOAT64":
+        if isinstance(val, bool):
+            return ("_bool", val)
+        try:
+            f = float(val)
+            return ("_nan",) if math.isnan(f) else f
+        except (TypeError, ValueError):
+            return str(val)
+    if col_type == "NUMERIC":
+        if isinstance(val, bool):
+            return ("_bool", val)
+        try:
+            d = decimal.Decimal(str(val))
+            return ("_nan",) if d.is_nan() else d
+        except decimal.InvalidOperation:
+            return str(val)
+    if col_type == "BYTES":
+        if isinstance(val, (bytes, bytearray)):
+            return ("_bytes", base64.b64encode(bytes(val)).decode("ascii"))
+        return ("_bytes", str(val))
+    if col_type == "JSON":
+        if isinstance(val, str):
+            try:
+                parsed = json.loads(val)
+                return ("_json", json.dumps(parsed, sort_keys=True, separators=(",", ":")))
+            except ValueError:
+                return str(val)
+        try:
+            return ("_json", json.dumps(val, sort_keys=True, separators=(",", ":")))
+        except (TypeError, ValueError):
+            return str(val)
+    if col_type == "TIMESTAMP":
+        ts_key = _timestamp_compare_key(val, allow_naive_str=True)
+        return ts_key if ts_key is not None else str(val)
+
     if isinstance(val, bool):
-        return val
+        return ("_bool", val)
     if isinstance(val, int):
         return val
-    s = str(val)
-    if s.isdigit() or (s.startswith("-") and s[1:].isdigit()):
-        return int(s)
-    return s
+    if isinstance(val, float):
+        return ("_nan",) if math.isnan(val) else val
+    if isinstance(val, decimal.Decimal):
+        return ("_nan",) if val.is_nan() else val
+    if isinstance(val, (bytes, bytearray)):
+        return ("_bytes", base64.b64encode(bytes(val)).decode("ascii"))
+    if isinstance(val, (list, tuple)):
+        return ("_seq", tuple(_norm_compare(item) for item in val))
+    if isinstance(val, dict):
+        try:
+            return ("_json", json.dumps(val, sort_keys=True, separators=(",", ":")))
+        except (TypeError, ValueError):
+            return str(val)
+    if isinstance(val, datetime.datetime):
+        ts_key = _timestamp_compare_key(val)
+        return ts_key if ts_key is not None else str(val)
+    if isinstance(val, str):
+        ts_key = _timestamp_compare_key(val, allow_naive_str=False)
+        if ts_key is not None:
+            return ts_key
+        if _ASCII_INT_RE.match(val):
+            return int(val)
+        return val
+    return str(val)
 
 
 def _pk_tuple(table_spec: TableSpec | None, keys_dict: dict[str, Any]) -> tuple[str, ...]:
@@ -367,6 +513,7 @@ def verify_unit_matches_agent_after_state(
     ops: list[dict[str, Any]],
     live_rows_by_table: dict[str, dict[tuple[str, ...], dict[str, Any]]],
     schema: SpannerSchemaConfig,
+    col_types_by_table: dict[str, dict[str, str]] | None = None,
 ) -> str | None:
     """Inside the rewind transaction, verify no concurrent writer mutated any row in this unit."""
     tmap = schema.table_map()
@@ -384,6 +531,7 @@ def verify_unit_matches_agent_after_state(
         pk = _pk_tuple(spec, op["keys"])
         live_row = (live_rows_by_table.get(table) or {}).get(pk)
         skip_cols = set(spec.commit_timestamp_cols)
+        ct_map = (col_types_by_table or {}).get(table, {})
 
         if op["expected_exists"]:
             if live_row is None:
@@ -391,7 +539,8 @@ def verify_unit_matches_agent_after_state(
             for col, exp_val in op["expected_cols"].items():
                 if col in skip_cols:
                     continue
-                if _norm_compare(live_row.get(col)) != _norm_compare(exp_val):
+                col_type = ct_map.get(col)
+                if _norm_compare(live_row.get(col), col_type) != _norm_compare(exp_val, col_type):
                     return (
                         f"{table} row '{pk}' column '{col}' changed concurrently "
                         f"(expected {exp_val!r}, live {live_row.get(col)!r})."
