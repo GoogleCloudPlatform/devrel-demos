@@ -88,11 +88,24 @@ func decode(text string) ([]byte, string, error) {
 		return nil, "", err
 	}
 
-	exts, err := mime.ExtensionsByType(mimeType)
-	if err != nil || len(exts) == 0 {
-		return nil, "", fmt.Errorf("unsupported mime type %q", mimeType)
+	cleanMime := strings.ToLower(strings.TrimSpace(strings.Split(mimeType, ";")[0]))
+	exts, _ := mime.ExtensionsByType(cleanMime)
+	var ext string
+	if len(exts) > 0 {
+		ext = exts[0]
+	} else {
+		fallbacks := map[string]string{
+			"image/jpeg": ".jpg",
+			"image/jpg":  ".jpg",
+			"image/png":  ".png",
+			"image/gif":  ".gif",
+			"image/webp": ".webp",
+		}
+		var ok bool
+		if ext, ok = fallbacks[cleanMime]; !ok {
+			return nil, "", fmt.Errorf("unsupported mime type %q", mimeType)
+		}
 	}
-	ext := exts[0]
 	if ext == ".jfif" || ext == ".jpe" || ext == ".jpeg" {
 		ext = ".jpg"
 	}
