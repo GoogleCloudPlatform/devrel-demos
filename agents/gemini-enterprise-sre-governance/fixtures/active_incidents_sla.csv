@@ -1,0 +1,2 @@
+incident_id,service,region,impacted_tenants,arr_at_risk_usd,burn_per_min_usd,slo_p99_ms,runbook_id,primary_ic
+INC-2026-1118,pay-gw-prod,us-central1,14,4200000,11875,180,RB-PAY-418,ic-payments@example.com
