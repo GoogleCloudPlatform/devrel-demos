@@ -27,7 +27,7 @@ from fastmcp import FastMCP
 
 mcp = FastMCP("Payment Gateway Ops MCP")
 
-PROJECT_ID = os.getenv("GCP_PROJECT_ID", "<YOUR_PROJECT_ID>")
+PROJECT_ID = os.getenv("GCP_PROJECT_ID", "").strip()
 REGION = os.getenv("GCP_REGION", "us-central1")
 SERVICE_NAME = os.getenv("TARGET_SERVICE_NAME", "pay-gw-prod")
 TARGET_SERVICE_URL = os.getenv("TARGET_SERVICE_URL", "")
@@ -125,6 +125,11 @@ def execute_rollback_rb_pay_418(approval_token: str, target_revision: str = "") 
         return {
             "status": "REJECTED",
             "reason": "Invalid or missing HITL approval token. No production traffic was modified.",
+        }
+    if not PROJECT_ID or PROJECT_ID == "<YOUR_PROJECT_ID>":
+        return {
+            "status": "UNCONFIGURED",
+            "error": "GCP_PROJECT_ID environment variable must be set to a valid Google Cloud Project ID.",
         }
     revision = target_revision.strip() or GOLDEN_REVISION
     url = (

@@ -53,13 +53,11 @@ MAX_ATTEMPTS=6
 until gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
 	--member="serviceAccount:${PAYMENT_OPS_SA}" \
 	--role="roles/run.developer" \
-	--condition=None \
 	--quiet >/dev/null 2>&1; do
 	if [ "${ATTEMPT}" -ge "${MAX_ATTEMPTS}" ]; then
 		gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
 			--member="serviceAccount:${PAYMENT_OPS_SA}" \
 			--role="roles/run.developer" \
-			--condition=None \
 			--quiet >/dev/null
 		break
 	fi
