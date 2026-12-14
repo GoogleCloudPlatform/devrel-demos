@@ -7,6 +7,7 @@ This directory contains demos and projects related to Autonomous AI Agents.
 *   **[aida](./aida)**: AI Diagnostic Agent using osquery and local LLMs.
 *   **[builder-connect-2026-adk-go-a2a-workshop](./builder-connect-2026-adk-go-a2a-workshop)**: Hands-on ADK Go and A2A workshop from Builder Connect Poland 2026: an agent with MCP tools, skills, a graph workflow, and a second agent over A2A.
 *   **[charm-persona-quiz-for-agents](./charm-persona-quiz-for-agents)**: Open-ended Big Five (OCEAN) personality assessment mat for AI agents powered by Google Gemini Decision 1 (`gemini-decision-1`).
+*   **[command-z](./command-z)**: Open-source starter library and Google Cloud reference architecture for per-run blast-radius reporting and conflict-safe undo across Spanner, Cloud Storage, Cloud Tasks, and external APIs.
 *   **[diagnostic-agent-notebook](./diagnostic-agent-notebook)**: Jupyter Notebook for the "USS Enterprise" diagnostic agent blog post.
 *   **[governed-model-routing](./governed-model-routing)**: Coding agent that routes each turn between a workhorse and a frontier model (Gemini or Claude on Agent Platform) and measures cost per resolved SWE-bench task.
 *   **[mcp-v2-gke](./mcp-v2-gke)**: SRE agent on GKE that reads through MCP servers (stateless fleet-ops and MCP Toolbox replicas, plus the Google-managed GKE and observability servers) in code mode (programs in Agent Sandbox) or direct mode, applies changes only after approval, and benchmarks the two modes.
