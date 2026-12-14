@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import datetime
+import decimal
 import json
 import subprocess
 import sys
@@ -49,6 +50,7 @@ from command_z.report import build_remediation_report
 from command_z.spanner_planner import (
     SpannerSchemaConfig,
     TableSpec,
+    _norm_compare,
     parse_commit_timestamp,
     plan_unit_rewinds,
     verify_unit_matches_agent_after_state,
@@ -354,6 +356,255 @@ def test_verify_unit_prevents_cascade_delete_when_human_added_child_order_item()
     reason = verify_unit_matches_agent_after_state("ord_new", ops, live_rows, ORDERS_SCHEMA)
     assert reason is not None
     assert "OrderItems" in reason
+
+
+class _FakeSpannerDatetime(datetime.datetime):
+    """Mimics google.api_core.datetime_helpers.DatetimeWithNanoseconds without GCP imports."""
+
+    def __new__(cls, *args: Any, nanosecond: int = 0, **kwargs: Any) -> "_FakeSpannerDatetime":
+        microsecond = nanosecond // 1000 if nanosecond else (args[6] if len(args) > 6 else kwargs.get("microsecond", 0))
+        if len(args) > 6:
+            args = args[:6] + (microsecond,) + args[7:]
+        else:
+            kwargs["microsecond"] = microsecond
+        obj = super().__new__(cls, *args, **kwargs)
+        obj._nanosecond = nanosecond
+        return obj
+
+    @property
+    def nanosecond(self) -> int:
+        return self._nanosecond
+
+    def astimezone(self, tz: datetime.tzinfo | None = None) -> "_FakeSpannerDatetime":
+        # Mirrors google-api-core behavior where astimezone() drops .nanosecond to 0.
+        converted = super().astimezone(tz)
+        return _FakeSpannerDatetime(
+            converted.year,
+            converted.month,
+            converted.day,
+            converted.hour,
+            converted.minute,
+            converted.second,
+            converted.microsecond,
+            tzinfo=converted.tzinfo,
+            nanosecond=0,
+        )
+
+
+@pytest.mark.parametrize(
+    ("live_ts", "stream_ts"),
+    [
+        (datetime.datetime(2026, 12, 13, 10, 0, 0, tzinfo=datetime.timezone.utc), "2026-12-13T10:00:00Z"),
+        (datetime.datetime(2026, 12, 13, 10, 0, 0, 500000, tzinfo=datetime.timezone.utc), "2026-12-13T10:00:00.5Z"),
+        (
+            datetime.datetime(2026, 12, 13, 5, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=-5))),
+            "2026-12-13T10:00:00Z",
+        ),
+        (datetime.datetime(2026, 12, 13, 10, 0, 0), "2026-12-13T10:00:00Z"),
+        (
+            _FakeSpannerDatetime(2026, 12, 13, 10, 0, 0, nanosecond=123456789, tzinfo=datetime.timezone.utc),
+            "2026-12-13T10:00:00.123456789Z",
+        ),
+        (
+            _FakeSpannerDatetime(
+                2026,
+                12,
+                13,
+                5,
+                0,
+                0,
+                nanosecond=123456789,
+                tzinfo=datetime.timezone(datetime.timedelta(hours=-5)),
+            ),
+            "2026-12-13T10:00:00.123456789Z",
+        ),
+        (
+            _FakeSpannerDatetime(2026, 12, 13, 10, 0, 0, 123456, tzinfo=datetime.timezone.utc, nanosecond=0),
+            "2026-12-13T10:00:00.123456Z",
+        ),
+        (
+            _FakeSpannerDatetime(2026, 12, 13, 10, 0, 0, nanosecond=789, tzinfo=datetime.timezone.utc),
+            "2026-12-13T10:00:00.000000789Z",
+        ),
+    ],
+)
+@pytest.mark.parametrize("pass_col_types", [False, True])
+def test_verify_unit_matches_spanner_timestamp_formats(
+    live_ts: datetime.datetime,
+    stream_ts: str,
+    pass_col_types: bool,
+) -> None:
+    schema = SpannerSchemaConfig(
+        unit_label="OrderUnit",
+        root_table="Orders",
+        tables=(
+            TableSpec(
+                name="Orders",
+                pk_cols=("OrderId",),
+                columns=("OrderId", "Status", "ScheduledAt"),
+                unit_key_col="OrderId",
+            ),
+        ),
+    )
+    ops = [
+        {
+            "op": "UPDATE",
+            "table": "Orders",
+            "keys": {"OrderId": "ord_ts"},
+            "old_values": {"Status": "open"},
+            "expected_exists": True,
+            "expected_cols": {"Status": "scheduled", "ScheduledAt": stream_ts},
+            "agent_mod": "UPDATE",
+        }
+    ]
+    live_rows = {
+        "Orders": {("ord_ts",): {"OrderId": "ord_ts", "Status": "scheduled", "ScheduledAt": live_ts}},
+    }
+    col_types = {"Orders": {"Status": "STRING", "ScheduledAt": "TIMESTAMP"}} if pass_col_types else None
+    assert verify_unit_matches_agent_after_state("ord_ts", ops, live_rows, schema, col_types_by_table=col_types) is None
+
+
+@pytest.mark.parametrize(
+    ("live_ts", "stream_ts"),
+    [
+        (datetime.datetime(2026, 12, 13, 10, 0, 1, tzinfo=datetime.timezone.utc), "2026-12-13T10:00:00Z"),
+        (
+            datetime.datetime(2026, 12, 13, 10, 0, 0, 123457, tzinfo=datetime.timezone.utc),
+            "2026-12-13T10:00:00.123456Z",
+        ),
+        (
+            _FakeSpannerDatetime(2026, 12, 13, 10, 0, 0, nanosecond=123456790, tzinfo=datetime.timezone.utc),
+            "2026-12-13T10:00:00.123456789Z",
+        ),
+    ],
+)
+def test_verify_unit_detects_real_timestamp_conflicts(live_ts: datetime.datetime, stream_ts: str) -> None:
+    schema = SpannerSchemaConfig(
+        unit_label="OrderUnit",
+        root_table="Orders",
+        tables=(
+            TableSpec(
+                name="Orders",
+                pk_cols=("OrderId",),
+                columns=("OrderId", "ScheduledAt"),
+                unit_key_col="OrderId",
+            ),
+        ),
+    )
+    ops = [
+        {
+            "op": "UPDATE",
+            "table": "Orders",
+            "keys": {"OrderId": "ord_ts"},
+            "old_values": {},
+            "expected_exists": True,
+            "expected_cols": {"ScheduledAt": stream_ts},
+            "agent_mod": "UPDATE",
+        }
+    ]
+    live_rows = {"Orders": {("ord_ts",): {"OrderId": "ord_ts", "ScheduledAt": live_ts}}}
+    reason = verify_unit_matches_agent_after_state(
+        "ord_ts",
+        ops,
+        live_rows,
+        schema,
+        col_types_by_table={"Orders": {"ScheduledAt": "TIMESTAMP"}},
+    )
+    assert reason is not None
+    assert "ScheduledAt" in reason
+
+
+@pytest.mark.parametrize(
+    "lookalike",
+    [
+        "2026-12-13",
+        "2026-12-13T10:00:00",
+        "https://example.com/2026-12-13T10:00:00Z",
+        '{"ts": "2026-12-13T10:00:00Z"}',
+        " 2026-12-13T10:00:00Z ",
+        "2026-02-30T10:00:00Z",
+        "2026-12-13T10:00:00+25:00",
+        "0001-01-01T00:00:00+05:00",
+        "2026-12-13T10:00:00.1234567890Z",
+        "00123",
+        "²",
+    ],
+)
+def test_norm_compare_precision_leaves_non_timestamp_lookalikes_untouched(lookalike: str) -> None:
+    assert _norm_compare(lookalike) == lookalike
+
+
+@pytest.mark.parametrize(
+    ("col", "live_val", "stream_val"),
+    [
+        ("Note", "2026-12-13T05:00:00-05:00", "2026-12-13T10:00:00Z"),
+        ("Code", "123", "00123"),
+    ],
+)
+def test_verify_unit_detects_edits_on_explicit_string_columns(col: str, live_val: str, stream_val: str) -> None:
+    schema = SpannerSchemaConfig(
+        unit_label="OrderUnit",
+        root_table="Orders",
+        tables=(
+            TableSpec(
+                name="Orders",
+                pk_cols=("OrderId",),
+                columns=("OrderId", col),
+                unit_key_col="OrderId",
+            ),
+        ),
+    )
+    ops = [
+        {
+            "op": "UPDATE",
+            "table": "Orders",
+            "keys": {"OrderId": "ord_str"},
+            "old_values": {},
+            "expected_exists": True,
+            "expected_cols": {col: stream_val},
+            "agent_mod": "UPDATE",
+        }
+    ]
+    live_rows = {"Orders": {("ord_str",): {"OrderId": "ord_str", col: live_val}}}
+    reason = verify_unit_matches_agent_after_state(
+        "ord_str",
+        ops,
+        live_rows,
+        schema,
+        col_types_by_table={"Orders": {col: "STRING"}},
+    )
+    assert reason is not None
+    assert col in reason
+
+
+@pytest.mark.parametrize(
+    ("col_type", "live_val", "stream_val", "expected_equal"),
+    [
+        ("BOOL", True, "true", True),
+        ("BOOL", False, "false", True),
+        ("BOOL", True, "false", False),
+        ("INT64", 42, "42", True),
+        ("INT64", True, 1, False),
+        ("FLOAT64", 12.5, "12.5", True),
+        ("FLOAT64", True, 1.0, False),
+        ("FLOAT64", float("nan"), "NaN", True),
+        ("NUMERIC", decimal.Decimal("12.50"), "12.5", True),
+        ("BYTES", b"hello", "aGVsbG8=", True),
+        ("JSON", {"b": 2, "a": 1}, '{"a":1,"b":2}', True),
+        ("DATE", datetime.date(2026, 12, 13), "2026-12-13", True),
+        (None, datetime.date(2026, 12, 13), "2026-12-13", True),
+        (None, True, "1", False),
+        (None, "00123", "123", False),
+        (None, [1, "2"], ["1", 2], True),
+    ],
+)
+def test_norm_compare_typed_spanner_scalars(
+    col_type: str | None,
+    live_val: Any,
+    stream_val: Any,
+    expected_equal: bool,
+) -> None:
+    assert (_norm_compare(live_val, col_type) == _norm_compare(stream_val, col_type)) is expected_equal
 
 
 # ---------------------------------------------------------------------------

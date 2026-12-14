@@ -211,6 +211,7 @@ class SpannerConnector:
                         ops=ops,
                         live_rows_by_table=live_rows_by_table,
                         schema=self.schema,
+                        col_types_by_table=col_types_by_table,
                     )
                     if unit_conflict_reason:
                         pre_root = next(
