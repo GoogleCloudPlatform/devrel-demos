@@ -596,6 +596,10 @@ def test_verify_unit_detects_edits_on_explicit_string_columns(col: str, live_val
         (None, True, "1", False),
         (None, "00123", "123", False),
         (None, [1, "2"], ["1", 2], True),
+        (None, (1, "2"), ["1", 2], True),
+        (None, ["_nan"], float("nan"), False),
+        (None, {"t": datetime.date(2026, 12, 13)}, {"t": datetime.date(2026, 12, 13)}, True),
+        (None, {"t": datetime.date(2026, 12, 13)}, {"t": datetime.date(2026, 12, 14)}, False),
     ],
 )
 def test_norm_compare_typed_spanner_scalars(

@@ -253,10 +253,13 @@ def _norm_compare(val: Any, col_type: str | None = None) -> Any:
         return ("_nan",) if val.is_nan() else val
     if isinstance(val, (bytes, bytearray)):
         return ("_bytes", base64.b64encode(bytes(val)).decode("ascii"))
-    if isinstance(val, list):
-        return tuple(_norm_compare(item) for item in val)
+    if isinstance(val, (list, tuple)):
+        return ("_seq", tuple(_norm_compare(item) for item in val))
     if isinstance(val, dict):
-        return ("_json", json.dumps(val, sort_keys=True, separators=(",", ":")))
+        try:
+            return ("_json", json.dumps(val, sort_keys=True, separators=(",", ":")))
+        except (TypeError, ValueError):
+            return str(val)
     if isinstance(val, datetime.datetime):
         ts_key = _timestamp_compare_key(val)
         return ts_key if ts_key is not None else str(val)
