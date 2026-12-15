@@ -1,0 +1,14 @@
+# BEFORE: Standard Kubernetes container for the ADK agent
+FROM python:3.13-slim
+
+WORKDIR /app
+COPY pyproject.toml ./
+COPY workspace_agent ./workspace_agent
+
+RUN pip install --no-cache-dir .
+
+ENV PORT=8080
+ENV WORKSPACE_DIR=/workspace
+EXPOSE 8080
+
+CMD ["python", "-m", "workspace_agent.server_before"]

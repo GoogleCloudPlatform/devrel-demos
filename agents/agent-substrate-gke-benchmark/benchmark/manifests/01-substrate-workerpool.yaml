@@ -1,0 +1,43 @@
+# Arm B (Agent Substrate): Namespace + WorkerPool pinned to the EXACT SAME
+# 3 x c3-standard-4 bench-workers nodes used by Standard K8s Arms A1 & A2.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bench-substrate
+  labels:
+    ate.dev/api-access: "true"
+---
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: bench-workers
+  namespace: bench-substrate
+  labels:
+    workload: bench-agent
+spec:
+  replicas: 3
+  workerImage: ${ATEWORKER_GVISOR_IMAGE}
+  sandboxClasses:
+    - name: gvisor
+      configRef:
+        name: gvisor-default
+  template:
+    labels:
+      workload: bench-agent
+    nodeSelector:
+      bench-pool: workers
+    tolerations:
+      - key: "ate.dev/sandboxClass"
+        operator: "Equal"
+        value: "gvisor"
+        effect: "NoSchedule"
+    resources:
+      # 11Gi > half of c3-standard-4 allocatable RAM (~12.8 GiB), guaranteeing
+      # exactly 1 Worker Pod per node while leaving ~720m CPU / ~1.8 GiB RAM
+      # for kubelet + atelet DaemonSets and maximizing active Actor seats/node.
+      requests:
+        cpu: "3200m"
+        memory: "11Gi"
+      limits:
+        cpu: "3600m"
+        memory: "11Gi"

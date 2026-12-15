@@ -4,6 +4,7 @@ This directory contains demos and projects related to Autonomous AI Agents.
 
 ## Projects
 
+*   **[agent-substrate-gke-benchmark](./agent-substrate-gke-benchmark)**: Reproducible 3-arm GKE benchmark comparing 1-Pod-per-session Standard Kubernetes against Agent Substrate using a stateful Google ADK workspace agent.
 *   **[aida](./aida)**: AI Diagnostic Agent using osquery and local LLMs.
 *   **[builder-connect-2026-adk-go-a2a-workshop](./builder-connect-2026-adk-go-a2a-workshop)**: Hands-on ADK Go and A2A workshop from Builder Connect Poland 2026: an agent with MCP tools, skills, a graph workflow, and a second agent over A2A.
 *   **[charm-persona-quiz-for-agents](./charm-persona-quiz-for-agents)**: Open-ended Big Five (OCEAN) personality assessment mat for AI agents powered by Google Gemini Decision 1 (`gemini-decision-1`).
