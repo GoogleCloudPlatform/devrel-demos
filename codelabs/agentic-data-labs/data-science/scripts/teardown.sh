@@ -49,7 +49,21 @@ SPANNER_INSTANCE="${SPANNER_INSTANCE:-cymbal-fraud}"
 DATASET_NAME="${DATASET_NAME:-transactions_dataset_evals}"
 RAW_BUCKET="${RAW_BUCKET:-${PROJECT_ID}-fin-clearing-raw}"
 MODELS_BUCKET="${MODELS_BUCKET:-${PROJECT_ID}-models}"
+ARTIFACTS_BUCKET="${ARTIFACTS_BUCKET:-${PROJECT_ID}-airflow-artifacts}"
 COMPOSER_SA_EMAIL="${COMPOSER_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+
+# Extract a GCS bucket name from a gs://<bucket>[/path] URI
+extract_gcs_bucket() {
+    local uri="${1:-}"
+    local bucket="${uri#gs://}"
+    bucket="${bucket%%/*}"
+    if [[ "$bucket" =~ ^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$ ]]; then
+        printf '%s\n' "$bucket"
+    fi
+}
+
+# Derive the Composer environment GCS bucket from COMPOSER_DAGS_BUCKET (e.g. gs://<bucket>/dags)
+COMPOSER_BUCKET="$(extract_gcs_bucket "${COMPOSER_DAGS_BUCKET:-}")"
 
 echo ""
 echo -e "${RED}╔══════════════════════════════════════════════════════╗${NC}"
@@ -59,6 +73,11 @@ echo ""
 log_warn "This will delete the following resources in project '${PROJECT_ID}':"
 log_warn "  - GCS Bucket:          gs://${RAW_BUCKET}"
 log_warn "  - GCS Bucket:          gs://${MODELS_BUCKET}"
+log_warn "  - GCS Bucket:          gs://${ARTIFACTS_BUCKET}"
+if [[ -n "$COMPOSER_BUCKET" ]]; then
+    log_warn "  - GCS Bucket:          gs://${COMPOSER_BUCKET}"
+fi
+log_warn "  - Spark Runtime:       fraud-pipeline-runtime in ${REGION}"
 log_warn "  - BigQuery Dataset:    ${DATASET_NAME}"
 log_warn "  - Spanner Instance:    ${SPANNER_INSTANCE}"
 log_warn "  - Composer Env:        ${COMPOSER_ENVIRONMENT} in ${REGION}"
@@ -75,6 +94,14 @@ fi
 # 1. Delete Managed Airflow Environment
 # =============================================================================
 if gcloud composer environments describe "$COMPOSER_ENVIRONMENT" --project="$PROJECT_ID" --location="$REGION" &>/dev/null; then
+    # Capture the Composer environment bucket before deletion if .env did not record it yet
+    if [[ -z "$COMPOSER_BUCKET" ]]; then
+        COMPOSER_DAGS_BUCKET=$(gcloud composer environments describe "$COMPOSER_ENVIRONMENT" \
+            --project="$PROJECT_ID" --location="$REGION" \
+            --format="value(config.dagGcsPrefix)" 2>/dev/null || echo "")
+        COMPOSER_BUCKET="$(extract_gcs_bucket "$COMPOSER_DAGS_BUCKET")"
+    fi
+
     log_info "Deleting Managed Airflow Environment '${COMPOSER_ENVIRONMENT}' (takes 10-15 minutes)..."
     gcloud composer environments delete "$COMPOSER_ENVIRONMENT" \
         --project="$PROJECT_ID" \
@@ -135,7 +162,11 @@ fi
 # =============================================================================
 # 5. Delete Cloud Storage Buckets
 # =============================================================================
-for bucket in "$RAW_BUCKET" "$MODELS_BUCKET" "${PROJECT_ID}-airflow-artifacts"; do
+BUCKETS=("$RAW_BUCKET" "$MODELS_BUCKET" "$ARTIFACTS_BUCKET")
+if [[ -n "$COMPOSER_BUCKET" && "$COMPOSER_BUCKET" != "$RAW_BUCKET" && "$COMPOSER_BUCKET" != "$MODELS_BUCKET" && "$COMPOSER_BUCKET" != "$ARTIFACTS_BUCKET" ]]; then
+    BUCKETS+=("$COMPOSER_BUCKET")
+fi
+for bucket in "${BUCKETS[@]}"; do
   if gcloud storage buckets describe "gs://${bucket}" --project="$PROJECT_ID" &>/dev/null; then
       log_info "Deleting Cloud Storage Bucket gs://${bucket}..."
       gcloud storage rm -r "gs://${bucket}" --quiet 2>/dev/null || true
@@ -156,6 +187,7 @@ if gcloud iam service-accounts describe "$COMPOSER_SA_EMAIL" --project="$PROJECT
     ROLES=(
       roles/composer.worker
       roles/bigquery.admin
+      roles/biglake.admin
       roles/dataproc.editor
       roles/dataproc.worker
       roles/spanner.admin
@@ -181,5 +213,6 @@ fi
 log_info "Cleaning up local files..."
 rm -rf "$SCRIPT_DIR/data"
 rm -f "$ENV_FILE"
+rm -f /tmp/spanner_setup.log /tmp/composer_setup.log 2>/dev/null || true
 
 log_ok "Teardown complete! All project resources cleaned up successfully."
