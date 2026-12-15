@@ -2,7 +2,8 @@
 
 This repository provides a reference architecture for an event-driven, low-latency Enterprise Support Agent. It demonstrates how to decouple monolithic RAG pipelines into five modular subtasks using the Google Agent Development Kit (ADK), Cloud SQL for PostgreSQL (`pgvector` + `google_ml_integration`), Agent Runtime on Gemini Enterprise Agent Platform, and Model Armor.
 
-**For the full, step-by-step walkthrough, refer to the [Google Cloud tutorial](https://docs.cloud.google.com/gemini-enterprise-agent-platform/tutorials/deploy-low-latency-support-agent).**
+**For the full, step-by-step walkthrough, refer to the [Google Cloud tutorial](https://docs.cloud.google.com/gemini-enterprise-agent-platform/tutorials/deploy-low-latency-support-agent?utm_campaign=cloud-ix-social-media-post_592572130
+).**
 
 ## Architecture & Subtasks
 
@@ -47,4 +48,5 @@ terraform plan -out=tfplan -var="project_id=${PROJECT_ID}" -var="region=${REGION
 terraform apply tfplan
 ```
 
-Once infrastructure is provisioned, see the [Google Cloud tutorial](https://docs.cloud.google.com/gemini-enterprise-agent-platform/tutorials/deploy-low-latency-support-agent) for database/Secret Manager setup, schema import (`gcloud sql import sql`), dedicated service accounts and Cloud Run deployment, Model Armor configuration, hardened PSC/egress networking, and Agent Runtime deployment steps.
+Once infrastructure is provisioned, see the [Google Cloud tutorial](https://docs.cloud.google.com/gemini-enterprise-agent-platform/tutorials/deploy-low-latency-support-agent?utm_campaign=cloud-ix-social-media-post_592572130
+) for database/Secret Manager setup, schema import (`gcloud sql import sql`), dedicated service accounts and Cloud Run deployment, Model Armor configuration, hardened PSC/egress networking, and Agent Runtime deployment steps.
