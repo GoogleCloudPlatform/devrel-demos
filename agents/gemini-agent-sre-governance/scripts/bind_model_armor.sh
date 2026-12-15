@@ -16,7 +16,7 @@
 set -euo pipefail
 
 PROJECT_ID="${PROJECT_ID:?Set PROJECT_ID}"
-APP_ID="${APP_ID:?Set APP_ID (Gemini Enterprise App/Engine ID)}"
+APP_ID="${APP_ID:?Set APP_ID (Gemini Agent App/Engine ID)}"
 LOCATION="${LOCATION:-global}"
 TEMPLATE_LOCATION="${TEMPLATE_LOCATION:-${MODEL_ARMOR_LOCATION:-us}}"
 TEMPLATE_ID="${TEMPLATE_ID:-${MODEL_ARMOR_TEMPLATE_ID:-ge-sre-demo-pii-guardrail}}"
@@ -31,7 +31,7 @@ fi
 TEMPLATE_NAME="projects/${PROJECT_ID}/locations/${TEMPLATE_LOCATION}/templates/${TEMPLATE_ID}"
 ASSISTANT_URL="https://${API_HOST}/v1/projects/${PROJECT_ID}/locations/${LOCATION}/collections/default_collection/engines/${APP_ID}/assistants/default_assistant?updateMask=customerPolicy.modelArmorConfig"
 
-echo "Binding Model Armor template ${TEMPLATE_NAME} to Gemini Enterprise app ${APP_ID} (${LOCATION})..."
+echo "Binding Model Armor template ${TEMPLATE_NAME} to Gemini Agent app ${APP_ID} (${LOCATION})..."
 TOKEN=$(gcloud auth print-access-token)
 curl -fsS -X PATCH \
 	-H "Authorization: Bearer ${TOKEN}" \

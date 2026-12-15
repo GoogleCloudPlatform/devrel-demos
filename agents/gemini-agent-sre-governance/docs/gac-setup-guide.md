@@ -1,6 +1,6 @@
 # Gemini Admin Console (GAC) Setup Guide — SRE Incident Governance Demo
 
-This guide walks through the **no-code UI steps** in **Gemini Admin Console (`https://gemini.admin.google.com`)** and **Gemini Enterprise (`https://enterprise.gemini.google.com`)** to enable Google Drive, configure Slack per-tool governance, onboard both Cloud Run BYO MCP servers, enforce per-tool `Allow / Ask / Block` policies, and upload/verify the `sev1-sla-triage` Skill archive — while platform-managed **Model Armor** (`INSPECT_ONLY`) is enabled by default.
+This guide walks through the **no-code UI steps** in **Gemini Admin Console (`https://gemini.admin.google.com`)** and **Gemini Agent (`https://enterprise.gemini.google.com`)** to enable Google Drive, configure Slack per-tool governance, onboard both Cloud Run BYO MCP servers, enforce per-tool `Allow / Ask / Block` policies, and upload/verify the `sev1-sla-triage` Skill archive — while platform-managed **Model Armor** (`INSPECT_ONLY`) is enabled by default.
 
 > **Prerequisites:**
 > 1. Deploy the three Cloud Run services (`pay-gw-prod`, `payment-gateway-ops-mcp`, and `sre-change-mgmt-mcp`) via `./scripts/deploy_services.sh` and copy the two printed HTTPS MCP URLs (`<PAYMENT_OPS_MCP_URL>/mcp` and `<SRE_CHANGE_MGMT_MCP_URL>/mcp`).
@@ -44,7 +44,7 @@ This guide walks through the **no-code UI steps** in **Gemini Admin Console (`ht
    - **Block** (10 tools): **`Slack Create Conversation`**, **`Slack Create Canvas`**, **`Slack Update Canvas`**, **`Slack Create List`**, **`Slack Update List`**, **`Slack Add List Record`**, **`Slack Update List Record`**, **`Slack Schedule Message`**, **`Slack Send Message Draft`**, and **`Slack Add Reaction`**.
    - **Allow** (15 tools): All read/search tools (`Slack Read Channel`, `Slack Read Thread`, `Slack Search Channels`, `Slack List User Channels`, `Slack Search Public`, `Slack Search Public And Private`, `Slack List Channel Members`, `Slack Read File`, `Slack Read Canvas`, `Slack Read List`, `Slack Read List Comments`, `Slack Read User Profile`, `Slack Search Users`, `Slack Get Reactions`, and `Slack Search Emojis`).
 4. Under **Additional settings → Access for new tools**, set **Block** *(denies any future Slack tools by default until explicitly reviewed)*.
-5. Click **Save**. *(If your Slack workspace has **Require approved apps** enabled, ensure a Slack admin approves the **Gemini Enterprise** app; end users will also complete a one-time Slack OAuth consent on first use.)*
+5. Click **Save**. *(If your Slack workspace has **Require approved apps** enabled, ensure a Slack admin approves the **Gemini Agent** app; end users will also complete a one-time Slack OAuth consent on first use.)*
 
    **Write / Create Tools (`Slack Send Message` = `Ask`; unused write & `Create*` tools = `Block`):**
 
@@ -101,14 +101,14 @@ This guide walks through the **no-code UI steps** in **Gemini Admin Console (`ht
 
 ## 5. Upload (`Customize → Skills`) & Verify (`GAC → Library → Skills`) `sev1-sla-triage`
 
-1. Open **[Gemini Enterprise (`https://enterprise.gemini.google.com`)](https://enterprise.gemini.google.com)** and go to **Customize → Skills**.
+1. Open **[Gemini Agent (`https://enterprise.gemini.google.com`)](https://enterprise.gemini.google.com)** and go to **Customize → Skills**.
 2. Click **`+ Add skill`** and select **Upload**.
 
-   ![Gemini Enterprise Customize Skills Add skill Upload menu](images/06a_customize_add_skill.png)
+   ![Gemini Agent Customize Skills Add skill Upload menu](images/06a_customize_add_skill.png)
 
 3. In the **Upload a skill** dialog, drag or select `dist/sev1-sla-triage.zip` (`.zip` or `.md` archive containing `SKILL.md` with kebab-case `name: sev1-sla-triage`), click **Continue**, and complete the upload prompts.
 
-   ![Gemini Enterprise Upload a skill modal](images/06b_customize_upload_skill.png)
+   ![Gemini Agent Upload a skill modal](images/06b_customize_upload_skill.png)
 
 4. Return to **[Gemini Admin Console (`https://gemini.admin.google.com`)](https://gemini.admin.google.com)** → **Library** → **Skills** to verify **`sev1-sla-triage`** is listed with the green **`Enabled`** badge. *(Use the **`⋮`** actions menu on the right for **View details**, **Disable** / **Enable**, or **Delete**.)*
 
@@ -118,4 +118,4 @@ This guide walks through the **no-code UI steps** in **Gemini Admin Console (`ht
 
 ## Model Armor Guardrail (Platform-Managed Default)
 
-> **Note:** Platform-managed **Model Armor** is enabled and bound by default in **Gemini Enterprise** in **`INSPECT_ONLY`** (audit logging) mode — **only `INSPECT_ONLY` is supported at this time**. No manual Model Armor template creation or binding is required; prompts or responses matching PII/jailbreak detectors log `MATCH_FOUND` audit entries without blocking execution.
+> **Note:** Platform-managed **Model Armor** is enabled and bound by default in **Gemini Agent** in **`INSPECT_ONLY`** (audit logging) mode — **only `INSPECT_ONLY` is supported at this time**. No manual Model Armor template creation or binding is required; prompts or responses matching PII/jailbreak detectors log `MATCH_FOUND` audit entries without blocking execution.
