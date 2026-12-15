@@ -63,7 +63,7 @@ def _current_rss_mib() -> float:
         with open("/proc/self/statm", encoding="utf-8") as fh:
             rss_pages = int(fh.read().split()[1])
         return round((rss_pages * os.sysconf("SC_PAGE_SIZE")) / (1024 * 1024), 2)
-    except OSError:
+    except (OSError, IndexError, ValueError):
         return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 2)
 
 

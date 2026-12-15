@@ -320,7 +320,10 @@ def ensure_k8s_sessions(
             check=False,
         )
         if p.returncode == 0 and p.stdout.strip():
-            items = json.loads(p.stdout).get("items", [])
+            try:
+                items = json.loads(p.stdout).get("items", [])
+            except json.JSONDecodeError:
+                items = []
             cur_ready: list[int] = []
             for d in items:
                 if (d.get("status", {}).get("readyReplicas") or 0) >= 1:
@@ -467,19 +470,23 @@ async def run_session_loop(
             http_status = resp.status_code
             client_ms = (time.perf_counter() - t0) * 1000.0 + cold_start_ms
             if http_status == 200:
-                body = resp.json()
-                server_ms = float(body.get("server_turn_ms", 0.0))
-                rss_mib = float(body.get("rss_mib", 0.0))
-                inst = body.get("instance_id") or body.get("boot_id")
-                turns = int(body.get("in_memory_turns", 0))
-                ws_files = body.get("workspace", {}).get("files", [])
-                if was_post_idle:
-                    ram_preserved = (inst == expected_instance_id) and (
-                        turns > prev_turns
-                    )
-                    workspace_preserved = len(ws_files) > 0
-                expected_instance_id = inst
-                prev_turns = turns
+                try:
+                    body = resp.json()
+                    server_ms = float(body.get("server_turn_ms", 0.0))
+                    rss_mib = float(body.get("rss_mib", 0.0))
+                    inst = body.get("instance_id") or body.get("boot_id")
+                    turns = int(body.get("in_memory_turns", 0))
+                    ws_files = body.get("workspace", {}).get("files", [])
+                    if was_post_idle:
+                        ram_preserved = (inst == expected_instance_id) and (
+                            turns > prev_turns
+                        )
+                        workspace_preserved = len(ws_files) > 0
+                    expected_instance_id = inst
+                    prev_turns = turns
+                except (json.JSONDecodeError, ValueError) as exc:
+                    http_status = 500
+                    err_msg = f"JSONDecodeError: Malformed 200 response: {exc}"
             elif (
                 http_status == 429
                 or "429" in resp.text

@@ -139,19 +139,36 @@ def write_workspace_file(path: str, content: str) -> dict:
 def run_python_snippet(code: str) -> dict:
     """Runs a short Python snippet inside WORKSPACE_DIR with a 10-second timeout."""
     WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=str(WORKSPACE_DIR),
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=False,
-    )
-    return {
-        "returncode": proc.returncode,
-        "stdout": proc.stdout[:4096],
-        "stderr": proc.stderr[:4096],
-    }
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=str(WORKSPACE_DIR),
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        return {
+            "returncode": proc.returncode,
+            "stdout": proc.stdout[:4096],
+            "stderr": proc.stderr[:4096],
+        }
+    except subprocess.TimeoutExpired as exc:
+        out = (
+            exc.stdout.decode("utf-8", errors="replace")
+            if isinstance(exc.stdout, bytes)
+            else (exc.stdout or "")
+        )
+        err = (
+            exc.stderr.decode("utf-8", errors="replace")
+            if isinstance(exc.stderr, bytes)
+            else (exc.stderr or "")
+        )
+        return {
+            "returncode": -1,
+            "stdout": out[:4096],
+            "stderr": f"TimeoutExpired: Snippet exceeded 10-second limit\n{err[:4096]}",
+        }
 
 
 root_agent = Agent(

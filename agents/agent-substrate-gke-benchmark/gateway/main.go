@@ -155,20 +155,45 @@ type GatewayConfig struct {
 	GenAIUpstreamBaseURL string // Optional test override; defaults to Gemini platform endpoint
 }
 
+type contextKey string
+
+const actorHeaderKey contextKey = "actorHeader"
+
 type Gateway struct {
-	cfg           GatewayConfig
-	ctrl          ateapi.ControlClient
-	tracker       *ActivityTracker
-	routerTLS     *tls.Config
-	egressRules   []*ateapi.EgressRule
-	genaiTokens   oauth2.TokenSource
-	genaiPathRe   *regexp.Regexp
-	stats         BenchStats
-	ensuredActors sync.Map // actorName -> struct{}; avoids 2 write RPCs per request
-	sweepingMu    sync.Mutex
-	sweeping      map[string]bool
-	backoffUntil  map[string]time.Time
-	backoffStep   map[string]int
+	cfg              GatewayConfig
+	ctrl             ateapi.ControlClient
+	tracker          *ActivityTracker
+	routerTLS        *tls.Config
+	egressRules      []*ateapi.EgressRule
+	genaiTokens      oauth2.TokenSource
+	genaiPathRe      *regexp.Regexp
+	stats            BenchStats
+	ensuredActors    sync.Map // actorName -> struct{}; avoids 2 write RPCs per request
+	sweepingMu       sync.Mutex
+	sweeping         map[string]bool
+	backoffUntil     map[string]time.Time
+	backoffStep      map[string]int
+	transportsOnce   sync.Once
+	transport80      *http.Transport
+	transportConnect *http.Transport
+}
+
+func (g *Gateway) ensureTransports() {
+	g.transportsOnce.Do(func() {
+		g.transport80 = &http.Transport{
+			TLSClientConfig:     g.routerTLS,
+			MaxIdleConns:        1000,
+			MaxIdleConnsPerHost: 100,
+			IdleConnTimeout:     90 * time.Second,
+		}
+		g.transportConnect = &http.Transport{
+			DisableKeepAlives: true,
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				targetHeader, _ := ctx.Value(actorHeaderKey).(string)
+				return g.dialActorViaConnect(ctx, targetHeader, g.cfg.ActorPort)
+			},
+		}
+	})
 }
 
 func buildGenAIPathAllowlist(project, location string) *regexp.Regexp {
@@ -462,19 +487,17 @@ func (g *Gateway) proxyToActor(w http.ResponseWriter, r *http.Request, actorName
 		}
 	}()
 
+	g.ensureTransports()
 	var transport *http.Transport
 	var targetURL *url.URL
 	if g.cfg.ActorPort == "80" {
 		targetURL = &url.URL{Scheme: "https", Host: g.cfg.RouterHTTPSAddr}
-		transport = &http.Transport{TLSClientConfig: g.routerTLS}
+		transport = g.transport80
 	} else {
 		targetURL = &url.URL{Scheme: "http", Host: "actor-upstream:" + g.cfg.ActorPort}
-		transport = &http.Transport{
-			DisableKeepAlives: true,
-			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return g.dialActorViaConnect(ctx, targetHeader, g.cfg.ActorPort)
-			},
-		}
+		transport = g.transportConnect
+		ctx := context.WithValue(r.Context(), actorHeaderKey, targetHeader)
+		r = r.WithContext(ctx)
 	}
 
 	proxy := &httputil.ReverseProxy{
@@ -541,6 +564,7 @@ func (g *Gateway) proxyToGenAI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (g *Gateway) Handler() http.Handler {
+	g.ensureTransports()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
