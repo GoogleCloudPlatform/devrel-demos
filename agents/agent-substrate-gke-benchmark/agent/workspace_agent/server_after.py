@@ -201,11 +201,6 @@ class ChatRequest(BaseModel):
     message: str
 
 
-class EgressCheckRequest(BaseModel):
-    url: str
-    send_placeholder_api_key: bool = False
-
-
 @api.get("/readyz")
 async def readyz() -> dict[str, str]:
     """Dependency-free wakeupProbe endpoint (never initializes per-Actor UUIDs)."""
@@ -234,38 +229,6 @@ async def state() -> dict[str, Any]:
         "ssl_cert_file": os.environ.get("SSL_CERT_FILE", ""),
         "workspace": list_workspace_files(),
     }
-
-
-@api.post("/egress-check")
-async def egress_check(req: EgressCheckRequest) -> dict[str, Any]:
-    """Diagnostic endpoint to verify EgressPolicy default-deny and MITM CA trust."""
-    headers: dict[str, str] = {}
-    if req.send_placeholder_api_key:
-        headers["x-goog-api-key"] = "placeholder-injected-by-egress"
-    try:
-        async with httpx.AsyncClient(
-            timeout=5.0,
-            verify=_build_ssl_context(),
-            limits=httpx.Limits(max_keepalive_connections=0),
-        ) as client:
-            resp = await client.get(req.url, headers=headers)
-            return {"ok": True, "status_code": resp.status_code, "url": req.url}
-    except Exception as exc:  # noqa: BLE001
-        return {
-            "ok": False,
-            "error_type": type(exc).__name__,
-            "error": str(exc),
-            "url": req.url,
-        }
-
-
-@api.post("/crash-for-test")
-async def crash_for_test() -> None:
-    """Deliberately exits PID 1 with code 1 to exercise Step 7 RevertActor drill."""
-    if os.environ.get("ENABLE_TEST_CRASH", "").lower() != "true":
-        raise HTTPException(status_code=403, detail="ENABLE_TEST_CRASH is not enabled")
-    logger.warning("Triggering intentional exit(1) for RevertActor verification")
-    os._exit(1)
 
 
 async def _run_adk_turn(user_id: str, session_id: str, message: str) -> str:
@@ -317,7 +280,6 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
 
     # Retry once on transient transport errors (e.g. stale keep-alive sockets
     # immediately after a MEMORY-fidelity suspend/resume).
-    last_err: Exception | None = None
     for attempt in range(2):
         try:
             reply = await _run_adk_turn(req.user_id, req.session_id, req.message)
@@ -337,7 +299,6 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
             httpx.ConnectError,
             ConnectionError,
         ) as exc:
-            last_err = exc
             logger.warning(
                 "Transient post-resume connection error (attempt %d): %s",
                 attempt + 1,
@@ -345,9 +306,7 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
             )
             await asyncio.sleep(0.1)
 
-    raise HTTPException(
-        status_code=502, detail=f"LLM transport failed after retry: {last_err}"
-    )
+    raise HTTPException(status_code=502, detail="LLM transport failed after retry")
 
 
 def main() -> None:
