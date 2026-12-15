@@ -2,8 +2,7 @@
 
 This repository provides a reference architecture for an event-driven, low-latency Enterprise Support Agent. It demonstrates how to decouple monolithic RAG pipelines into five modular subtasks using the Google Agent Development Kit (ADK), Cloud SQL for PostgreSQL (`pgvector` + `google_ml_integration`), Agent Runtime on Gemini Enterprise Agent Platform, and Model Armor.
 
-**For the full, step-by-step walkthrough, refer to the [Google Cloud tutorial](https://docs.cloud.google.com/gemini-enterprise-agent-platform/tutorials/deploy-low-latency-support-agent?utm_campaign=cloud-ix-social-media-post_592572130
-).**
+**For the full, step-by-step walkthrough, refer to the [Google Cloud tutorial](https://docs.cloud.google.com/gemini-enterprise-agent-platform/tutorials/deploy-low-latency-support-agent?utm_campaign=cloud-ix-social-media-post_592572130).**
 
 ## Architecture & Subtasks
 
