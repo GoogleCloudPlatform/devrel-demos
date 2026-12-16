@@ -1,0 +1,22 @@
+# Local secrets & environment configuration
+.env
+*.token
+*kubeconfig*.yaml
+
+# Python & test artifacts
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Override root repo's Python `lib/` ignore so shared benchmark shell helpers stay tracked
+!benchmark/scripts/lib/
+!benchmark/scripts/lib/common.sh
+
+# Local benchmark run outputs (point-in-time results stay out of Git)
+benchmark/results/
+
+# OS / archive artifacts
+.DS_Store
+*.zip

@@ -1,0 +1,21 @@
+[project]
+name = "adk-workspace-assistant"
+version = "0.1.0"
+description = "Canonical stateful Google ADK workspace assistant for Kubernetes-to-Agent-Substrate migration testing"
+requires-python = ">=3.13"
+dependencies = [
+    "google-adk>=2.16.1",
+    "google-genai>=3.9.0",
+    "fastapi>=0.165.2",
+    "uvicorn[standard]>=0.56.0",
+    "httpx>=0.29.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"

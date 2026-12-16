@@ -1,0 +1,85 @@
+# Arm B (Agent Substrate): ActorTemplate (512 MiB / 200m CPU limit,
+# matching Arms A1 & A2 Pod memory limits and CPU requests).
+# Apply: envsubst < 02-substrate-template.yaml | kubectl ate create actor-template -f -
+metadata:
+  atespace: bench-substrate
+  name: bench-coder-v1
+workerSelector:
+  matchLabels:
+    workload: bench-agent
+resources:
+  limits:
+    cpuMillicores: 200
+    memoryBytes: ${ACTOR_MEMORY_BYTES}
+snapshotConfig:
+  preferredFidelity: SNAPSHOT_FIDELITY_MEMORY
+  goldenSnapshotConfig:
+    mode: GOLDEN_SNAPSHOT_MODE_ENABLED
+volumes:
+  - name: workspace
+    durableDir: {}
+  - name: sysinfo
+    systemInfo:
+      dataSources:
+        - trustBundle:
+            names:
+              - egress-mitm.ate.dev
+              - system-roots.ate.dev
+            path: trust-bundle.pem
+        - actorMetadata:
+            items:
+              - field: ACTOR_METADATA_FIELD_NAME
+                path: actor-name
+              - field: ACTOR_METADATA_FIELD_ATESPACE
+                path: atespace
+              - field: ACTOR_METADATA_FIELD_UID
+                path: actor-uid
+containers:
+  - name: agent
+    image: ${AGENT_AFTER_IMAGE}
+    env:
+      - name: PORT
+        value: "8080"
+      - name: APP_VERSION
+        value: "bench-v1"
+      - name: WORKSPACE_DIR
+        value: "/workspace"
+      - name: ATE_SYSINFO_DIR
+        value: "/run/ate/sysinfo"
+      - name: MOCK_LLM
+        value: "false"
+      - name: ADK_MODEL
+        value: "${ADK_MODEL}"
+      - name: BENCH_ALLOC_MIB
+        value: "${BENCH_ALLOC_MIB}"
+      - name: GOOGLE_GENAI_USE_ENTERPRISE
+        value: "true"
+      - name: GOOGLE_CLOUD_PROJECT
+        value: "${PROJECT_ID}"
+      - name: GOOGLE_CLOUD_LOCATION
+        value: "${GENAI_LOCATION}"
+      - name: GENAI_PROXY_BASE_URL
+        value: "http://agent-gateway.bench-substrate.svc.cluster.local:8080/genai"
+      - name: GATEWAY_DRAIN_URL
+        value: "http://agent-gateway.bench-substrate.svc.cluster.local:8080/internal/drain"
+      - name: SSL_CERT_FILE
+        value: "/run/ate/sysinfo/trust-bundle.pem"
+      - name: REQUESTS_CA_BUNDLE
+        value: "/run/ate/sysinfo/trust-bundle.pem"
+      - name: NODE_EXTRA_CA_CERTS
+        value: "/run/ate/sysinfo/trust-bundle.pem"
+      - name: GIT_SSL_CAINFO
+        value: "/run/ate/sysinfo/trust-bundle.pem"
+    securityContext:
+      capabilities:
+        drop: ["ALL"]
+    wakeupProbe:
+      httpGet:
+        path: /readyz
+        port: 8080
+      timeoutSeconds: 30
+    volumeMounts:
+      - name: workspace
+        mountPath: /workspace
+      - name: sysinfo
+        mountPath: /run/ate/sysinfo
