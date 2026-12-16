@@ -1,0 +1,27 @@
+{
+  "displayName": "Gemini AI Router — Escalation Storm Alert",
+  "documentation": {
+    "content": "Fires when advisor consultations plus human escalations exceed 10 requests in 5 minutes.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "enabled": true,
+  "conditions": [
+    {
+      "displayName": "Escalated requests > 10 in 5m",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/ai_router_requests_total\" resource.type=\"cloud_run_revision\" metric.label.escalated_any=true",
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 10,
+        "duration": "0s",
+        "aggregations": [
+          {
+            "alignmentPeriod": "300s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ]
+      }
+    }
+  ]
+}

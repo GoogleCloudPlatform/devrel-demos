@@ -1,0 +1,2 @@
+google-genai>=3.2.0
+google-adk>=2.11.0
