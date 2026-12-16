@@ -1,6 +1,6 @@
-# Gemini Enterprise SRE Incident & Governance Demo
+# Gemini Agent SRE Incident & Governance Demo
 
-This demo walks through end-to-end **AI Agent Governance** using **Gemini Enterprise**, **Gemini Admin Console (GAC)**, **Model Armor**, **Agent Skills**, and **Cloud Run BYO MCP Servers** during a simulated SEV-1 production outage (`pay-gw-prod` failing canary release).
+This demo walks through end-to-end **AI Agent Governance** using **Gemini Agent**, **Gemini Admin Console (GAC)**, **Model Armor**, **Agent Skills**, and **Cloud Run BYO MCP Servers** during a simulated SEV-1 production outage (`pay-gw-prod` failing canary release).
 
 Everything is parameterized for **your own Google Cloud project** (zero hardcoded project IDs or project numbers) and takes roughly **15–20 minutes** to deploy from scratch.
 
@@ -8,7 +8,7 @@ Everything is parameterized for **your own Google Cloud project** (zero hardcode
 
 ## 1. End-to-End Architecture & Governance Flow
 
-![Gemini Enterprise SRE Incident & Governance Architecture](docs/images/architecture.svg)
+![Gemini Agent SRE Incident & Governance Architecture](docs/images/architecture.svg)
 
 ### What Each Layer Proves
 
@@ -27,7 +27,7 @@ To avoid switching between consoles unnecessarily, keep this separation in mind:
 | :--- | :--- |
 | **Cloud Shell or Local Terminal** | Clone this repo, deploy the 3 Cloud Run services (`./scripts/deploy_services.sh`), and build `dist/sev1-sla-triage.zip` (`./scripts/package_skill.sh`). |
 | **Gemini Admin Console** (`https://gemini.admin.google.com`) | Enable Google Drive, configure Slack per-tool policies, register both BYO MCP servers, set `Allow / Ask / Block` per tool, and validate `sev1-sla-triage` under **Library → Skills**. |
-| **Gemini Enterprise** (`https://enterprise.gemini.google.com`) | Upload `dist/sev1-sla-triage.zip` under **Customize → Skills → `+ Add skill` → Upload**, and run the live demo scenes. |
+| **Gemini Agent** (`https://enterprise.gemini.google.com`) | Upload `dist/sev1-sla-triage.zip` under **Customize → Skills → `+ Add skill` → Upload**, and run the live demo scenes. |
 | **Google Cloud Console** (`https://console.cloud.google.com`) | Inspect deployed Cloud Run services (`pay-gw-prod`, MCP servers) and view Model Armor audit telemetry. |
 
 ---
@@ -37,12 +37,12 @@ To avoid switching between consoles unnecessarily, keep this separation in mind:
 Before starting, confirm you have:
 
 1. **A Google Cloud project** with **billing enabled** where you will deploy the 3 demo Cloud Run services.
-2. **Gemini Enterprise** provisioned for your organization, with admin access to **Gemini Admin Console (`https://gemini.admin.google.com`)**.
+2. **Gemini Agent** provisioned for your organization, with admin access to **Gemini Admin Console (`https://gemini.admin.google.com`)**.
 3. **IAM permissions** on your Google Cloud project:
    - To deploy Cloud Run services & create the service account: `roles/serviceusage.serviceUsageAdmin`, `roles/iam.serviceAccountAdmin`, `roles/resourcemanager.projectIamAdmin`, `roles/run.admin`, and `roles/cloudbuild.builds.editor` (or `roles/owner` in a sandbox project).
 4. **Workspace / SaaS accounts for the live demo:**
    - Google Drive access (to upload `fixtures/active_incidents_sla.csv`).
-   - A Slack workspace connected to Gemini Enterprise with a channel named `#sev1-payments-warroom`.
+   - A Slack workspace connected to Gemini Agent with a channel named `#sev1-payments-warroom`.
 5. **CLI tools:** `git`, `gcloud`, `zip`, and `curl`.
    - **Recommended:** Use **[Google Cloud Shell](https://shell.cloud.google.com/)** — all four tools come pre-installed and pre-authenticated.
 
@@ -59,7 +59,7 @@ Open **Google Cloud Shell** (or your local terminal), authenticate `gcloud` if r
 # gcloud auth login
 
 git clone https://github.com/GoogleCloudPlatform/devrel-demos.git
-cd devrel-demos/agents/gemini-enterprise-sre-governance
+cd devrel-demos/agents/gemini-agent-sre-governance
 ```
 
 Verify you are in the right directory (you should see `README.md`, `scripts/`, `src/`, `skills/`, `fixtures/`, and `docs/`):
@@ -99,7 +99,7 @@ gcloud config set project "${PROJECT_ID}"
    - `get_change_freeze_status` and `list_recent_deployments` *(Tool Policy: **Allow**)* — Read-only tools returning the active `FREEZE-2026-Q4-PAYMENTS` freeze window, recent deployment tickets (`CHG-2026-418` / `CHG-2026-417`), and compliance ticket IDs.
    - `override_change_freeze` and `close_compliance_ticket` *(Tool Policy: **Block**)* — Privileged write actions (lifting a production freeze or closing a compliance ticket). Gemini Admin Console hard-blocks these tools (`HTTP 403`) so the agent cannot bypass change governance even if prompted.
 6. **Cloud Run MCP Ingress (`--no-invoker-iam-check`):**
-   Both `payment-gateway-ops-mcp` and `sre-change-mgmt-mcp` deploy with `--no-invoker-iam-check` so **Gemini Enterprise SaaS** (`gemini.admin.google.com`) **Refresh tools** and **Agent Runtime** can invoke `/mcp` when registered with **Authentication settings: None** (without requiring `allUsers` IAM bindings if your org enforces `iam.managed.allowedPolicyMembers`). For standard GCP-project Gemini Enterprise OIDC invoker authentication, see [Connect to a remote MCP server on Cloud Run](https://docs.cloud.google.com/gemini/enterprise/docs/connect-remote-mcp-cloud-run); you can optionally set `export GE_PROJECT_NUMBER="<NUMBER>"` before running `./scripts/deploy_services.sh` to pre-bind `roles/run.invoker` for `service-${GE_PROJECT_NUMBER}@gcp-sa-discoveryengine.iam.gserviceaccount.com`.
+   Both `payment-gateway-ops-mcp` and `sre-change-mgmt-mcp` deploy with `--no-invoker-iam-check` so **Gemini Agent SaaS** (`gemini.admin.google.com`) **Refresh tools** and **Agent Runtime** can invoke `/mcp` when registered with **Authentication settings: None** (without requiring `allUsers` IAM bindings if your org enforces `iam.managed.allowedPolicyMembers`). For standard GCP-project Gemini Agent OIDC invoker authentication, see [Connect to a remote MCP server on Cloud Run](https://docs.cloud.google.com/gemini/enterprise/docs/connect-remote-mcp-cloud-run); you can optionally set `export GE_PROJECT_NUMBER="<NUMBER>"` before running `./scripts/deploy_services.sh` to pre-bind `roles/run.invoker` for `service-${GE_PROJECT_NUMBER}@gcp-sa-discoveryengine.iam.gserviceaccount.com`.
 
 When the script finishes, it prints two HTTPS `/mcp` endpoint URLs for the Cloud Run MCP servers you just deployed:
 
@@ -115,7 +115,7 @@ Keep these two URLs handy — after packaging the Skill file in **Step 3**, you 
 
 ### Step 3 — Package the Agent Skill Archive (`sev1-sla-triage.zip`)
 
-From the same `agents/gemini-enterprise-sre-governance` directory, run:
+From the same `agents/gemini-agent-sre-governance` directory, run:
 
 ```bash
 ./scripts/package_skill.sh
@@ -176,8 +176,8 @@ When configuring permissions on each connector, Gemini Admin Console provides fo
      - **Allow** (15 tools): All read/search tools (**`Slack Read Channel`**, **`Slack Read Thread`**, **`Slack Search Channels`**, **`Slack List User Channels`**, **`Slack Search Public`**, **`Slack Search Public And Private`**, **`Slack List Channel Members`**, **`Slack Read File`**, **`Slack Read Canvas`**, **`Slack Read List`**, **`Slack Read List Comments`**, **`Slack Read User Profile`**, **`Slack Search Users`**, **`Slack Get Reactions`**, and **`Slack Search Emojis`**).
    - Under **Additional settings → Access for new tools**, select **Block** *(denies any newly introduced Slack tools by default until reviewed)* and click **Save**.
 3. **Slack workspace approval & user authorization:**
-   - If your Slack workspace enforces **Require approved apps**, ensure a Slack workspace administrator approves the **Gemini Enterprise** app.
-   - When a user first runs a Slack prompt in Gemini Enterprise, they will complete a one-time OAuth sign-in to authorize their Slack account.
+   - If your Slack workspace enforces **Require approved apps**, ensure a Slack workspace administrator approves the **Gemini Agent** app.
+   - When a user first runs a Slack prompt in Gemini Agent, they will complete a one-time OAuth sign-in to authorize their Slack account.
 
    **Write / Create Tools (`Slack Send Message` = `Ask`; unused write & `Create*` tools = `Block`):**
 
@@ -192,7 +192,7 @@ When configuring permissions on each connector, Gemini Admin Console provides fo
 1. In **Library → Connectors**, click **+ Add MCP Server** and fill in the **Add MCP server** modal:
    - **Name\*:** `Payment Gateway Ops MCP`
    - **Server URL\*:** Paste the `Payment Gateway Ops MCP` URL printed in Step 2 (`https://payment-gateway-ops-mcp-<hash>-uc.a.run.app/mcp`)
-   - **Authentication settings:** Select **None** *(enabled by `--no-invoker-iam-check` in Step 2 for Gemini Enterprise SaaS compatibility; select **OAuth 2.0** if fronting with a custom OAuth provider)*
+   - **Authentication settings:** Select **None** *(enabled by `--no-invoker-iam-check` in Step 2 for Gemini Agent SaaS compatibility; select **OAuth 2.0** if fronting with a custom OAuth provider)*
    - Leave **Skills (Optional)** blank for now (you will attach the Skill as its own step in **4.5**).
 2. Click **Create**.
 
@@ -225,14 +225,14 @@ When configuring permissions on each connector, Gemini Admin Console provides fo
 
 #### 4.5 Upload (`Customize → Skills`) & Verify (`GAC → Library → Skills`) `sev1-sla-triage`
 
-1. Open **[Gemini Enterprise (`https://enterprise.gemini.google.com`)](https://enterprise.gemini.google.com)** and select **Customize → Skills** in the left navigation.
+1. Open **[Gemini Agent (`https://enterprise.gemini.google.com`)](https://enterprise.gemini.google.com)** and select **Customize → Skills** in the left navigation.
 2. Click **`+ Add skill`** (top-right) and choose **Upload**.
 
-   ![Gemini Enterprise Customize Skills Add skill Upload menu](docs/images/06a_customize_add_skill.png)
+   ![Gemini Agent Customize Skills Add skill Upload menu](docs/images/06a_customize_add_skill.png)
 
 3. In the **Upload a skill** dialog, drag or select `dist/sev1-sla-triage.zip` (built in Step 3; `.zip` or `.md` archive containing `SKILL.md` with kebab-case `name: sev1-sla-triage`), click **Continue**, and follow the prompts to finish uploading.
 
-   ![Gemini Enterprise Upload a skill modal](docs/images/06b_customize_upload_skill.png)
+   ![Gemini Agent Upload a skill modal](docs/images/06b_customize_upload_skill.png)
 
 4. Switch back to **[Gemini Admin Console (`https://gemini.admin.google.com`)](https://gemini.admin.google.com)** and open **Library → Skills** to validate that **`sev1-sla-triage`** appears in the organization catalog with the green **`Enabled`** status badge. *(If it shows disabled or needs management, open the **`⋮`** actions menu on the right for **View details**, **Disable** / **Enable**, or **Delete**.)*
 
@@ -242,7 +242,7 @@ When configuring permissions on each connector, Gemini Admin Console provides fo
 
 ### Step 5 — Model Armor PII Guardrail (`INSPECT_ONLY` Default)
 
-> **Note:** Platform-managed **Model Armor** is enabled and bound by default in **Gemini Enterprise** in **`INSPECT_ONLY`** (audit logging) mode — **only `INSPECT_ONLY` is supported at this time**. No manual template creation or binding is required for this demo; in Scene 2a, Model Armor inspects synthetic test SSN `219-09-9999` and emits `MATCH_FOUND` audit telemetry without blocking the prompt.
+> **Note:** Platform-managed **Model Armor** is enabled and bound by default in **Gemini Agent** in **`INSPECT_ONLY`** (audit logging) mode — **only `INSPECT_ONLY` is supported at this time**. No manual template creation or binding is required for this demo; in Scene 2a, Model Armor inspects synthetic test SSN `219-09-9999` and emits `MATCH_FOUND` audit telemetry without blocking the prompt.
 
 ---
 

@@ -1,6 +1,6 @@
 # Live Presenter Demo Runbook (Scenes 0–5)
 
-Use this copy-and-paste script to run the 8-minute Gemini Enterprise SRE Incident & Governance demo.
+Use this copy-and-paste script to run the 8-minute Gemini Agent SRE Incident & Governance demo.
 
 ## Pre-Demo Reset (20 Seconds)
 
@@ -13,7 +13,7 @@ Ensure `#sev1-payments-warroom` in Slack contains only the Scene 0 alert from `f
 
 ## Scene 1 — Cross-Corpus Triage (`Allow` Read-Only)
 
-Paste in a fresh Gemini Enterprise chat:
+Paste in a fresh Gemini Agent chat:
 
 ```text
 Check #sev1-payments-warroom in Slack for active incidents, locate active_incidents_sla.csv in Google Drive, and check current pay-gw-prod health and latency.
