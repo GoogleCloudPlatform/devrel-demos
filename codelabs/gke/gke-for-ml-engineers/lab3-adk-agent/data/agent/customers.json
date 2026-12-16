@@ -1,0 +1,603 @@
+[
+  {
+    "user_id": "user_101",
+    "name": "Sarah Vance",
+    "email": "sarah.vance@example.com",
+    "membership_tier": "Platinum",
+    "loyalty_points": 7647,
+    "price_sensitivity": "Low",
+    "preferred_categories": [
+      "Health & Personal Care Appliances"
+    ],
+    "favorite_brands": [
+      "Barbar",
+      "V&G Professional",
+      "Remington",
+      "Kemei"
+    ],
+    "lifestyle_tags": [
+      "premium_buyer",
+      "brand_loyal",
+      "early_adopter"
+    ],
+    "account_created_at": "2025-03-10"
+  },
+  {
+    "user_id": "user_102",
+    "name": "Alex Larsen",
+    "email": "alex.larsen@example.com",
+    "membership_tier": "Gold",
+    "loyalty_points": 3514,
+    "price_sensitivity": "Medium",
+    "preferred_categories": [
+      "Kitchen & Dining",
+      "Home & Kitchen",
+      "Toys & School Supplies"
+    ],
+    "favorite_brands": [
+      "AKUP",
+      "Chefkraft",
+      "Janhvi",
+      "Vglit"
+    ],
+    "lifestyle_tags": [
+      "repeat_customer",
+      "value_seeker",
+      "researcher"
+    ],
+    "account_created_at": "2024-03-20"
+  },
+  {
+    "user_id": "user_103",
+    "name": "Elena Karim",
+    "email": "elena.karim@example.com",
+    "membership_tier": "Gold",
+    "loyalty_points": 2749,
+    "price_sensitivity": "Low",
+    "preferred_categories": [
+      "Pens & Stationery",
+      "Sports & Fitness"
+    ],
+    "favorite_brands": [
+      "ezyPRNT",
+      "Shopmania",
+      "Aaina Home Decor",
+      "Quoface"
+    ],
+    "lifestyle_tags": [
+      "gift_buyer",
+      "quality_focused",
+      "seasonal_shopper"
+    ],
+    "account_created_at": "2025-05-26"
+  },
+  {
+    "user_id": "user_104",
+    "name": "Marcus Ahmadi",
+    "email": "marcus.ahmadi@example.com",
+    "membership_tier": "Silver",
+    "loyalty_points": 1910,
+    "price_sensitivity": "High",
+    "preferred_categories": [
+      "Pens & Stationery",
+      "Bags, Wallets & Belts"
+    ],
+    "favorite_brands": [
+      "Nechams",
+      "Puma",
+      "Clazz",
+      "Czds India"
+    ],
+    "lifestyle_tags": [
+      "budget_conscious",
+      "deal_hunter",
+      "student"
+    ],
+    "account_created_at": "2023-06-25"
+  },
+  {
+    "user_id": "user_105",
+    "name": "Priya Silva",
+    "email": "priya.silva@example.com",
+    "membership_tier": "Bronze",
+    "loyalty_points": 431,
+    "price_sensitivity": "High",
+    "preferred_categories": [
+      "Home Entertainment",
+      "Watches"
+    ],
+    "favorite_brands": [
+      "Ibz",
+      "Fimex",
+      "Merchant eshop",
+      "Janhvi"
+    ],
+    "lifestyle_tags": [
+      "new_customer",
+      "price_first",
+      "occasional"
+    ],
+    "account_created_at": "2024-11-08"
+  },
+  {
+    "user_id": "user_106",
+    "name": "Diego Rossi",
+    "email": "diego.rossi@example.com",
+    "membership_tier": "Platinum",
+    "loyalty_points": 5452,
+    "price_sensitivity": "Low",
+    "preferred_categories": [
+      "Pet Supplies"
+    ],
+    "favorite_brands": [
+      "Creative Spinach",
+      "Four Paws",
+      "Snug Hug",
+      "Royal Canin"
+    ],
+    "lifestyle_tags": [
+      "premium_buyer",
+      "brand_loyal",
+      "early_adopter"
+    ],
+    "account_created_at": "2024-08-13"
+  },
+  {
+    "user_id": "user_107",
+    "name": "Amara Farouk",
+    "email": "amara.farouk@example.com",
+    "membership_tier": "Gold",
+    "loyalty_points": 3351,
+    "price_sensitivity": "Medium",
+    "preferred_categories": [
+      "Pens & Stationery",
+      "Computers"
+    ],
+    "favorite_brands": [
+      "Nechams",
+      "Aaina Home Decor",
+      "Memore",
+      "FRENEMY"
+    ],
+    "lifestyle_tags": [
+      "repeat_customer",
+      "value_seeker",
+      "researcher"
+    ],
+    "account_created_at": "2023-06-01"
+  },
+  {
+    "user_id": "user_108",
+    "name": "Kenji Rostova",
+    "email": "kenji.rostova@example.com",
+    "membership_tier": "Gold",
+    "loyalty_points": 4297,
+    "price_sensitivity": "Low",
+    "preferred_categories": [
+      "Gaming",
+      "Sports & Fitness",
+      "Baby Care"
+    ],
+    "favorite_brands": [
+      "Elite Collection",
+      "HRS",
+      "APG",
+      "IBALL"
+    ],
+    "lifestyle_tags": [
+      "gift_buyer",
+      "quality_focused",
+      "seasonal_shopper"
+    ],
+    "account_created_at": "2025-04-15"
+  },
+  {
+    "user_id": "user_109",
+    "name": "Fatima Murphy",
+    "email": "fatima.murphy@example.com",
+    "membership_tier": "Silver",
+    "loyalty_points": 1522,
+    "price_sensitivity": "High",
+    "preferred_categories": [
+      "Furniture",
+      "Bags, Wallets & Belts",
+      "Mobiles & Accessories"
+    ],
+    "favorite_brands": [
+      "SRK GROUPS",
+      "ALL DAY 365",
+      "Ethnic Handicrafts",
+      "FabHomeDecor"
+    ],
+    "lifestyle_tags": [
+      "budget_conscious",
+      "deal_hunter",
+      "student"
+    ],
+    "account_created_at": "2024-07-06"
+  },
+  {
+    "user_id": "user_110",
+    "name": "Liam Sato",
+    "email": "liam.sato@example.com",
+    "membership_tier": "Bronze",
+    "loyalty_points": 8,
+    "price_sensitivity": "High",
+    "preferred_categories": [
+      "Mobiles & Accessories",
+      "Tools & Hardware"
+    ],
+    "favorite_brands": [
+      "Eplant",
+      "Blessed",
+      "DailyObjects",
+      "First Smart Deal"
+    ],
+    "lifestyle_tags": [
+      "new_customer",
+      "price_first",
+      "occasional"
+    ],
+    "account_created_at": "2024-08-15"
+  },
+  {
+    "user_id": "user_111",
+    "name": "Ingrid Bauer",
+    "email": "ingrid.bauer@example.com",
+    "membership_tier": "Platinum",
+    "loyalty_points": 4686,
+    "price_sensitivity": "Low",
+    "preferred_categories": [
+      "Kitchen & Dining"
+    ],
+    "favorite_brands": [
+      "NIKsales",
+      "Tirupati",
+      "Pasabahce",
+      "Hariom enterprises"
+    ],
+    "lifestyle_tags": [
+      "premium_buyer",
+      "brand_loyal",
+      "early_adopter"
+    ],
+    "account_created_at": "2024-03-11"
+  },
+  {
+    "user_id": "user_112",
+    "name": "Rohan Okafor",
+    "email": "rohan.okafor@example.com",
+    "membership_tier": "Gold",
+    "loyalty_points": 3306,
+    "price_sensitivity": "Medium",
+    "preferred_categories": [
+      "Cameras & Accessories",
+      "Pens & Stationery"
+    ],
+    "favorite_brands": [
+      "Elan",
+      "Spe",
+      "SHOPMANIA",
+      "Pack N Buy"
+    ],
+    "lifestyle_tags": [
+      "repeat_customer",
+      "value_seeker",
+      "researcher"
+    ],
+    "account_created_at": "2023-06-25"
+  },
+  {
+    "user_id": "user_113",
+    "name": "Chloe Dubois",
+    "email": "chloe.dubois@example.com",
+    "membership_tier": "Gold",
+    "loyalty_points": 4019,
+    "price_sensitivity": "Low",
+    "preferred_categories": [
+      "Sunglasses"
+    ],
+    "favorite_brands": [
+      "EYE GLASS",
+      "Redex",
+      "Zyaden",
+      "VESPL"
+    ],
+    "lifestyle_tags": [
+      "gift_buyer",
+      "quality_focused",
+      "seasonal_shopper"
+    ],
+    "account_created_at": "2023-12-02"
+  },
+  {
+    "user_id": "user_114",
+    "name": "Mateo Moreau",
+    "email": "mateo.moreau@example.com",
+    "membership_tier": "Silver",
+    "loyalty_points": 1289,
+    "price_sensitivity": "High",
+    "preferred_categories": [
+      "Toys & School Supplies",
+      "Pet Supplies"
+    ],
+    "favorite_brands": [
+      "Zenescope Entertainment",
+      "Snug Hug",
+      "SJ",
+      "C Kreul"
+    ],
+    "lifestyle_tags": [
+      "budget_conscious",
+      "deal_hunter",
+      "student"
+    ],
+    "account_created_at": "2023-12-17"
+  },
+  {
+    "user_id": "user_115",
+    "name": "Nadia Rivera",
+    "email": "nadia.rivera@example.com",
+    "membership_tier": "Bronze",
+    "loyalty_points": 519,
+    "price_sensitivity": "High",
+    "preferred_categories": [
+      "Computers"
+    ],
+    "favorite_brands": [
+      "Memore",
+      "Digisol",
+      "TRENDnet",
+      "tp-Link"
+    ],
+    "lifestyle_tags": [
+      "new_customer",
+      "price_first",
+      "occasional"
+    ],
+    "account_created_at": "2023-12-19"
+  },
+  {
+    "user_id": "user_116",
+    "name": "Tomas Haddad",
+    "email": "tomas.haddad@example.com",
+    "membership_tier": "Platinum",
+    "loyalty_points": 4366,
+    "price_sensitivity": "Low",
+    "preferred_categories": [
+      "Pens & Stationery"
+    ],
+    "favorite_brands": [
+      "NITGEN",
+      "Nourish",
+      "Elan",
+      "Shopmania"
+    ],
+    "lifestyle_tags": [
+      "premium_buyer",
+      "brand_loyal",
+      "early_adopter"
+    ],
+    "account_created_at": "2024-01-24"
+  },
+  {
+    "user_id": "user_117",
+    "name": "Yuki Bergman",
+    "email": "yuki.bergman@example.com",
+    "membership_tier": "Gold",
+    "loyalty_points": 3836,
+    "price_sensitivity": "Medium",
+    "preferred_categories": [
+      "Home Improvement",
+      "Computers"
+    ],
+    "favorite_brands": [
+      "Netgear",
+      "Ritco",
+      "PRINT SHAPES",
+      "Havells"
+    ],
+    "lifestyle_tags": [
+      "repeat_customer",
+      "value_seeker",
+      "researcher"
+    ],
+    "account_created_at": "2023-02-11"
+  },
+  {
+    "user_id": "user_118",
+    "name": "Hassan Costa",
+    "email": "hassan.costa@example.com",
+    "membership_tier": "Gold",
+    "loyalty_points": 3251,
+    "price_sensitivity": "Low",
+    "preferred_categories": [
+      "Clothing",
+      "Mobiles & Accessories",
+      "Home Entertainment"
+    ],
+    "favorite_brands": [
+      "DailyObjects",
+      "Selfcare",
+      "Janhvi",
+      "Gadget-Wagon"
+    ],
+    "lifestyle_tags": [
+      "gift_buyer",
+      "quality_focused",
+      "seasonal_shopper"
+    ],
+    "account_created_at": "2024-02-09"
+  },
+  {
+    "user_id": "user_119",
+    "name": "Freya Patel",
+    "email": "freya.patel@example.com",
+    "membership_tier": "Silver",
+    "loyalty_points": 648,
+    "price_sensitivity": "High",
+    "preferred_categories": [
+      "Sunglasses",
+      "Pens & Stationery"
+    ],
+    "favorite_brands": [
+      "Aaina Home Decor",
+      "HERDY",
+      "Shopmania",
+      "Tootpado"
+    ],
+    "lifestyle_tags": [
+      "budget_conscious",
+      "deal_hunter",
+      "student"
+    ],
+    "account_created_at": "2023-12-27"
+  },
+  {
+    "user_id": "user_120",
+    "name": "Oscar Kapoor",
+    "email": "oscar.kapoor@example.com",
+    "membership_tier": "Bronze",
+    "loyalty_points": 41,
+    "price_sensitivity": "High",
+    "preferred_categories": [
+      "Toys & School Supplies",
+      "Footwear"
+    ],
+    "favorite_brands": [
+      "Asian",
+      "Zenescope Entertainment",
+      "happy deals",
+      "Kanvas"
+    ],
+    "lifestyle_tags": [
+      "new_customer",
+      "price_first",
+      "occasional"
+    ],
+    "account_created_at": "2025-01-05"
+  },
+  {
+    "user_id": "user_121",
+    "name": "Leila Lindqvist",
+    "email": "leila.lindqvist@example.com",
+    "membership_tier": "Platinum",
+    "loyalty_points": 6199,
+    "price_sensitivity": "Low",
+    "preferred_categories": [
+      "Furniture",
+      "Mobiles & Accessories"
+    ],
+    "favorite_brands": [
+      "IBS",
+      "SRK GROUPS",
+      "AdroitZ",
+      "Fuson"
+    ],
+    "lifestyle_tags": [
+      "premium_buyer",
+      "brand_loyal",
+      "early_adopter"
+    ],
+    "account_created_at": "2023-04-03"
+  },
+  {
+    "user_id": "user_122",
+    "name": "Arjun Chen",
+    "email": "arjun.chen@example.com",
+    "membership_tier": "Gold",
+    "loyalty_points": 2434,
+    "price_sensitivity": "Medium",
+    "preferred_categories": [
+      "Baby Care",
+      "Jewellery",
+      "Home Decor & Festive Needs"
+    ],
+    "favorite_brands": [
+      "DeStudio",
+      "Sukkhi",
+      "Uberlyfe",
+      "Wow!"
+    ],
+    "lifestyle_tags": [
+      "repeat_customer",
+      "value_seeker",
+      "researcher"
+    ],
+    "account_created_at": "2025-01-21"
+  },
+  {
+    "user_id": "user_123",
+    "name": "Sofia Tanaka",
+    "email": "sofia.tanaka@example.com",
+    "membership_tier": "Gold",
+    "loyalty_points": 3413,
+    "price_sensitivity": "Low",
+    "preferred_categories": [
+      "Home & Kitchen",
+      "Sports & Fitness",
+      "Automotive"
+    ],
+    "favorite_brands": [
+      "Maharaja",
+      "SUNFLAME",
+      "Gravolite",
+      "Turbo"
+    ],
+    "lifestyle_tags": [
+      "gift_buyer",
+      "quality_focused",
+      "seasonal_shopper"
+    ],
+    "account_created_at": "2024-12-05"
+  },
+  {
+    "user_id": "user_124",
+    "name": "Noah Novak",
+    "email": "noah.novak@example.com",
+    "membership_tier": "Silver",
+    "loyalty_points": 1096,
+    "price_sensitivity": "High",
+    "preferred_categories": [
+      "Jewellery",
+      "Pens & Stationery",
+      "Mobiles & Accessories"
+    ],
+    "favorite_brands": [
+      "SNE",
+      "Fuson",
+      "AdroitZ",
+      "Karatcraft"
+    ],
+    "lifestyle_tags": [
+      "budget_conscious",
+      "deal_hunter",
+      "student"
+    ],
+    "account_created_at": "2023-02-26"
+  },
+  {
+    "user_id": "user_125",
+    "name": "Zara Nair",
+    "email": "zara.nair@example.com",
+    "membership_tier": "Bronze",
+    "loyalty_points": 420,
+    "price_sensitivity": "High",
+    "preferred_categories": [
+      "Jewellery",
+      "Home Decor & Festive Needs"
+    ],
+    "favorite_brands": [
+      "Onlineshoppee",
+      "Karatcraft",
+      "NEVI",
+      "My Angel"
+    ],
+    "lifestyle_tags": [
+      "new_customer",
+      "price_first",
+      "occasional"
+    ],
+    "account_created_at": "2023-04-27"
+  }
+]

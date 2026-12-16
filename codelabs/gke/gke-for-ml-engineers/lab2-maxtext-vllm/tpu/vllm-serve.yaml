@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: gemma2-vllm
+spec:
+  selector:
+    app: gemma2-vllm
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gemma2-vllm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gemma2-vllm
+  template:
+    metadata:
+      labels:
+        app: gemma2-vllm
+    spec:
+      serviceAccountName: ray-gcs-sa
+      nodeSelector:
+        cloud.google.com/gke-tpu-accelerator: tpu-v6e-slice
+        cloud.google.com/gke-tpu-topology: "2x4"
+      tolerations:
+        - key: google.com/tpu
+          operator: Equal
+          value: present
+          effect: NoSchedule
+      volumes:
+        - name: model
+          emptyDir:
+            sizeLimit: 40Gi
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 32Gi
+      initContainers:
+        - name: fetch-model
+          image: google/cloud-sdk:slim
+          env:
+            # Which exported model to serve. Codelab 3 changes this.
+            - name: MODEL_PATH
+              value: hf/gemma2-2b-flipkart
+          command: ["bash", "-lc"]
+          args:
+            - |
+              set -euxo pipefail
+              gcloud storage cp -r "gs://${BUCKET_NAME}/$MODEL_PATH/*" /model/
+              ls -la /model
+          volumeMounts:
+            - name: model
+              mountPath: /model
+      containers:
+        - name: vllm
+          image: docker.io/vllm/vllm-tpu:v0.29.0
+          securityContext:
+            privileged: true
+          ports:
+            - containerPort: 8000
+          volumeMounts:
+            - name: model
+              mountPath: /model
+            - name: dshm
+              mountPath: /dev/shm
+          resources:
+            limits:
+              google.com/tpu: "8"
+          command: ["bash", "-lc"]
+          args:
+            - |
+              exec python3 -m vllm.entrypoints.openai.api_server \
+                --model /model \
+                --served-model-name gemma2-2b-flipkart \
+                --dtype bfloat16 \
+                --tensor-parallel-size 1 \
+                --max-model-len 2048 \
+                --host 0.0.0.0 \
+                --port 8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 120
+            periodSeconds: 15
+            failureThreshold: 60

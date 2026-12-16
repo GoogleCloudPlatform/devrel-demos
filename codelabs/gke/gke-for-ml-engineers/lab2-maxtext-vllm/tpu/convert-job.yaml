@@ -1,0 +1,53 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gemma2-2b-convert
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: ray-gcs-sa
+      nodeSelector:
+        cloud.google.com/gke-tpu-accelerator: tpu-v6e-slice
+        cloud.google.com/gke-tpu-topology: "2x4"
+      tolerations:
+        - key: google.com/tpu
+          operator: Equal
+          value: present
+          effect: NoSchedule
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Gi
+      containers:
+        - name: convert
+          image: us-docker.pkg.dev/cloud-tpu-images/maxtext-images/tpu_post_training:0.2.4
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+          env:
+            - name: BUCKET
+              value: ${BUCKET_NAME}
+            - name: HF_MODEL
+              value: unsloth/gemma-2-2b-it
+            - name: HF_HOME
+              value: /dev/shm/hf
+          resources:
+            limits:
+              google.com/tpu: "8"
+          command: ["bash", "-lc"]
+          args:
+            - |
+              set -euxo pipefail
+              PKG=$(python3 -c "import maxtext, os; print(os.path.dirname(maxtext.__file__))")
+              python3 -m maxtext.checkpoint_conversion.to_maxtext \
+                "${PKG}/configs/base.yml" \
+                model_name=gemma2-2b \
+                base_output_directory="gs://${BUCKET}/maxtext/base/gemma2-2b-it" \
+                scan_layers=true \
+                --hf_model_path="${HF_MODEL}"
+              echo "=== CONVERSION DONE ==="
