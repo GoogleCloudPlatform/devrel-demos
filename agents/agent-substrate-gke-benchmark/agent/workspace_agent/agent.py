@@ -38,7 +38,7 @@ from google.adk.models.google_llm import Gemini
 from google.oauth2.credentials import Credentials
 
 WORKSPACE_DIR = Path(os.environ.get("WORKSPACE_DIR", "/workspace")).resolve()
-DEFAULT_MODEL = os.environ.get("ADK_MODEL", "gemini-4-hydrogen")
+DEFAULT_MODEL = os.environ.get("ADK_MODEL", "gemini-3.5-flash-lite")
 
 
 class _PlaceholderEgressCredentials(Credentials):
@@ -62,7 +62,7 @@ class _PlaceholderEgressCredentials(Credentials):
     def expired(self) -> bool:
         return False
 
-    def refresh(self, request) -> None:  # noqa: ANN001
+    def refresh(self, request) -> None:
         return None
 
 
@@ -77,10 +77,7 @@ def build_model() -> str | Gemini:
       NEVER attempts ADC/metadata calls and emits a placeholder Bearer header
       that atenet-egress replaces with a Substrate-minted Actor JWT.
     """
-    proxy_base_url = (
-        os.environ.get("GENAI_PROXY_BASE_URL")
-        or os.environ.get("VERTEX_PROXY_BASE_URL", "")
-    ).strip()
+    proxy_base_url = os.environ.get("GENAI_PROXY_BASE_URL", "").strip()
     if not proxy_base_url:
         return DEFAULT_MODEL
 
@@ -121,11 +118,16 @@ def list_workspace_files() -> dict:
 
 
 def read_workspace_file(path: str) -> dict:
-    """Reads a UTF-8 text file relative to /workspace."""
+    """Reads a UTF-8 text file relative to /workspace (capped at 64 KiB)."""
     target = _safe_path(path)
     if not target.is_file():
         return {"status": "not_found", "path": path}
-    return {"status": "ok", "path": path, "content": target.read_text(encoding="utf-8")}
+    try:
+        with target.open("r", encoding="utf-8") as fh:
+            content = fh.read(65536)
+    except UnicodeDecodeError:
+        return {"status": "binary_or_invalid_utf8", "path": path}
+    return {"status": "ok", "path": path, "content": content}
 
 
 def write_workspace_file(path: str, content: str) -> dict:

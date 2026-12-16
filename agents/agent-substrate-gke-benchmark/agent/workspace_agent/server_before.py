@@ -15,8 +15,9 @@
 """BEFORE: Standard Kubernetes 1-Pod-per-Agent FastAPI server for the ADK agent.
 
 Characteristics intentionally representing a typical standard K8s deployment:
-- Calls Vertex AI directly via GKE Workload Identity ADC (requires 169.254.169.254
-  metadata server access and public HTTPS egress from the untrusted agent Pod).
+- Calls Gemini platform directly via GKE Workload Identity ADC (requires
+  169.254.169.254 metadata server access and public HTTPS egress from the
+  untrusted agent Pod).
 - Eagerly generates BOOT_ID at process import time (safe for 1-Pod-per-session,
   broken if snapshotted into an Agent Substrate Golden Snapshot).
 - Uses default uvicorn signal handling (exits on SIGTERM).
@@ -32,9 +33,10 @@ import uuid
 from typing import Any
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
+from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from pydantic import BaseModel
 
@@ -96,7 +98,6 @@ async def state() -> dict[str, Any]:
         "rss_mib": _current_rss_mib(),
         "genai_direct_adc": (
             os.environ.get("GOOGLE_GENAI_USE_ENTERPRISE", "").lower() == "true"
-            or os.environ.get("GOOGLE_GENAI_USE_VERTEXAI", "").lower() == "true"
         ),
         "genai_project": os.environ.get("GOOGLE_CLOUD_PROJECT", ""),
         "genai_location": os.environ.get("GOOGLE_CLOUD_LOCATION", ""),
@@ -109,9 +110,10 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
     global in_memory_turns
     t0 = time.perf_counter()
     _ensure_working_set()
-    in_memory_turns += 1
+    workspace_before = list_workspace_files()
 
     if os.environ.get("MOCK_LLM", "").lower() == "true":
+        in_memory_turns += 1
         return {
             "reply": f"[mock-k8s turn {in_memory_turns}] Echo: {req.message}",
             "boot_id": BOOT_ID,
@@ -119,6 +121,7 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
             "in_memory_turns": in_memory_turns,
             "server_turn_ms": round((time.perf_counter() - t0) * 1000.0, 2),
             "rss_mib": _current_rss_mib(),
+            "workspace_before": workspace_before,
             "workspace": list_workspace_files(),
         }
 
@@ -134,12 +137,20 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
         role="user", parts=[genai_types.Part.from_text(text=req.message)]
     )
     final_text = ""
-    async for event in runner.run_async(
-        user_id=req.user_id, session_id=req.session_id, new_message=content
-    ):
-        if event.is_final_response() and event.content and event.content.parts:
-            final_text = "".join(p.text for p in event.content.parts if p.text)
+    try:
+        async for event in runner.run_async(
+            user_id=req.user_id, session_id=req.session_id, new_message=content
+        ):
+            if event.is_final_response() and event.content and event.content.parts:
+                final_text = "".join(p.text for p in event.content.parts if p.text)
+    except genai_errors.APIError as exc:
+        if getattr(exc, "code", None) == 429:
+            raise HTTPException(
+                status_code=429, detail="Gemini API rate limited (429)"
+            ) from exc
+        raise
 
+    in_memory_turns += 1
     return {
         "reply": final_text,
         "boot_id": BOOT_ID,
@@ -147,6 +158,7 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
         "in_memory_turns": in_memory_turns,
         "server_turn_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         "rss_mib": _current_rss_mib(),
+        "workspace_before": workspace_before,
         "workspace": list_workspace_files(),
     }
 

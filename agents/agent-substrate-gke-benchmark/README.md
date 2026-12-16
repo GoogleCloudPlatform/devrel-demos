@@ -31,7 +31,7 @@ flowchart LR
 
     Router["bench-router<br/>(HTTP proxy / optional mock LLM)"]
     Gateway["agent-gateway (Go)<br/>EnsureActor, idle SuspendActor, /genai ADC proxy"]
-    Gemini["Gemini API<br/>(Vertex AI via Workload Identity)"]
+    Gemini["Gemini API<br/>(Gemini platform via Workload Identity)"]
 
     Driver --> Router --> A1
     Router --> A2
@@ -114,6 +114,7 @@ All scripts load settings with precedence **inline CLI env vars > `.env` > defau
 | `ZONE` | `us-central1-a` | GKE cluster and node-pool zone. |
 | `KUBECONFIG` | *(default kubeconfig)* | Optional path to an isolated kubeconfig file. |
 | `POOL_NAME` / `NODE_COUNT` / `MACHINE_TYPE` | `bench-workers` / `3` / `c3-standard-4` | Fixed-size worker node pool (autoscaling disabled). |
+| `NODE_SERVICE_ACCOUNT` | *(auto-detected)* | Service account for `setup_bench_nodepool.sh` (auto-detected from existing cluster pools, falling back to `ate-gke-node@${PROJECT_ID}.iam.gserviceaccount.com`). |
 | `AR_LOCATION` / `AR_REPO_NAME` | `us-central1` / `docker-repo` | Artifact Registry location and Docker repository name. |
 | `ADK_MODEL` | `gemini-3.5-flash-lite` | Gemini model called by all three arms when `LLM_MODE=live`. |
 | `GENAI_LOCATION` | `global` | Gemini API location (`global` or regional endpoint). |

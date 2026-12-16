@@ -38,6 +38,17 @@ if [[ -z "${VENV_PY:-}" ]]; then
 fi
 
 DRIVER_MODE="${DRIVER_MODE:-local}"
+LLM_MODE="${LLM_MODE:-live}"
+if [[ "${LLM_MODE}" == "live" ]]; then
+  TIER_NAME="tier2-flash-lite"
+  GW_GENAI_UPSTREAM=""
+elif [[ "${LLM_MODE}" == "mock" ]]; then
+  TIER_NAME="tier1-mock"
+  GW_GENAI_UPSTREAM="http://bench-router.bench-infra.svc.cluster.local:8080"
+else
+  echo "ERROR: Invalid LLM_MODE='${LLM_MODE}'. Expected 'live' or 'mock'." >&2
+  exit 1
+fi
 LO="${LO:-300}"
 HI="${HI:-325}"
 # Default MIN_GAP=5 avoids chasing ±50-100 ms single-sample p95 noise;
@@ -84,11 +95,11 @@ while ((HI - LO > MIN_GAP)); do
     if ((probe_idx > 1 || attempt > 1)); then
       bench_delete_substrate_actors
     fi
-    bench_deploy_gateway "${BENCH_DIR}" "" "true"
+    bench_deploy_gateway "${BENCH_DIR}" "${GW_GENAI_UPSTREAM}" "true"
     rm -f "${probe_out}/step_summaries.json" "${probe_out}/turns.jsonl"
     PROBE_ARGS=(
       --arm substrate
-      --tier tier2-flash-lite
+      --tier "${TIER_NAME}"
       --namespace bench-substrate
       --atespace bench-substrate
       --steps "${mid}"
@@ -178,20 +189,21 @@ arm_b_path.write_text(json.dumps(ordered, indent=2), encoding="utf-8")
 print(f"Merged Arm B steps: {[r['step_n'] for r in ordered]}")
 PY
 
+  RUN_INPUTS=()
+  [[ -f "${RUN_ROOT}/arm-a1-k8s-always-on/step_summaries.json" ]] && RUN_INPUTS+=("${RUN_ROOT}/arm-a1-k8s-always-on/step_summaries.json")
+  [[ -f "${RUN_ROOT}/arm-a2-k8s-scale-to-zero/step_summaries.json" ]] && RUN_INPUTS+=("${RUN_ROOT}/arm-a2-k8s-scale-to-zero/step_summaries.json")
+  [[ -f "${RUN_ROOT}/arm-b-substrate/step_summaries.json" ]] && RUN_INPUTS+=("${RUN_ROOT}/arm-b-substrate/step_summaries.json")
   "${VENV_PY}" "${BENCH_DIR}/driver/generate_report.py" \
-    --inputs \
-    "${RUN_ROOT}/arm-a1-k8s-always-on/step_summaries.json" \
-    "${RUN_ROOT}/arm-a2-k8s-scale-to-zero/step_summaries.json" \
-    "${RUN_ROOT}/arm-b-substrate/step_summaries.json" \
+    --inputs "${RUN_INPUTS[@]}" \
     --out-md "${RUN_ROOT}/comparison_report.md" \
     --out-html "${RUN_ROOT}/comparison_dashboard.html"
 
   if [[ "${RUNC_ROOT}" != "${RUN_ROOT}" && -f "${RUNC_ROOT}/arm-a1-k8s-always-on/step_summaries.json" ]]; then
+    RUNC_INPUTS=("${RUNC_ROOT}/arm-a1-k8s-always-on/step_summaries.json")
+    [[ -f "${RUNC_ROOT}/arm-a2-k8s-scale-to-zero/step_summaries.json" ]] && RUNC_INPUTS+=("${RUNC_ROOT}/arm-a2-k8s-scale-to-zero/step_summaries.json")
+    [[ -f "${RUN_ROOT}/arm-b-substrate/step_summaries.json" ]] && RUNC_INPUTS+=("${RUN_ROOT}/arm-b-substrate/step_summaries.json")
     "${VENV_PY}" "${BENCH_DIR}/driver/generate_report.py" \
-      --inputs \
-      "${RUNC_ROOT}/arm-a1-k8s-always-on/step_summaries.json" \
-      "${RUNC_ROOT}/arm-a2-k8s-scale-to-zero/step_summaries.json" \
-      "${RUN_ROOT}/arm-b-substrate/step_summaries.json" \
+      --inputs "${RUNC_INPUTS[@]}" \
       --out-md "${RUNC_ROOT}/comparison_report.md" \
       --out-html "${RUNC_ROOT}/comparison_dashboard.html"
   fi

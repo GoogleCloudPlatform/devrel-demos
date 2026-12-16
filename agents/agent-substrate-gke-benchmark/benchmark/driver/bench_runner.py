@@ -84,8 +84,8 @@ class StepSummary:
     post_idle_overhead_p95_ms: float
     post_idle_overhead_p99_ms: float
     median_agent_rss_mib: float
-    ram_fidelity_pct: float
-    workspace_fidelity_pct: float
+    ram_fidelity_pct: float | None
+    workspace_fidelity_pct: float | None
     slo_passed: bool
     break_reasons: list[str] = field(default_factory=list)
     cluster: dict[str, Any] = field(default_factory=dict)
@@ -124,6 +124,7 @@ def build_k8s_session_yaml(
     worker_taint_key: str = "ate.dev/sandboxClass",
     worker_taint_val: str = "gvisor",
     gke_sandbox: bool = False,
+    replicas: int = 1,
 ) -> str:
     """Renders 1 Deployment + 1 Service (+ optional 1Gi RWO PVC) pinned to bench-workers
     (or bench-k8s-gvisor with runtimeClassName: gvisor when gke_sandbox=True)."""
@@ -176,7 +177,7 @@ metadata:
     app: bench-agent
     bench-session: {session_id}
 spec:
-  replicas: 1
+  replicas: {replicas}
   selector:
     matchLabels:
       app: bench-agent
@@ -263,41 +264,51 @@ def ensure_k8s_sessions(
 ) -> tuple[list[int], int]:
     """Provisions sessions [existing_n+1 .. target_n] in batch and waits for Ready.
 
+    For k8s-scale-to-zero, Deployments are created at replicas=0 and scaled 0->1
+    on demand before each turn (including Turn 1 and retries), so provisioning
+    does not block waiting for Ready Pods. For k8s-always-on, readiness polling
+    runs even when target_n <= existing_n (downward bisection).
+
     Returns (sorted_ready_session_indices, pending_timeout_count).
     """
-    if target_n <= existing_n:
-        return list(range(1, target_n + 1)), 0
-
-    manifests = []
-    for idx in range(existing_n + 1, target_n + 1):
-        sid = f"s{idx:04d}"
-        manifests.append(
-            build_k8s_session_yaml(
-                namespace=namespace,
-                session_id=sid,
-                image=args.k8s_agent_image,
-                mem_limit=args.actor_memory,
-                cpu_request=args.k8s_cpu_request,
-                cpu_limit=args.actor_cpu,
-                use_pvc=args.use_pvc,
-                genai_proxy_url=args.k8s_genai_proxy_url,
-                project_id=args.project_id,
-                genai_location=args.genai_location,
-                adk_model=args.adk_model,
-                bench_alloc_mib=args.bench_alloc_mib,
-                gke_sandbox=args.gke_sandbox,
+    is_scale_to_zero = args.arm == "k8s-scale-to-zero"
+    if target_n > existing_n:
+        manifests = []
+        for idx in range(existing_n + 1, target_n + 1):
+            sid = f"s{idx:04d}"
+            manifests.append(
+                build_k8s_session_yaml(
+                    namespace=namespace,
+                    session_id=sid,
+                    image=args.k8s_agent_image,
+                    mem_limit=args.actor_memory,
+                    cpu_request=args.k8s_cpu_request,
+                    cpu_limit=args.actor_cpu,
+                    use_pvc=args.use_pvc,
+                    genai_proxy_url=args.k8s_genai_proxy_url,
+                    project_id=args.project_id,
+                    genai_location=args.genai_location,
+                    adk_model=args.adk_model,
+                    bench_alloc_mib=args.bench_alloc_mib,
+                    gke_sandbox=args.gke_sandbox,
+                    replicas=0 if is_scale_to_zero else 1,
+                )
             )
+        batch_yaml = "\n---\n".join(manifests)
+        proc = subprocess.run(
+            ["kubectl", "apply", "-f", "-"],
+            input=batch_yaml,
+            capture_output=True,
+            text=True,
+            check=False,
         )
-    batch_yaml = "\n---\n".join(manifests)
-    proc = subprocess.run(
-        ["kubectl", "apply", "-f", "-"],
-        input=batch_yaml,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        print(f"[warn] kubectl apply stderr: {proc.stderr.strip()}", file=sys.stderr)
+        if proc.returncode != 0:
+            print(
+                f"[warn] kubectl apply stderr: {proc.stderr.strip()}", file=sys.stderr
+            )
+
+    if is_scale_to_zero:
+        return list(range(1, target_n + 1)), 0
 
     # Poll readiness up to args.k8s_provision_timeout_sec and track exact Ready session IDs.
     deadline = time.monotonic() + args.k8s_provision_timeout_sec
@@ -379,6 +390,8 @@ async def k8s_scale_deployment(
         stderr=asyncio.subprocess.PIPE,
     )
     await wait_proc.communicate()
+    if wait_proc.returncode != 0:
+        return (time.perf_counter() - t0) * 1000.0
 
     # 2. Wait for kube-proxy / Dataplane V2 Service Endpoint sync so callers
     #    don't get artificial 502s right after rollout status returns; include
@@ -387,12 +400,10 @@ async def k8s_scale_deployment(
         readyz_url = f"{base_url.rstrip('/')}/actors/{session_id}/readyz"
         ep_deadline = time.monotonic() + 15.0
         while time.monotonic() < ep_deadline:
-            try:
+            with contextlib.suppress(httpx.HTTPError):
                 r = await client.get(readyz_url, timeout=2.0)
                 if r.status_code == 200:
                     break
-            except Exception:  # noqa: BLE001
-                pass
             await asyncio.sleep(0.2)
 
     return (time.perf_counter() - t0) * 1000.0
@@ -431,8 +442,8 @@ async def run_session_loop(
         was_post_idle = turn_idx > 1
         cold_start_ms = 0.0
 
-        # Arm A2: scale Deployment back up from 0 on post-idle turns
-        if arm == "k8s-scale-to-zero" and was_post_idle and not disable_k8s_scale:
+        # Arm A2: scale Deployment 0 -> 1 before every turn (including Turn 1 & retries)
+        if arm == "k8s-scale-to-zero" and not disable_k8s_scale:
             cold_start_ms = await k8s_scale_deployment(
                 namespace, session_id, 1, client=client, base_url=base_url
             )
@@ -457,6 +468,7 @@ async def run_session_loop(
             is_local_pf = "127.0.0.1" in base_url or "localhost" in base_url
             resp = None
             for pf_attempt in range(4 if is_local_pf else 1):
+                t0 = time.perf_counter()
                 try:
                     resp = await client.post(url, json=payload)
                     break
@@ -476,22 +488,22 @@ async def run_session_loop(
                     rss_mib = float(body.get("rss_mib", 0.0))
                     inst = body.get("instance_id") or body.get("boot_id")
                     turns = int(body.get("in_memory_turns", 0))
-                    ws_files = body.get("workspace", {}).get("files", [])
-                    if was_post_idle:
+                    ws_before = (
+                        body.get("workspace_before", {}).get("files", [])
+                        if "workspace_before" in body
+                        else body.get("workspace", {}).get("files", [])
+                    )
+                    if was_post_idle and expected_instance_id is not None:
                         ram_preserved = (inst == expected_instance_id) and (
                             turns > prev_turns
                         )
-                        workspace_preserved = len(ws_files) > 0
+                        workspace_preserved = len(ws_before) > 0
                     expected_instance_id = inst
                     prev_turns = turns
                 except (json.JSONDecodeError, ValueError) as exc:
                     http_status = 500
                     err_msg = f"JSONDecodeError: Malformed 200 response: {exc}"
-            elif (
-                http_status == 429
-                or "429" in resp.text
-                or "RESOURCE_EXHAUSTED" in resp.text
-            ):
+            elif http_status == 429:
                 is_dsq_429 = True
                 err_msg = f"HTTP {http_status}: DSQ throttled"
             else:
@@ -563,18 +575,20 @@ def evaluate_step(
 
     ram_checks = [r.ram_preserved for r in ok if r.ram_preserved is not None]
     ws_checks = [r.workspace_preserved for r in ok if r.workspace_preserved is not None]
-    ram_fid = (
-        round(100.0 * sum(1 for x in ram_checks if x) / max(1, len(ram_checks)), 1)
+    ram_fid: float | None = (
+        round(100.0 * sum(1 for x in ram_checks if x) / len(ram_checks), 1)
         if ram_checks
-        else 100.0
+        else None
     )
-    ws_fid = (
-        round(100.0 * sum(1 for x in ws_checks if x) / max(1, len(ws_checks)), 1)
+    ws_fid: float | None = (
+        round(100.0 * sum(1 for x in ws_checks if x) / len(ws_checks), 1)
         if ws_checks
-        else 100.0
+        else None
     )
 
     break_reasons: list[str] = []
+    if not ok:
+        break_reasons.append("No successful turns completed")
     if (
         k8s_pending_timeouts > 0
         and (100.0 * k8s_pending_timeouts / max(1, step_n)) > 0.5
@@ -646,12 +660,10 @@ def evaluate_step(
 async def fetch_gateway_stats(
     client: httpx.AsyncClient, base_url: str
 ) -> dict[str, Any]:
-    try:
+    with contextlib.suppress(httpx.HTTPError, ValueError):
         r = await client.get(f"{base_url.rstrip('/')}/metrics/bench", timeout=5.0)
         if r.status_code == 200:
             return r.json()
-    except Exception:  # noqa: BLE001
-        pass
     return {}
 
 
@@ -747,7 +759,13 @@ async def _run_single_step(
             for i in session_indices
         ]
 
-        async def _heartbeat(records: list[TurnRecord], start_ts: float) -> None:
+        hold_snapshots: list[ClusterSnapshot] = []
+
+        async def _heartbeat(
+            records: list[TurnRecord],
+            start_ts: float,
+            snapshots: list[ClusterSnapshot],
+        ) -> None:
             while True:
                 await asyncio.sleep(60.0)
                 done = len(records)
@@ -761,8 +779,18 @@ async def _run_single_step(
                     f"turns={done} ok={ok_cnt} err={err_cnt}",
                     flush=True,
                 )
+                if not args.skip_cluster_metrics:
+                    snap = await asyncio.to_thread(
+                        collect_cluster_snapshot,
+                        namespace=args.namespace,
+                        arm=args.arm,
+                        worker_node_selector=args.worker_node_selector,
+                        atespace=args.atespace,
+                        ate_token_file=args.ate_token_file,
+                    )
+                    snapshots.append(snap)
 
-        hb_task = asyncio.create_task(_heartbeat(step_records, t_start))
+        hb_task = asyncio.create_task(_heartbeat(step_records, t_start, hold_snapshots))
         try:
             await asyncio.gather(*tasks)
         finally:
@@ -781,6 +809,22 @@ async def _run_single_step(
                 atespace=args.atespace,
                 ate_token_file=args.ate_token_file,
             )
+            # Merge peak steady-state telemetry observed during the hold window
+            # so post-drain snapshots (e.g. Arm A2 scaling back to 0) do not
+            # underreport peak Pod IPs, running Pods/Actors, or RAM/CPU usage.
+            for hs in hold_snapshots:
+                cluster.used_ram_mib = max(cluster.used_ram_mib, hs.used_ram_mib)
+                cluster.used_cpu_millicores = max(
+                    cluster.used_cpu_millicores, hs.used_cpu_millicores
+                )
+                cluster.namespace_pods_running = max(
+                    cluster.namespace_pods_running, hs.namespace_pods_running
+                )
+                cluster.vpc_pod_ips_used = max(
+                    cluster.vpc_pod_ips_used, hs.vpc_pod_ips_used
+                )
+                cluster.actors_running = max(cluster.actors_running, hs.actors_running)
+                cluster.actors_crashed = max(cluster.actors_crashed, hs.actors_crashed)
         gw_stats = await fetch_gateway_stats(client, args.base_url)
 
         summary = evaluate_step(

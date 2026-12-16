@@ -172,3 +172,40 @@ def test_httpx_honors_ssl_cert_file_for_egress_mitm(
     monkeypatch.setenv("SSL_CERT_FILE", ssl.get_default_verify_paths().cafile or "")
     client = httpx.Client(verify=after_mod._build_ssl_context())
     client.close()
+
+
+def test_chat_maps_genai_429_to_http_429_and_tracks_workspace_before(
+    isolated_env, monkeypatch: pytest.MonkeyPatch
+):
+    from google.genai import errors as genai_errors
+
+    _workspace, _, agent_mod, after_mod = isolated_env
+    client = TestClient(after_mod.api)
+
+    # First, simulate a Gemini 429 APIError -> must return HTTP 429 and NOT increment turns.
+    async def raise_429(*_args, **_kwargs):
+        raise genai_errors.APIError(429, {"error": {"message": "RESOURCE_EXHAUSTED"}})
+
+    monkeypatch.setenv("MOCK_LLM", "false")
+    with patch.object(after_mod, "_run_adk_turn", side_effect=raise_429):
+        r429 = client.post(
+            "/chat", json={"user_id": "u1", "session_id": "s1", "message": "hi"}
+        )
+    assert r429.status_code == 429
+    assert after_mod._in_memory_turns == 0
+
+    # Next, verify workspace_before reflects pre-turn disk state.
+    monkeypatch.setenv("MOCK_LLM", "true")
+    r1 = client.post(
+        "/chat", json={"user_id": "u1", "session_id": "s1", "message": "turn 1"}
+    )
+    assert r1.status_code == 200
+    assert r1.json()["workspace_before"]["files"] == []
+    assert after_mod._in_memory_turns == 1
+
+    agent_mod.write_workspace_file("persisted.txt", "hello")
+    r2 = client.post(
+        "/chat", json={"user_id": "u1", "session_id": "s1", "message": "turn 2"}
+    )
+    assert r2.status_code == 200
+    assert "persisted.txt" in r2.json()["workspace_before"]["files"]

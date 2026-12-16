@@ -26,6 +26,18 @@ source "${SCRIPT_DIR}/lib/common.sh"
 bench_init_defaults
 
 GKE_SANDBOX="${GKE_SANDBOX:-false}"
+if [[ -z "${NODE_SERVICE_ACCOUNT:-}" ]]; then
+  # Auto-detect the node service account from an existing pool on the cluster,
+  # falling back to the standard Agent Substrate GKE install SA.
+  NODE_SERVICE_ACCOUNT="$(gcloud container node-pools list \
+    --project="${PROJECT_ID}" \
+    --zone="${ZONE}" \
+    --cluster="${CLUSTER}" \
+    --format='value(config.serviceAccount)' 2>/dev/null | head -n 1 || true)"
+  if [[ -z "${NODE_SERVICE_ACCOUNT}" || "${NODE_SERVICE_ACCOUNT}" == "default" ]]; then
+    NODE_SERVICE_ACCOUNT="ate-gke-node@${PROJECT_ID}.iam.gserviceaccount.com"
+  fi
+fi
 
 if [[ "${GKE_SANDBOX}" == "true" ]]; then
   SANDBOX_POOL="${SANDBOX_POOL:-bench-k8s-gvisor}"
@@ -38,7 +50,7 @@ if [[ "${GKE_SANDBOX}" == "true" ]]; then
     --num-nodes="${NODE_COUNT}" \
     --no-enable-autoscaling \
     --sandbox="type=gvisor" \
-    --service-account="ate-gke-node@${PROJECT_ID}.iam.gserviceaccount.com" \
+    --service-account="${NODE_SERVICE_ACCOUNT}" \
     --scopes="https://www.googleapis.com/auth/cloud-platform" \
     --node-labels="bench-pool=k8s-gvisor" \
     --workload-metadata=GKE_METADATA
@@ -55,7 +67,7 @@ else
     --machine-type="${MACHINE_TYPE}" \
     --num-nodes="${NODE_COUNT}" \
     --no-enable-autoscaling \
-    --service-account="ate-gke-node@${PROJECT_ID}.iam.gserviceaccount.com" \
+    --service-account="${NODE_SERVICE_ACCOUNT}" \
     --scopes="https://www.googleapis.com/auth/cloud-platform" \
     --node-labels="bench-pool=workers" \
     --node-taints="ate.dev/sandboxClass=gvisor:NoSchedule" \

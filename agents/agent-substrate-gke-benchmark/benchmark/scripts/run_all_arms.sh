@@ -121,7 +121,7 @@ if [[ "${ONLY_ARM_B:-false}" != "true" ]]; then
     --k8s-cpu-request "${K8S_CPU_REQUEST}"
     --k8s-provision-timeout-sec "${K8S_PROVISION_TIMEOUT_SEC}"
     --use-pvc
-    "${K8S_EXTRA_ARGS[@]}"
+    ${K8S_EXTRA_ARGS[@]+"${K8S_EXTRA_ARGS[@]}"}
     --bench-alloc-mib "${BENCH_ALLOC_MIB}"
     --adk-model "${ADK_MODEL}"
     --project-id "${PROJECT_ID}"
@@ -161,7 +161,7 @@ if [[ "${ONLY_ARM_B:-false}" != "true" ]]; then
     --k8s-cpu-request "${K8S_CPU_REQUEST}"
     --k8s-provision-timeout-sec "${K8S_PROVISION_TIMEOUT_SEC}"
     --use-pvc
-    "${K8S_EXTRA_ARGS[@]}"
+    ${K8S_EXTRA_ARGS[@]+"${K8S_EXTRA_ARGS[@]}"}
     --bench-alloc-mib "${BENCH_ALLOC_MIB}"
     --adk-model "${ADK_MODEL}"
     --project-id "${PROJECT_ID}"

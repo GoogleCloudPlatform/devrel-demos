@@ -21,9 +21,9 @@ Implements every application-level migration requirement from the guide:
 2. Golden Snapshot clone safety: defers per-Actor UUID generation until the
    first non-probe request and reads live Actor identity dynamically from
    systemInfo.actorMetadata (/run/ate/sysinfo/*).
-3. Zero-credential sandbox + MITM CA trust: uses a placeholder GEMINI_API_KEY
-   (overwritten on the wire by atenet-egress replaceHeaders) and creates fresh
-   httpx clients per call / retries once on stale post-suspend sockets.
+3. Zero-credential sandbox + MITM CA trust: uses _PlaceholderEgressCredentials
+   so atenet-egress injects an Actor JWT on the wire, and retries once on stale
+   post-suspend sockets (covering both httpx and httpx2 transports).
 4. Dependency-free /readyz wakeupProbe for fast Golden Snapshot builds and
    sub-second restores.
 """
@@ -47,8 +47,20 @@ import uvicorn
 from fastapi import FastAPI, HTTPException
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
+from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from pydantic import BaseModel
+
+try:
+    import httpx2  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover
+    httpx2 = None
+
+_RETRYABLE_TRANSPORT_ERRORS: tuple[type[BaseException], ...] = (
+    httpx.TransportError,
+    ConnectionError,
+    *((httpx2.TransportError,) if httpx2 is not None else ()),
+)
 
 from workspace_agent.agent import app as adk_app
 from workspace_agent.agent import list_workspace_files
@@ -224,8 +236,7 @@ async def state() -> dict[str, Any]:
         "rss_mib": _current_rss_mib(),
         "sigterm_received_count": _sigterm_received_count,
         "zero_credentials_in_env": not any(os.environ.get(k) for k in secret_env_keys),
-        "genai_proxy_base_url": os.environ.get("GENAI_PROXY_BASE_URL")
-        or os.environ.get("VERTEX_PROXY_BASE_URL", ""),
+        "genai_proxy_base_url": os.environ.get("GENAI_PROXY_BASE_URL", ""),
         "ssl_cert_file": os.environ.get("SSL_CERT_FILE", ""),
         "workspace": list_workspace_files(),
     }
@@ -258,9 +269,10 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
     t0 = time.perf_counter()
     instance_id = _get_or_init_instance_id()
     _ensure_working_set()
-    _in_memory_turns += 1
+    workspace_before = list_workspace_files()
 
     if os.environ.get("MOCK_LLM", "").lower() == "true":
+        _in_memory_turns += 1
         if _in_memory_turns == 1:
             from workspace_agent.agent import write_workspace_file
 
@@ -275,14 +287,20 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
             "in_memory_turns": _in_memory_turns,
             "server_turn_ms": round((time.perf_counter() - t0) * 1000.0, 2),
             "rss_mib": _current_rss_mib(),
+            "workspace_before": workspace_before,
             "workspace": list_workspace_files(),
         }
 
     # Retry once on transient transport errors (e.g. stale keep-alive sockets
-    # immediately after a MEMORY-fidelity suspend/resume).
+    # immediately after a MEMORY-fidelity suspend/resume, covering httpx & httpx2).
     for attempt in range(2):
+        prev_session = await session_service.get_session(
+            app_name=adk_app.name, user_id=req.user_id, session_id=req.session_id
+        )
+        prev_events_len = len(prev_session.events) if prev_session is not None else 0
         try:
             reply = await _run_adk_turn(req.user_id, req.session_id, req.message)
+            _in_memory_turns += 1
             return {
                 "reply": reply,
                 "version": APP_VERSION,
@@ -291,14 +309,23 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
                 "in_memory_turns": _in_memory_turns,
                 "server_turn_ms": round((time.perf_counter() - t0) * 1000.0, 2),
                 "rss_mib": _current_rss_mib(),
+                "workspace_before": workspace_before,
                 "workspace": list_workspace_files(),
             }
-        except (
-            httpx.RemoteProtocolError,
-            httpx.ReadError,
-            httpx.ConnectError,
-            ConnectionError,
-        ) as exc:
+        except genai_errors.APIError as exc:
+            if getattr(exc, "code", None) == 429:
+                raise HTTPException(
+                    status_code=429, detail="Gemini API rate limited (429)"
+                ) from exc
+            raise
+        except _RETRYABLE_TRANSPORT_ERRORS as exc:
+            # Roll back any partially appended user message before retrying so
+            # InMemorySessionService does not accumulate duplicate user turns.
+            cur_session = await session_service.get_session(
+                app_name=adk_app.name, user_id=req.user_id, session_id=req.session_id
+            )
+            if cur_session is not None and len(cur_session.events) > prev_events_len:
+                del cur_session.events[prev_events_len:]
             logger.warning(
                 "Transient post-resume connection error (attempt %d): %s",
                 attempt + 1,

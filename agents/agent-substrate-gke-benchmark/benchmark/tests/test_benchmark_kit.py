@@ -34,9 +34,9 @@ DEMO_ROOT = BENCH_ROOT.parent
 sys.path.insert(0, str(BENCH_ROOT / "driver"))
 sys.path.insert(0, str(DEMO_ROOT / "agent"))
 
-import bench_runner  # noqa: E402
-import cluster_metrics  # noqa: E402
-import generate_report  # noqa: E402
+import bench_runner
+import cluster_metrics
+import generate_report
 
 
 def _free_port() -> int:
@@ -80,7 +80,7 @@ def test_real_adk_and_google_genai_wire_compatibility_with_bench_router(
                 r = httpx.get(f"http://127.0.0.1:{port}/healthz", timeout=1.0)
                 if r.status_code == 200:
                     break
-            except Exception:
+            except httpx.HTTPError:
                 time.sleep(0.05)
         else:
             pytest.fail("bench-router did not become healthy")
@@ -533,3 +533,105 @@ def test_transport_errors_tracked_separately_from_backend_5xx():
     assert summary.turns_err_infra == 2
     assert summary.turns_err_transport == 1
     assert any("transport_err=1" in r for r in summary.break_reasons)
+
+
+def test_zero_successful_turns_fails_slo_and_returns_none_fidelity():
+    snap = cluster_metrics.ClusterSnapshot(worker_nodes=3)
+    recs = [
+        bench_runner.TurnRecord(
+            "substrate",
+            50,
+            "s1",
+            1,
+            False,
+            429,
+            100.0,
+            0.0,
+            100.0,
+            0.0,
+            0.0,
+            None,
+            None,
+            is_dsq_429=True,
+        ),
+    ]
+    summary = bench_runner.evaluate_step(
+        arm="substrate",
+        tier="tier2-flash-lite",
+        step_n=50,
+        duty_cycle=0.02,
+        records=recs,
+        cluster=snap,
+        gateway_stats={},
+        elapsed_sec=60.0,
+        k8s_pending_timeouts=0,
+        max_error_pct=1.0,
+        max_overhead_p95_ms=2000.0,
+    )
+    assert summary.slo_passed is False
+    assert "No successful turns completed" in summary.break_reasons
+    assert summary.ram_fidelity_pct is None
+    assert summary.workspace_fidelity_pct is None
+
+
+def test_cluster_metrics_handles_unknown_and_invalid_json():
+    def bad_run(cmd: list[str]) -> tuple[int, str, str]:
+        joined = " ".join(cmd)
+        if "top nodes" in joined:
+            return 0, "n1 <unknown> <unknown> <unknown> <unknown>\n", ""
+        if "-o json" in joined:
+            return 0, "{not valid json", ""
+        return 1, "", "err"
+
+    snap = cluster_metrics.collect_cluster_snapshot(
+        namespace="bench-k8s", arm="k8s-always-on", run=bad_run
+    )
+    assert snap.used_cpu_millicores == 0.0
+    assert snap.used_ram_mib == 0.0
+    assert any("invalid JSON" in n for n in snap.notes)
+
+
+def test_single_arm_report_skips_breakeven(tmp_path: Path):
+    ate_file = tmp_path / "ate.json"
+    ate_file.write_text(
+        json.dumps(
+            [
+                {
+                    "arm": "substrate",
+                    "tier": "tier2-flash-lite",
+                    "step_n": 100,
+                    "duty_cycle_target": 0.02,
+                    "turns_total": 200,
+                    "turns_ok": 200,
+                    "turns_err_infra": 0,
+                    "turns_429_dsq": 0,
+                    "error_rate_pct": 0.0,
+                    "client_p50_ms": 1200,
+                    "client_p95_ms": 2200,
+                    "client_p99_ms": 2600,
+                    "overhead_p50_ms": 400,
+                    "overhead_p95_ms": 900,
+                    "overhead_p99_ms": 1100,
+                    "post_idle_overhead_p50_ms": 420,
+                    "post_idle_overhead_p95_ms": 950,
+                    "post_idle_overhead_p99_ms": 1150,
+                    "median_agent_rss_mib": 175,
+                    "ram_fidelity_pct": None,
+                    "workspace_fidelity_pct": None,
+                    "slo_passed": True,
+                    "break_reasons": [],
+                    "cluster": {
+                        "worker_nodes": 3,
+                        "used_ram_mib": 7000,
+                        "namespace_pods_total": 4,
+                        "vpc_pod_ips_used": 4,
+                    },
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    by_arm = generate_report.load_arm_runs([str(ate_file)])
+    md = generate_report.generate_markdown(by_arm)
+    assert "Skipped: requires passing runs from both" in md
+    assert "| n/a |" in md

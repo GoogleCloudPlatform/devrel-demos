@@ -31,16 +31,26 @@ bench_delete_substrate_actors
 ate delete actor-template bench-coder-v1 -a bench-substrate 2>/dev/null || true
 ate delete atespace bench-substrate 2>/dev/null || true
 
-echo "Deleting benchmark namespaces..."
+echo "Deleting benchmark namespaces and cluster-scoped RBAC..."
 kubectl delete ns bench-k8s bench-substrate bench-infra --ignore-not-found --wait=true
+kubectl delete clusterrole bench-driver-metrics-reader --ignore-not-found
+kubectl delete clusterrolebinding bench-driver-metrics-reader --ignore-not-found
 
 if [[ "${DELETE_NODEPOOL}" == "true" ]]; then
-  echo "Deleting fixed benchmark node pool '${POOL_NAME}'..."
-  gcloud container node-pools delete "${POOL_NAME}" \
-    --project="${PROJECT_ID}" \
-    --zone="${ZONE}" \
-    --cluster="${CLUSTER}" \
-    --quiet
+  SANDBOX_POOL="${SANDBOX_POOL:-bench-k8s-gvisor}"
+  for np in "${POOL_NAME}" "${SANDBOX_POOL}"; do
+    if gcloud container node-pools describe "${np}" \
+      --project="${PROJECT_ID}" \
+      --zone="${ZONE}" \
+      --cluster="${CLUSTER}" >/dev/null 2>&1; then
+      echo "Deleting fixed benchmark node pool '${np}'..."
+      gcloud container node-pools delete "${np}" \
+        --project="${PROJECT_ID}" \
+        --zone="${ZONE}" \
+        --cluster="${CLUSTER}" \
+        --quiet
+    fi
+  done
 else
   echo "Kept node pool '${POOL_NAME}'. Re-run with DELETE_NODEPOOL=true to delete it and stop billing."
 fi

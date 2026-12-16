@@ -115,11 +115,22 @@ func (t *ActivityTracker) IdleActors(idleAfter time.Duration) []string {
 	return out
 }
 
+func (t *ActivityTracker) IsIdle(actorKey string, idleAfter time.Duration) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	ts, ok := t.lastSeen[actorKey]
+	if !ok {
+		return false
+	}
+	return t.inFlight[actorKey] == 0 && !ts.After(t.nowFunc().Add(-idleAfter))
+}
+
 func (t *ActivityTracker) Forget(actorKey string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.inFlight[actorKey] == 0 {
 		delete(t.lastSeen, actorKey)
+		delete(t.inFlight, actorKey)
 	}
 }
 
@@ -159,6 +170,8 @@ type contextKey string
 
 const actorHeaderKey contextKey = "actorHeader"
 
+var validActorNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+
 type Gateway struct {
 	cfg              GatewayConfig
 	ctrl             ateapi.ControlClient
@@ -176,16 +189,28 @@ type Gateway struct {
 	transportsOnce   sync.Once
 	transport80      *http.Transport
 	transportConnect *http.Transport
+	genaiTransport   *http.Transport
+	drainSem         chan struct{}
 }
 
 func (g *Gateway) ensureTransports() {
 	g.transportsOnce.Do(func() {
-		g.transport80 = &http.Transport{
-			TLSClientConfig:     g.routerTLS,
-			MaxIdleConns:        1000,
-			MaxIdleConnsPerHost: 100,
-			IdleConnTimeout:     90 * time.Second,
+		base, ok := http.DefaultTransport.(*http.Transport)
+		if ok {
+			g.transport80 = base.Clone()
+			g.genaiTransport = base.Clone()
+		} else {
+			g.transport80 = &http.Transport{}
+			g.genaiTransport = &http.Transport{}
 		}
+		g.transport80.TLSClientConfig = g.routerTLS
+		g.transport80.MaxIdleConns = 1000
+		g.transport80.MaxIdleConnsPerHost = 100
+		g.transport80.IdleConnTimeout = 90 * time.Second
+
+		g.genaiTransport.MaxIdleConns = 256
+		g.genaiTransport.MaxIdleConnsPerHost = 128
+
 		g.transportConnect = &http.Transport{
 			DisableKeepAlives: true,
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -193,6 +218,7 @@ func (g *Gateway) ensureTransports() {
 				return g.dialActorViaConnect(ctx, targetHeader, g.cfg.ActorPort)
 			},
 		}
+		g.drainSem = make(chan struct{}, 32)
 	})
 }
 
@@ -304,8 +330,12 @@ func (g *Gateway) RunIdleSweeper(ctx context.Context) {
 	if g.cfg.IdleAfter <= 0 {
 		return
 	}
+	checkEvery := g.cfg.IdleCheckEvery
+	if checkEvery <= 0 {
+		checkEvery = 250 * time.Millisecond
+	}
 	sem := make(chan struct{}, 32) // Bounded parallel suspends for high-density fleets
-	ticker := time.NewTicker(g.cfg.IdleCheckEvery)
+	ticker := time.NewTicker(checkEvery)
 	defer ticker.Stop()
 	for {
 		select {
@@ -344,6 +374,9 @@ func (g *Gateway) RunIdleSweeper(ctx context.Context) {
 						delete(g.sweeping, name)
 						g.sweepingMu.Unlock()
 					}()
+					if !g.tracker.IsIdle(name, g.cfg.IdleAfter) {
+						return
+					}
 					sctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 					err := g.SuspendActor(sctx, name, false)
 					cancel()
@@ -394,6 +427,11 @@ func (g *Gateway) dialActorViaConnect(ctx context.Context, targetActor, actorPor
 	if err != nil {
 		return nil, fmt.Errorf("dial atenet-router CONNECT %s: %w", g.cfg.RouterConnectAddr, err)
 	}
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	} else {
+		_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	}
 	authority := "actor-upstream:" + actorPort
 	req := &http.Request{
 		Method: http.MethodConnect,
@@ -419,6 +457,7 @@ func (g *Gateway) dialActorViaConnect(ctx context.Context, targetActor, actorPor
 		_ = conn.Close()
 		return nil, fmt.Errorf("CONNECT rejected (%d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
+	_ = conn.SetDeadline(time.Time{})
 	return &bufferedConn{Conn: conn, r: br}, nil
 }
 
@@ -469,7 +508,6 @@ func (sr *statusRecorder) shouldForgetOnError() bool {
 
 func (g *Gateway) proxyToActor(w http.ResponseWriter, r *http.Request, actorName, subPath string) {
 	// Security: strip any externally supplied ate-target-actor header to prevent spoofing.
-	r.Header.Del("ate-target-actor")
 	r.Header.Del("Ate-Target-Actor")
 
 	if err := g.EnsureActor(r.Context(), actorName); err != nil {
@@ -539,10 +577,12 @@ func (g *Gateway) proxyToGenAI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	g.ensureTransports()
 	g.stats.GenAIRequests.Add(1)
 	// Production deployments should also validate the incoming Actor JWT in
 	// r.Header.Get("Authorization") against ate-idp-server JWKS for per-actor quotas.
 	proxy := &httputil.ReverseProxy{
+		Transport: g.genaiTransport,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(upstream)
 			pr.Out.Host = upstream.Host
@@ -615,7 +655,14 @@ func (g *Gateway) Handler() http.Handler {
 		// Respond 202 Accepted immediately and run SYNCHRONOUS suspend on a detached context.
 		g.tracker.Forget(payload.Actor)
 		actorName := payload.Actor
+		select {
+		case g.drainSem <- struct{}{}:
+		default:
+			http.Error(w, "drain concurrency limit reached", http.StatusServiceUnavailable)
+			return
+		}
 		go func() {
+			defer func() { <-g.drainSem }()
 			sctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
 			if err := g.SuspendActor(sctx, actorName, true); err != nil {
@@ -642,6 +689,10 @@ func (g *Gateway) Handler() http.Handler {
 			return
 		}
 		actorName := parts[0]
+		if !validActorNameRe.MatchString(actorName) {
+			http.Error(w, "invalid actor name", http.StatusBadRequest)
+			return
+		}
 		subPath := "/"
 		if len(parts) == 2 {
 			subPath = "/" + parts[1]
@@ -723,8 +774,8 @@ func main() {
 		IdleAfter:            idleAfter,
 		IdleCheckEvery:       250 * time.Millisecond,
 		GatewayHost:          envOr("GATEWAY_HOST", "agent-gateway.adk-substrate.svc.cluster.local"),
-		GenAIProject:         envOr("GENAI_PROJECT", envOr("VERTEX_PROJECT", "")),
-		GenAILocation:        envOr("GENAI_LOCATION", envOr("VERTEX_LOCATION", "global")),
+		GenAIProject:         envOr("GENAI_PROJECT", ""),
+		GenAILocation:        envOr("GENAI_LOCATION", "global"),
 		GenAIUpstreamBaseURL: envOr("GENAI_UPSTREAM_BASE_URL", ""),
 	}
 

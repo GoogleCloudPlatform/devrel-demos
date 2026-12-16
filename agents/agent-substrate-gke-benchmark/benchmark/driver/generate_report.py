@@ -33,7 +33,7 @@ from typing import Any
 # Default GKE us-central1 on-demand reference rates (override via CLI flags)
 DEFAULT_NODE_USD_HR = 0.168  # c3-standard-4 (4 vCPU, 16 GiB RAM)
 DEFAULT_SUBSTRATE_INFRA_HR = 0.504  # ~3 c3-standard-4 eq. for ate-system + Postgres
-DEFAULT_PVC_GIB_MONTH = 0.17  # Balanced persistent disk $/GiB-month
+DEFAULT_PVC_GIB_MONTH = 0.10  # Balanced persistent disk $/GiB-month (us-central1)
 DEFAULT_CHECKPOINT_USD = 0.000025  # 5 Class A writes on regional Standard GCS
 
 
@@ -103,7 +103,8 @@ def find_breakeven_fleet_size(
 
 
 def generate_markdown(
-    by_arm: dict[str, list[dict[str, Any]]], turns_per_session_hr: float
+    by_arm: dict[str, list[dict[str, Any]]],
+    turns_per_session_hr: float | None = None,
 ) -> str:
     lines: list[str] = [
         "# Apples-to-Apples Benchmark Report: Standard Kubernetes vs. Agent Substrate",
@@ -114,9 +115,11 @@ def generate_markdown(
         "| :--- | ---: | ---: | :--- | :---: | ---: | ---: |",
     ]
 
-    k8s_density = 20.0
-    ate_density = 120.0
-    observed_turns_hr = turns_per_session_hr
+    k8s_density: float | None = None
+    ate_density: float | None = None
+    observed_turns_hr = (
+        turns_per_session_hr if turns_per_session_hr is not None else 20.0
+    )
     best_ate_density = 0.0
 
     for label, steps in by_arm.items():
@@ -135,12 +138,15 @@ def generate_markdown(
         ):
             best_ate_density = max_n / nodes
             ate_density = best_ate_density
-            elapsed_sec = float(best.get("elapsed_sec", 0.0) or 0.0)
-            if elapsed_sec > 0 and best.get("turns_total", 0) > 0:
-                observed_turns_hr = round(
-                    float(best["turns_total"]) / max(1, max_n) / (elapsed_sec / 3600.0),
-                    1,
-                )
+            if turns_per_session_hr is None:
+                elapsed_sec = float(best.get("elapsed_sec", 0.0) or 0.0)
+                if elapsed_sec > 0 and best.get("turns_total", 0) > 0:
+                    observed_turns_hr = round(
+                        float(best["turns_total"])
+                        / max(1, max_n)
+                        / (elapsed_sec / 3600.0),
+                        1,
+                    )
 
         broke_str = str(broke["step_n"]) if broke else "Not reached"
         cause_str = (
@@ -148,8 +154,10 @@ def generate_markdown(
         )
         ov = f"{ref['post_idle_overhead_p50_ms']:.1f} / {ref['post_idle_overhead_p95_ms']:.1f}"
         ips = ref.get("cluster", {}).get("vpc_pod_ips_used", 0)
+        ram_fid = ref.get("ram_fidelity_pct")
+        ram_fid_str = f"{ram_fid:.1f}%" if ram_fid is not None else "n/a"
         lines.append(
-            f"| {label} | **{max_n}** ({max_n / nodes:.1f}/node) | {broke_str} | {cause_str} | {ov} | {ref['ram_fidelity_pct']:.1f}% | {ips} |"
+            f"| {label} | **{max_n}** ({max_n / nodes:.1f}/node) | {broke_str} | {cause_str} | {ov} | {ram_fid_str} | {ips} |"
         )
 
     lines += [
@@ -182,31 +190,45 @@ def generate_markdown(
             )
         lines.append("")
 
-    breakeven = find_breakeven_fleet_size(k8s_density, ate_density, observed_turns_hr)
-    lines += [
-        "## 3. Cost per 1,000 Session-Hours & Fleet Breakeven Analysis",
-        "",
-        f"Modeled from observed worker-node density (**Standard K8s Always-On:** {k8s_density:.1f} sessions/node vs. **Agent Substrate:** {ate_density:.1f} sessions/node on `c3-standard-4` at \\${DEFAULT_NODE_USD_HR:.3f}/hr), amortizing fixed `ate-system` + PostgreSQL infra (\\${DEFAULT_SUBSTRATE_INFRA_HR:.3f}/hr) and regional Standard GCS checkpoints (\\${DEFAULT_CHECKPOINT_USD:.6f}/checkpoint at {observed_turns_hr:.1f} observed turns/session-hr).",
-        "",
-        f"- **Estimated breakeven fleet size:** ~**{breakeven or 'N/A'}** concurrent registered sessions (above this point, Agent Substrate lowers total cluster cost even after paying for the fixed control plane).",
-        "",
-        "| Fleet Size (Sessions) | Standard K8s Always-On (\\$ / 1k session-hrs) | Agent Substrate Total (\\$ / 1k session-hrs) | Savings |",
-        "| ---: | ---: | ---: | ---: |",
-    ]
-    for fleet in [25, 50, 100, 250, 500, 1000, 5000]:
-        k8s_c, ate_c = estimate_cost_per_1k_session_hours(
-            fleet, k8s_density, ate_density, observed_turns_hr
+    if k8s_density is not None and ate_density is not None:
+        breakeven = find_breakeven_fleet_size(
+            k8s_density, ate_density, observed_turns_hr
         )
-        pct = round(100.0 * (k8s_c - ate_c) / max(0.01, k8s_c), 1)
-        lines.append(f"| {fleet:,} | \\${k8s_c:.2f} | \\${ate_c:.2f} | {pct:+.1f}% |")
-    lines.append("")
+        lines += [
+            "## 3. Cost per 1,000 Session-Hours & Fleet Breakeven Analysis",
+            "",
+            f"Modeled from observed worker-node density (**Standard K8s Always-On:** {k8s_density:.1f} sessions/node vs. **Agent Substrate:** {ate_density:.1f} sessions/node on `c3-standard-4` at \\${DEFAULT_NODE_USD_HR:.3f}/hr), amortizing fixed `ate-system` + PostgreSQL infra (\\${DEFAULT_SUBSTRATE_INFRA_HR:.3f}/hr) and regional Standard GCS checkpoints (\\${DEFAULT_CHECKPOINT_USD:.6f}/checkpoint at {observed_turns_hr:.1f} observed turns/session-hr).",
+            "",
+            f"- **Estimated breakeven fleet size:** ~**{breakeven or 'N/A'}** concurrent registered sessions (above this point, Agent Substrate lowers total cluster cost even after paying for the fixed control plane).",
+            "",
+            "| Fleet Size (Sessions) | Standard K8s Always-On (\\$ / 1k session-hrs) | Agent Substrate Total (\\$ / 1k session-hrs) | Savings |",
+            "| ---: | ---: | ---: | ---: |",
+        ]
+        for fleet in [25, 50, 100, 250, 500, 1000, 5000]:
+            k8s_c, ate_c = estimate_cost_per_1k_session_hours(
+                fleet, k8s_density, ate_density, observed_turns_hr
+            )
+            pct = round(100.0 * (k8s_c - ate_c) / max(0.01, k8s_c), 1)
+            lines.append(
+                f"| {fleet:,} | \\${k8s_c:.2f} | \\${ate_c:.2f} | {pct:+.1f}% |"
+            )
+        lines.append("")
+    else:
+        lines += [
+            "## 3. Cost per 1,000 Session-Hours & Fleet Breakeven Analysis",
+            "",
+            "_Skipped: requires passing runs from both `k8s-always-on` and `substrate` arms._",
+            "",
+        ]
     return "\n".join(lines)
 
 
 def generate_html_dashboard(
-    by_arm: dict[str, list[dict[str, Any]]], turns_per_session_hr: float
+    by_arm: dict[str, list[dict[str, Any]]],
+    turns_per_session_hr: float | None = None,
 ) -> str:
     """Self-contained HTML dashboard with inline SVG bar charts (no external CDN)."""
+    _ = turns_per_session_hr
     bars_max = []
     bars_lat = []
     colors = ["#D93025", "#E37400", "#1A73E8", "#188038"]
@@ -227,16 +249,16 @@ def generate_html_dashboard(
         rows = []
         y = 48
         for name, val, col in items:
-            w = max(4.0, (val / vmax) * 340.0)
+            w = max(4.0, (val / vmax) * 380.0)
             rows.append(
                 f'<text x="12" y="{y + 16}" font-size="12" fill="#202124">{html.escape(name)}</text>'
-                f'<rect x="240" y="{y}" width="{w:.1f}" height="24" rx="4" fill="{col}"/>'
-                f'<text x="{248 + w:.1f}" y="{y + 16}" font-size="12" font-weight="700" fill="#202124">{val:.1f} {unit}</text>'
+                f'<rect x="330" y="{y}" width="{w:.1f}" height="24" rx="4" fill="{col}"/>'
+                f'<text x="{338 + w:.1f}" y="{y + 16}" font-size="12" font-weight="700" fill="#202124">{val:.1f} {unit}</text>'
             )
             y += 38
         h = y + 16
         return (
-            f'<svg viewBox="0 0 680 {h}" width="680" height="{h}" style="max-width:100%;background:#fff;border:1px solid #dadce0;border-radius:8px">'
+            f'<svg viewBox="0 0 860 {h}" width="860" height="{h}" style="max-width:100%;background:#fff;border:1px solid #dadce0;border-radius:8px">'
             f'<text x="12" y="26" font-size="14" font-weight="700" fill="#202124">{html.escape(title)}</text>'
             + "".join(rows)
             + "</svg>"
@@ -286,7 +308,12 @@ def main() -> None:
     p.add_argument(
         "--out-html", required=True, help="Output standalone HTML dashboard path"
     )
-    p.add_argument("--turns-per-session-hr", type=float, default=20.0)
+    p.add_argument(
+        "--turns-per-session-hr",
+        type=float,
+        default=None,
+        help="Override observed turns/session-hr used for GCS checkpoint cost modeling",
+    )
     args = p.parse_args()
 
     by_arm = load_arm_runs(args.inputs)

@@ -39,7 +39,7 @@ def default_runner(cmd: list[str]) -> tuple[int, str, str]:
 
 def parse_k8s_memory_mib(raw: str) -> float:
     s = raw.strip()
-    if not s:
+    if not s or s.startswith("<"):
         return 0.0
     units = [
         ("Ki", 1.0 / 1024.0),
@@ -50,10 +50,21 @@ def parse_k8s_memory_mib(raw: str) -> float:
         ("M", 1000.0 * 1000.0 / (1024.0 * 1024.0)),
         ("G", 1000.0**3 / (1024.0 * 1024.0)),
     ]
-    for suffix, mult in units:
-        if s.endswith(suffix):
-            return float(s[: -len(suffix)]) * mult
-    return float(s) / (1024.0 * 1024.0)
+    try:
+        for suffix, mult in units:
+            if s.endswith(suffix):
+                return float(s[: -len(suffix)]) * mult
+        return float(s) / (1024.0 * 1024.0)
+    except ValueError:
+        return 0.0
+
+
+def _safe_json_loads(raw: str, label: str, notes: list[str]) -> dict | list | None:
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        notes.append(f"{label} invalid JSON: {exc.msg}")
+        return None
 
 
 @dataclass
@@ -95,12 +106,13 @@ def collect_cluster_snapshot(
         ["kubectl", "get", "nodes", "-l", worker_node_selector, "-o", "json"]
     )
     if rc == 0 and out.strip():
-        data = json.loads(out)
-        items = data.get("items", [])
-        snap.worker_nodes = len(items)
-        for node in items:
-            mem = node.get("status", {}).get("allocatable", {}).get("memory", "0")
-            snap.allocatable_ram_mib += parse_k8s_memory_mib(mem)
+        data = _safe_json_loads(out, "kubectl get nodes", snap.notes)
+        if isinstance(data, dict):
+            items = data.get("items", [])
+            snap.worker_nodes = len(items)
+            for node in items:
+                mem = node.get("status", {}).get("allocatable", {}).get("memory", "0")
+                snap.allocatable_ram_mib += parse_k8s_memory_mib(mem)
 
     # 2. Live node RAM/CPU from metrics-server (kubectl top nodes)
     rc, out, _ = run(
@@ -111,16 +123,19 @@ def collect_cluster_snapshot(
             cols = line.split()
             if len(cols) >= 4:
                 cpu_str, mem_str = cols[1], cols[3]
-                if cpu_str.endswith("m"):
-                    snap.used_cpu_millicores += float(cpu_str[:-1])
-                else:
-                    snap.used_cpu_millicores += float(cpu_str) * 1000.0
+                if not cpu_str.startswith("<"):
+                    with contextlib.suppress(ValueError):
+                        if cpu_str.endswith("m"):
+                            snap.used_cpu_millicores += float(cpu_str[:-1])
+                        else:
+                            snap.used_cpu_millicores += float(cpu_str) * 1000.0
                 snap.used_ram_mib += parse_k8s_memory_mib(mem_str)
 
     # 3. Pods, Pending, OOMKilled/Evicted, and VPC Pod IPs in workload namespace
     rc, out, _ = run(["kubectl", "-n", namespace, "get", "pods", "-o", "json"])
     if rc == 0 and out.strip():
-        pods = json.loads(out).get("items", [])
+        parsed_pods = _safe_json_loads(out, "kubectl get pods", snap.notes)
+        pods = parsed_pods.get("items", []) if isinstance(parsed_pods, dict) else []
         snap.namespace_pods_total = len(pods)
         ips: set[str] = set()
         runtimes: dict[str, int] = {}
@@ -153,7 +168,9 @@ def collect_cluster_snapshot(
     # 4. PVCs in workload namespace
     rc, out, _ = run(["kubectl", "-n", namespace, "get", "pvc", "-o", "json"])
     if rc == 0 and out.strip():
-        snap.pvc_count = len(json.loads(out).get("items", []))
+        parsed_pvc = _safe_json_loads(out, "kubectl get pvc", snap.notes)
+        if isinstance(parsed_pvc, dict):
+            snap.pvc_count = len(parsed_pvc.get("items", []))
 
     # 5. Agent Substrate Actor & Worker telemetry (Arm B)
     if arm == "substrate":
@@ -200,8 +217,12 @@ def collect_cluster_snapshot(
             ate_base += ["--token-file", ate_token_file]
 
         rc, out, err = run([*ate_base, "get", "actors", "-a", atespace, "-o", "json"])
-        if rc == 0 and out.strip():
-            raw_actors = json.loads(out)
+        raw_actors = (
+            _safe_json_loads(out, "kubectl-ate get actors", snap.notes)
+            if rc == 0 and out.strip()
+            else None
+        )
+        if raw_actors is not None:
             actors = (
                 raw_actors
                 if isinstance(raw_actors, list)

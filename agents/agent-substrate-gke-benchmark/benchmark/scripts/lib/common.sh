@@ -14,7 +14,7 @@
 # limitations under the License.
 
 # Shared helper library for the K8s vs. Agent Substrate benchmark scripts.
-# Sourced by setup_bench_nodepool.sh, run_all_arms.sh, run_followup_bulletproof.sh,
+# Sourced by setup_bench_nodepool.sh, run_all_arms.sh, bisect_substrate_exact.sh,
 # and cleanup_bench.sh.
 
 # Safely loads KEY=VALUE pairs from a local .env file without executing shell code
@@ -159,9 +159,19 @@ bench_start_port_forward() {
     done
   ) &
   PF_PID=$!
-  until curl -fsS "http://127.0.0.1:${local_port}/healthz" >/dev/null 2>&1; do
+  local pf_ready="false" _
+  for _ in $(seq 1 60); do
+    if curl -fsS "http://127.0.0.1:${local_port}/healthz" >/dev/null 2>&1; then
+      pf_ready="true"
+      break
+    fi
     sleep 1
   done
+  if [[ "${pf_ready}" != "true" ]]; then
+    bench_stop_port_forward
+    echo "ERROR: Timed out waiting for port-forward ${namespace}/svc/${svc} on 127.0.0.1:${local_port}/healthz." >&2
+    exit 1
+  fi
 }
 
 bench_cleanup_trap() {
@@ -212,6 +222,7 @@ bench_verify_worker_nodes() {
         .items[]
         | select(.spec.nodeName as $n | $wn | index($n))
         | select(.status.phase == "Running" or .status.phase == "Pending")
+        | select(([.metadata.ownerReferences[]?.kind] | index("DaemonSet")) | not)
         | select(.metadata.namespace as $ns | ["kube-system","gmp-system","ate-system","bench-k8s","bench-substrate"] | index($ns) | not)
         | "\(.metadata.namespace)/\(.metadata.name) on \(.spec.nodeName)"
       ')"
@@ -320,17 +331,26 @@ EOF
 
   # Allowlist bench-substrate/agent-gateway on atenet-router if missing.
   local new_spiffe="spiffe://cluster.local/ns/bench-substrate/sa/agent-gateway"
-  if ! kubectl -n ate-system get deploy atenet-router -o json \
-    | jq -r '.spec.template.spec.containers[0].args[]' \
-    | grep -q "${new_spiffe}"; then
-    local updated_args_json
-    updated_args_json="$(kubectl -n ate-system get deploy atenet-router -o json \
-      | jq --arg id "${new_spiffe}" '
-          .spec.template.spec.containers[0].args
-          | map(if startswith("--ingress-allowed-spiffe-ids=") then . + "," + $id else . end)
+  local router_json container_idx updated_args_json
+  router_json="$(kubectl -n ate-system get deploy atenet-router -o json)"
+  container_idx="$(printf '%s' "${router_json}" | jq -r '.spec.template.spec.containers | to_entries | map(select(.value.name == "atenet-router")) | .[0].key // 0')"
+  if ! printf '%s' "${router_json}" \
+    | jq -r --argjson idx "${container_idx}" '.spec.template.spec.containers[$idx].args[]?' \
+    | grep -qF "${new_spiffe}"; then
+    updated_args_json="$(printf '%s' "${router_json}" \
+      | jq --argjson idx "${container_idx}" --arg id "${new_spiffe}" '
+          (.spec.template.spec.containers[$idx].args // []) as $args
+          | if ($args | any(startswith("--ingress-allowed-spiffe-ids="))) then
+              $args | map(if startswith("--ingress-allowed-spiffe-ids=") then . + "," + $id else . end)
+            elif ($args | index("--ingress-allowed-spiffe-ids")) != null then
+              ($args | index("--ingress-allowed-spiffe-ids")) as $i
+              | $args | .[$i + 1] = (.[$i + 1] + "," + $id)
+            else
+              $args + ["--ingress-allowed-spiffe-ids=" + $id]
+            end
         ')"
     kubectl -n ate-system patch deploy atenet-router --type=json \
-      -p "[{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/args\",\"value\":${updated_args_json}}]"
+      -p "[{\"op\":\"add\",\"path\":\"/spec/template/spec/containers/${container_idx}/args\",\"value\":${updated_args_json}}]"
     kubectl -n ate-system rollout status deploy/atenet-router --timeout=180s
   fi
 
@@ -339,14 +359,27 @@ EOF
   envsubst <"${bench_dir}/manifests/02-substrate-template.yaml" | ate create actor-template -f -
 
   echo "Waiting for Golden Snapshot on bench-coder-v1..."
-  local _
+  local golden_ready="false" tpl_json golden_tag golden_err _
   for _ in $(seq 1 36); do
-    if ate get actor-templates -a bench-substrate \
-      | awk 'NR>1 && $3 ~ /^[0-9a-f-]{36}$/ {found=1} END {exit !found}'; then
-      break
+    tpl_json="$(ate get actor-template bench-coder-v1 -a bench-substrate -o json 2>/dev/null || true)"
+    if [[ -n "${tpl_json}" ]]; then
+      golden_err="$(printf '%s' "${tpl_json}" | jq -r '.status.goldenSnapshotStatus.errorMessage // empty' 2>/dev/null || true)"
+      if [[ -n "${golden_err}" ]]; then
+        echo "ERROR: Golden Snapshot failed for bench-coder-v1: ${golden_err}" >&2
+        exit 1
+      fi
+      golden_tag="$(printf '%s' "${tpl_json}" | jq -r '.status.goldenSnapshotStatus.goldenTag.name // empty' 2>/dev/null || true)"
+      if [[ -n "${golden_tag}" ]]; then
+        golden_ready="true"
+        break
+      fi
     fi
     sleep 5
   done
+  if [[ "${golden_ready}" != "true" ]]; then
+    echo "ERROR: Timed out waiting for Golden Snapshot on bench-coder-v1." >&2
+    exit 1
+  fi
 }
 
 bench_deploy_gateway() {

@@ -15,7 +15,7 @@ metadata:
   labels:
     workload: bench-agent
 spec:
-  replicas: 3
+  replicas: ${NODE_COUNT}
   workerImage: ${ATEWORKER_GVISOR_IMAGE}
   sandboxClasses:
     - name: gvisor
