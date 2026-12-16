@@ -113,6 +113,10 @@ KEEP_INTENT_RE = re.compile(
     r"keep|keeps|keeping|kept|"
     r"more\s+like|"
     r"like\s+(?:it|them|this|these)|"
+    r"versions?\s+of|"
+    r"variations?\s+(?:of|on|based\s+on)|"
+    r"combination\s+of|combine\s+(?:these|them|this)|"
+    r"blend\s+(?:these|them)|merge\s+(?:these|them)|"
     r"preserve|preserving|lock|locking|retain|retaining|"
     r"regenerate\s+(?:the\s+)?(?:rest|others|remaining)|"
     r"replace\s+(?:the\s+)?(?:rest|others|remaining)|"
@@ -1655,7 +1659,7 @@ def scan_workspace_state(
             carried_over = origin_gen != gen_num
             is_kept_cell = key in gen_kept_set
             b_meta = briefs_map.get(key) or {}
-            default_name = DEFAULT_STYLE_NAMES[idx % len(DEFAULT_STYLE_NAMES)]
+            default_name = f"Logo concept {key}" if artifact_type == "svg" else f"Concept {key}"
             name = str(b_meta.get("name") or default_name)
             parent = b_meta.get("parent")
             if is_kept_cell and carried_over:

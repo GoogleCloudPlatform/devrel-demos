@@ -512,6 +512,26 @@ class FlashDesignGridMcpServer:
                                     bump_updated_at=False,
                                 )
                             mutated = True
+                        elif topic:
+                            cur_manifest = grid_server._read_manifest(srv.watch_dir)
+                            cur_topic = " ".join(str(cur_manifest.get("topic") or "").split()).lower()
+                            req_topic = " ".join(topic.split()).lower()
+                            if req_topic and req_topic != cur_topic:
+                                clamped = (
+                                    max(1, min(16, int(count)))
+                                    if count is not None
+                                    else int(srv.default_count or 16)
+                                )
+                                target_pid, _pdir, promoted_legacy, _created = srv.create_new_project_locked(
+                                    topic=topic,
+                                    count=clamped,
+                                    artifact_type="html",
+                                    allow_dedup=True,
+                                )
+                                self._carry_over_ack_reply_count(promoted_legacy)
+                                if count is not None:
+                                    srv.default_count = clamped
+                                switched = True
 
         if switched:
             srv._broadcast_state()

@@ -1944,5 +1944,98 @@ class Round3BackendFixesTests(unittest.TestCase):
             self.assertEqual(seen_pref, ["svg"])
 
 
+class RedteamRegressionTests(unittest.TestCase):
+    """Focused regression tests for open_design_grid isolation, neutral slot labels, and keep-intent routing."""
+
+    def test_open_design_grid_isolates_new_topic_on_populated_workspace(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = pathlib.Path(tmp) / "workspace"
+            _seed_legacy_coffee_shop_workspace(ws)
+            server = mcp_server.FlashDesignGridMcpServer(workspace_dir=ws, host="127.0.0.1", port=0, default_count=16)
+            try:
+                open_sc = _call_tool(
+                    server,
+                    "open_design_grid",
+                    {"topic": "Coffee shop logo", "count": 4},
+                    req_id=1,
+                )["structuredContent"]
+                self.assertEqual(open_sc["topic"], "Coffee shop logo")
+                self.assertEqual(open_sc["existing_ready_count"], 0)
+                new_pid = open_sc["project_id"]
+                self.assertNotEqual(new_pid, "default")
+
+                # Re-opening the same project with empty topic or same topic keeps the same project.
+                reopen_sc = _call_tool(
+                    server,
+                    "open_design_grid",
+                    {"topic": "Coffee shop logo", "count": 4},
+                    req_id=2,
+                )["structuredContent"]
+                self.assertEqual(reopen_sc["project_id"], new_pid)
+
+                # Calling stage_generation right after reuses the newly opened empty project without ghost forks.
+                stage_sc = _call_tool(
+                    server,
+                    "stage_generation",
+                    {"topic": "Coffee shop logo", "count": 4, "gen": 1, "artifact_type": "svg"},
+                    req_id=3,
+                )["structuredContent"]
+                self.assertEqual(stage_sc["project_id"], new_pid)
+                pjson = json.loads((ws / "projects.json").read_text(encoding="utf-8"))
+                self.assertEqual(len(pjson["projects"]), 2)
+            finally:
+                server.shutdown()
+
+    def test_pending_slots_use_neutral_labels_instead_of_web_archetypes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws_svg = pathlib.Path(tmp) / "svg_ws"
+            ws_svg.mkdir()
+            (ws_svg / "grid_manifest.json").write_text(
+                json.dumps({"topic": "Coffee logo", "count": 4, "artifact_type": "svg"}),
+                encoding="utf-8",
+            )
+            st_svg = grid_server.scan_workspace_state(ws_svg, default_count=4)
+            names_svg = [c["name"] for c in st_svg["generations"][0]["cells"]]
+            self.assertEqual(names_svg, ["Logo concept 1A", "Logo concept 1B", "Logo concept 1C", "Logo concept 1D"])
+            for preset in ("Obsidian Telemetry", "Kinetic Brutalist", "Swiss Editorial", "Orbital AI"):
+                self.assertNotIn(preset, names_svg)
+
+            ws_html = pathlib.Path(tmp) / "html_ws"
+            ws_html.mkdir()
+            (ws_html / "grid_manifest.json").write_text(
+                json.dumps({"topic": "Landing page", "count": 2, "artifact_type": "html"}),
+                encoding="utf-8",
+            )
+            st_html = grid_server.scan_workspace_state(ws_html, default_count=2)
+            names_html = [c["name"] for c in st_html["generations"][0]["cells"]]
+            self.assertEqual(names_html, ["Concept 1A", "Concept 1B"])
+
+    def test_keep_intent_routes_variation_and_combination_prompts(self) -> None:
+        state = {
+            "existing_ready_count": 4,
+            "generations": [
+                {
+                    "gen": 1,
+                    "count": 4,
+                    "slots": ["1A", "1B", "1C", "1D"],
+                    "cells": [{"key": k, "status": "ready"} for k in ("1A", "1B", "1C", "1D")],
+                }
+            ],
+        }
+        p1 = grid_server.resolve_reply_plan({"message": "@1B Give me simpler versions of this", "gen": 1, "count": 4}, state)
+        self.assertEqual(p1["mode"], "keep_and_regenerate")
+        self.assertEqual(p1["keep"], ["1B"])
+        self.assertEqual(p1["target_gen"], 2)
+
+        p2 = grid_server.resolve_reply_plan({"message": "@1A @1C Give me a combination of these", "gen": 1, "count": 4}, state)
+        self.assertEqual(p2["mode"], "keep_and_regenerate")
+        self.assertEqual(p2["keep"], ["1A", "1C"])
+
+        # Explicit targeted in-place edit remains revise.
+        p3 = grid_server.resolve_reply_plan({"message": "@1C make the primary button emerald", "gen": 1, "count": 4}, state)
+        self.assertEqual(p3["mode"], "revise")
+        self.assertEqual(p3["targets"], ["1C"])
+
+
 if __name__ == "__main__":
     unittest.main()
