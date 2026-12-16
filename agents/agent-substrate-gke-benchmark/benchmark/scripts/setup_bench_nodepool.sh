@@ -27,16 +27,19 @@ bench_init_defaults
 
 GKE_SANDBOX="${GKE_SANDBOX:-false}"
 if [[ -z "${NODE_SERVICE_ACCOUNT:-}" ]]; then
-  # Auto-detect the node service account from an existing pool on the cluster,
-  # falling back to the standard Agent Substrate GKE install SA.
+  # Auto-detect a custom node service account from existing pools on the cluster;
+  # omit --service-account when unset or "default" so GKE uses the project's
+  # default Compute Engine service account on operator-installed clusters.
   NODE_SERVICE_ACCOUNT="$(gcloud container node-pools list \
     --project="${PROJECT_ID}" \
     --zone="${ZONE}" \
     --cluster="${CLUSTER}" \
-    --format='value(config.serviceAccount)' 2>/dev/null | head -n 1 || true)"
-  if [[ -z "${NODE_SERVICE_ACCOUNT}" || "${NODE_SERVICE_ACCOUNT}" == "default" ]]; then
-    NODE_SERVICE_ACCOUNT="ate-gke-node@${PROJECT_ID}.iam.gserviceaccount.com"
-  fi
+    --format='value(config.serviceAccount)' 2>/dev/null \
+    | grep -v -E '^(default)?$' | head -n 1 || true)"
+fi
+SA_ARGS=()
+if [[ -n "${NODE_SERVICE_ACCOUNT:-}" && "${NODE_SERVICE_ACCOUNT}" != "default" ]]; then
+  SA_ARGS=(--service-account="${NODE_SERVICE_ACCOUNT}")
 fi
 
 if [[ "${GKE_SANDBOX}" == "true" ]]; then
@@ -50,7 +53,7 @@ if [[ "${GKE_SANDBOX}" == "true" ]]; then
     --num-nodes="${NODE_COUNT}" \
     --no-enable-autoscaling \
     --sandbox="type=gvisor" \
-    --service-account="${NODE_SERVICE_ACCOUNT}" \
+    ${SA_ARGS[@]+"${SA_ARGS[@]}"} \
     --scopes="https://www.googleapis.com/auth/cloud-platform" \
     --node-labels="bench-pool=k8s-gvisor" \
     --workload-metadata=GKE_METADATA
@@ -67,7 +70,7 @@ else
     --machine-type="${MACHINE_TYPE}" \
     --num-nodes="${NODE_COUNT}" \
     --no-enable-autoscaling \
-    --service-account="${NODE_SERVICE_ACCOUNT}" \
+    ${SA_ARGS[@]+"${SA_ARGS[@]}"} \
     --scopes="https://www.googleapis.com/auth/cloud-platform" \
     --node-labels="bench-pool=workers" \
     --node-taints="ate.dev/sandboxClass=gvisor:NoSchedule" \

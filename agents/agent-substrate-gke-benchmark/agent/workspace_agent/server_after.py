@@ -325,7 +325,13 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
                 app_name=adk_app.name, user_id=req.user_id, session_id=req.session_id
             )
             if cur_session is not None and len(cur_session.events) > prev_events_len:
-                del cur_session.events[prev_events_len:]
+                await runner.rewind_async(
+                    user_id=req.user_id,
+                    session_id=req.session_id,
+                    rewind_before_invocation_id=cur_session.events[
+                        prev_events_len
+                    ].invocation_id,
+                )
             logger.warning(
                 "Transient post-resume connection error (attempt %d): %s",
                 attempt + 1,
