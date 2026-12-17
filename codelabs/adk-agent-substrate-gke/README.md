@@ -9,7 +9,7 @@ Sample source code, manifests, and helper scripts for the Google Cloud codelab *
 Interactive AI agents retain conversation history in live memory and files on disk while spending roughly 95% of their lifetime waiting on users, models, or external tools. This sample demonstrates how **Agent Substrate on Google Kubernetes Engine (GKE)** decouples stateful agent sessions (**Actors**) from Kubernetes Pods (**Workers**):
 
 - **Stateful Python ADK agent (`agent/`)**: Uses `google-adk` (`InMemorySessionService`) with two `/workspace` tools (`save_note`, `read_notes`), a FastAPI wrapper (`/readyz`, `/chat`, `/state`), and non-expiring placeholder `Credentials` so zero keys or metadata lookups occur inside the sandbox.
-- **Prebuilt Cloud Shell–friendly install (`scripts/`)**: Provisions a uniform-CPU GKE Standard `1.37+` cluster (`c3-standard-4`, with automatic CPU-pinned `n2-standard-4` fallback), installs Agent Substrate `v1.0.0` using published `ghcr.io/agent-substrate/substrate` images, and packages the agent remotely via Cloud Build (`< 5 GB` Cloud Shell disk).
+- **Prebuilt Cloud Shell–friendly install (`scripts/`)**: Provisions a uniform-CPU GKE Standard `1.37+` cluster (`c3-standard-4`, with automatic CPU-pinned `n2-standard-4` fallback), installs Agent Substrate `v1.1.0` using published `ghcr.io/agent-substrate/substrate` images and the SHA-256 verified prebuilt `kubectl-ate` binary, and packages the agent remotely via Cloud Build (`< 5 GB` Cloud Shell disk).
 - **Single-Pod multi-tenant multiplexing (`manifests/`)**: Runs two isolated Actors (`alice` and `bob`) sequentially on a single warm gVisor Worker Pod (`replicas: 1`) backed by an immutable `ActorTemplate` Golden Snapshot.
 - **Zero-Secrets Egress to Gemini**: Enforces default-deny outbound networking and injects short-lived Gemini platform OAuth tokens outside gVisor using `EgressPolicy`, `k8s-credential-provider`, and a lightweight Python Workload Identity token refresher.
 
@@ -32,7 +32,7 @@ codelabs/adk-agent-substrate-gke/
 │   └── egress-policy.yaml           # Default-deny rule allowing aiplatform.googleapis.com:443
 ├── scripts/
 │   ├── setup-gke.sh                 # Idempotent GKE 1.37+, GCS, Artifact Registry, and IAM setup
-│   ├── install-substrate.sh         # Deploys ate-system v1.0.0 (prebuilt images) + kubectl-ate
+│   ├── install-substrate.sh         # Deploys ate-system v1.1.0 (prebuilt images) + verified kubectl-ate
 │   └── cleanup.sh                   # Ordered teardown releasing the 500 GiB PostgreSQL disk first
 ├── .env.example
 └── README.md
@@ -80,7 +80,7 @@ CLUSTER_LOCATION=us-central1-a
 CLUSTER_NAME=ate-cluster
 BUCKET_NAME=ate-snap-${PROJECT_NUMBER}
 AR_REPO=adk-agents
-SUBSTRATE_VERSION=v1.0.0
+SUBSTRATE_VERSION=v1.1.0
 EOF
 
 set -a && source .env && set +a
@@ -91,14 +91,14 @@ set -a && source .env && set +a
 
 ### 3. Install Agent Substrate and build the agent
 
-Fetch GKE credentials, install Agent Substrate `v1.0.0` plus `kubectl-ate`, build the ADK agent container remotely with Cloud Build, and pin its immutable `@sha256` digest into `.env`:
+Fetch GKE credentials, install Agent Substrate `v1.1.0` plus `kubectl-ate`, build the ADK agent container remotely with Cloud Build, and pin its immutable `@sha256` digest into `.env`:
 
 ```bash
 gcloud container clusters get-credentials "$CLUSTER_NAME" \
   --location="$CLUSTER_LOCATION" --project="$PROJECT_ID"
 
 ./scripts/install-substrate.sh
-export PATH="$(go env GOPATH)/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
 
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/adk-notes-agent:v1"
 gcloud builds submit ./agent --project="$PROJECT_ID" --region="$REGION" --tag="$IMAGE_URI" --quiet
