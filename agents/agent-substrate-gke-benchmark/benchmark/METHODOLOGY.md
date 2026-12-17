@@ -99,11 +99,14 @@ Step ladders are chosen to avoid step-size rounding artifacts, and `bench_runner
 
 ## 7. Cost-Breakeven Model
 
-`driver/generate_report.py` models total hourly infrastructure cost per 1,000 session-hours directly from the **observed passing worker-node density** (`sessions_per_node_k8s` vs. `sessions_per_node_ate`) and the **observed turn rate** (`turns_per_session_hr` computed from the peak passing Substrate step's `turns_total / step_n / elapsed_hr`):
+`driver/generate_report.py` can optionally model total hourly infrastructure cost per 1,000 session-hours directly from the **observed passing worker-node density** (`sessions_per_node_k8s` vs. `sessions_per_node_ate`) and the **observed turn rate** (`turns_per_session_hr` computed from the peak passing Substrate step's `turns_total / step_n / elapsed_hr`).
 
-- **Worker nodes:** `c3-standard-4` on-demand in `us-central1` (`$0.168 / node-hr`).
-- **Standard K8s Always-On:** `ceil(sessions / sessions_per_node_k8s) * $0.168 + sessions * (1 GiB * $0.17 / 730 hr)`.
-- **Agent Substrate:** `ceil(sessions / sessions_per_node_ate) * $0.168 + $0.504` (amortized fixed `ate-system` + PostgreSQL control plane, modeled as ~3 `c3-standard-4` equivalents) `+ sessions * observed_turns_hr * $0.000025` (5 Class A GCS checkpoint writes on regional Standard storage).
+Because cloud prices vary by region, machine family, storage tier, and discount commitment, no list prices are hardcoded in this repository. Look up current rates for your cluster in the [Google Cloud Pricing Calculator](https://cloud.google.com/products/calculator) and pass them via CLI flags (`--node-usd-hr`, `--substrate-infra-hr`, `--pvc-gib-month`, `--checkpoint-usd`):
+
+- **Standard K8s Always-On:** `ceil(sessions / sessions_per_node_k8s) * node_usd_hr + sessions * (pvc_gib_per_session * pvc_gib_month / 730)`
+- **Agent Substrate:** `ceil(sessions / sessions_per_node_ate) * node_usd_hr + substrate_infra_hr + sessions * observed_turns_hr * checkpoint_usd`
+  - `substrate_infra_hr` represents the amortized fixed `ate-system` + PostgreSQL control-plane infrastructure (commonly modeled as ~3 worker-node equivalents, or sized from your Cloud SQL + control-plane pool).
+  - `checkpoint_usd` represents the per-checkpoint Cloud Storage Class A write cost (e.g., 5 Class A writes per checkpoint on regional Standard storage).
 
 ---
 
@@ -132,6 +135,6 @@ To compare both standard `runc` and GKE Sandbox (`gVisor`) baselines against the
 6. **Warm local-disk restore vs. cold GCS restore:**
    - Within `atelet`'s `--snapshot-detach-delay` (default `30m`), benchmark restores hit **local node disk** (`/var/lib/ate`). Cold cross-node restores from Cloud Storage (after 30+ minutes idle or Worker drains) add GCS download latency proportional to compressed snapshot size.
 7. **Control-plane cost sensitivity & conservative GCS accounting:**
-   - The cost model uses `$0.504/hr` (`~3 × c3-standard-4` equivalents) for `ate-system` + PostgreSQL. Even if a production HA Cloud SQL + multi-replica control plane costs 2× more (`$1.00/hr`), fleet breakeven shifts only modestly. Conversely, charging 5 GCS Class A operations on *every* turn is conservative against Agent Substrate because `--snapshot-upload-delay=5m` coalesces rapid turn-by-turn checkpoints on local disk.
+   - Pass `--substrate-infra-hr` to test sensitivity across different control-plane topologies (for example, a small zonal PostgreSQL setup vs. a production HA Cloud SQL + multi-replica control plane). Conversely, charging Cloud Storage Class A writes on *every* turn is conservative against Agent Substrate because `--snapshot-upload-delay=5m` coalesces rapid turn-by-turn checkpoints on local disk.
 8. **In-cluster `Job` driver (`DRIVER_MODE=in-cluster`):**
    - To eliminate workstation `kubectl port-forward` jitter and SPDY resets at high concurrency, set `DRIVER_MODE=in-cluster`. `run_all_arms.sh` and `bisect_substrate_exact.sh` run `bench_runner.py` as a Kubernetes `Job` in `bench-infra` pinned off the benchmark worker pools, talking directly to `bench-router`, `agent-gateway`, and `api.ate-system.svc:443`.
