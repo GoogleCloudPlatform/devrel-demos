@@ -70,12 +70,14 @@ def estimate_cost_per_1k_session_hours(
     sessions_per_node_ate: float,
     turns_per_session_hr: float,
     node_usd_hr: float,
-    substrate_infra_hr: float,
+    substrate_infra_hr: float | None = None,
     pvc_gib_month: float = 0.0,
     checkpoint_usd: float = 0.0,
     pvc_gib_per_session: float = 1.0,
 ) -> tuple[float, float]:
     """Returns (k8s_always_on_usd_per_1k_sh, substrate_usd_per_1k_sh)."""
+    if substrate_infra_hr is None:
+        substrate_infra_hr = 3.0 * node_usd_hr
     k8s_nodes = max(1, math.ceil(sessions / max(1.0, sessions_per_node_k8s)))
     k8s_pvc_hr = sessions * pvc_gib_per_session * (pvc_gib_month / 730.0)
     k8s_total_hr = k8s_nodes * node_usd_hr + k8s_pvc_hr
@@ -93,7 +95,7 @@ def find_breakeven_fleet_size(
     sessions_per_node_ate: float,
     turns_per_session_hr: float,
     node_usd_hr: float,
-    substrate_infra_hr: float,
+    substrate_infra_hr: float | None = None,
     pvc_gib_month: float = 0.0,
     checkpoint_usd: float = 0.0,
 ) -> int | None:
