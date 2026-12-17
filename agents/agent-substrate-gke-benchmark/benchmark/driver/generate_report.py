@@ -30,11 +30,9 @@ import math
 from pathlib import Path
 from typing import Any
 
-# Default GKE us-central1 on-demand reference rates (override via CLI flags)
-DEFAULT_NODE_USD_HR = 0.168  # c3-standard-4 (4 vCPU, 16 GiB RAM)
-DEFAULT_SUBSTRATE_INFRA_HR = 0.504  # ~3 c3-standard-4 eq. for ate-system + Postgres
-DEFAULT_PVC_GIB_MONTH = 0.10  # Balanced persistent disk $/GiB-month (us-central1)
-DEFAULT_CHECKPOINT_USD = 0.000025  # 5 Class A writes on regional Standard GCS
+# Cost modeling is opt-in via CLI flags (--node-usd-hr, --substrate-infra-hr,
+# --pvc-gib-month, --checkpoint-usd) using current rates from the Google Cloud
+# Pricing Calculator (https://cloud.google.com/products/calculator).
 
 
 def load_arm_runs(paths: list[str]) -> dict[str, list[dict[str, Any]]]:
@@ -71,17 +69,21 @@ def estimate_cost_per_1k_session_hours(
     sessions_per_node_k8s: float,
     sessions_per_node_ate: float,
     turns_per_session_hr: float,
+    node_usd_hr: float,
+    substrate_infra_hr: float | None = None,
+    pvc_gib_month: float = 0.0,
+    checkpoint_usd: float = 0.0,
     pvc_gib_per_session: float = 1.0,
-    node_usd_hr: float = DEFAULT_NODE_USD_HR,
-    substrate_infra_hr: float = DEFAULT_SUBSTRATE_INFRA_HR,
 ) -> tuple[float, float]:
     """Returns (k8s_always_on_usd_per_1k_sh, substrate_usd_per_1k_sh)."""
+    if substrate_infra_hr is None:
+        substrate_infra_hr = 3.0 * node_usd_hr
     k8s_nodes = max(1, math.ceil(sessions / max(1.0, sessions_per_node_k8s)))
-    k8s_pvc_hr = sessions * pvc_gib_per_session * (DEFAULT_PVC_GIB_MONTH / 730.0)
+    k8s_pvc_hr = sessions * pvc_gib_per_session * (pvc_gib_month / 730.0)
     k8s_total_hr = k8s_nodes * node_usd_hr + k8s_pvc_hr
 
     ate_nodes = max(1, math.ceil(sessions / max(1.0, sessions_per_node_ate)))
-    ate_gcs_hr = sessions * turns_per_session_hr * DEFAULT_CHECKPOINT_USD
+    ate_gcs_hr = sessions * turns_per_session_hr * checkpoint_usd
     ate_total_hr = ate_nodes * node_usd_hr + substrate_infra_hr + ate_gcs_hr
 
     scale = 1000.0 / max(1, sessions)
@@ -92,10 +94,21 @@ def find_breakeven_fleet_size(
     sessions_per_node_k8s: float,
     sessions_per_node_ate: float,
     turns_per_session_hr: float,
+    node_usd_hr: float,
+    substrate_infra_hr: float | None = None,
+    pvc_gib_month: float = 0.0,
+    checkpoint_usd: float = 0.0,
 ) -> int | None:
     for n in range(10, 50001, 5):
         k8s_c, ate_c = estimate_cost_per_1k_session_hours(
-            n, sessions_per_node_k8s, sessions_per_node_ate, turns_per_session_hr
+            n,
+            sessions_per_node_k8s,
+            sessions_per_node_ate,
+            turns_per_session_hr,
+            node_usd_hr=node_usd_hr,
+            substrate_infra_hr=substrate_infra_hr,
+            pvc_gib_month=pvc_gib_month,
+            checkpoint_usd=checkpoint_usd,
         )
         if ate_c < k8s_c:
             return n
@@ -105,6 +118,10 @@ def find_breakeven_fleet_size(
 def generate_markdown(
     by_arm: dict[str, list[dict[str, Any]]],
     turns_per_session_hr: float | None = None,
+    node_usd_hr: float | None = None,
+    substrate_infra_hr: float | None = None,
+    pvc_gib_month: float = 0.0,
+    checkpoint_usd: float = 0.0,
 ) -> str:
     lines: list[str] = [
         "# Apples-to-Apples Benchmark Report: Standard Kubernetes vs. Agent Substrate",
@@ -190,14 +207,23 @@ def generate_markdown(
             )
         lines.append("")
 
-    if k8s_density is not None and ate_density is not None:
+    if k8s_density is not None and ate_density is not None and node_usd_hr is not None:
+        eff_substrate_infra_hr = (
+            substrate_infra_hr if substrate_infra_hr is not None else 3.0 * node_usd_hr
+        )
         breakeven = find_breakeven_fleet_size(
-            k8s_density, ate_density, observed_turns_hr
+            k8s_density,
+            ate_density,
+            observed_turns_hr,
+            node_usd_hr=node_usd_hr,
+            substrate_infra_hr=eff_substrate_infra_hr,
+            pvc_gib_month=pvc_gib_month,
+            checkpoint_usd=checkpoint_usd,
         )
         lines += [
             "## 3. Cost per 1,000 Session-Hours & Fleet Breakeven Analysis",
             "",
-            f"Modeled from observed worker-node density (**Standard K8s Always-On:** {k8s_density:.1f} sessions/node vs. **Agent Substrate:** {ate_density:.1f} sessions/node on `c3-standard-4` at \\${DEFAULT_NODE_USD_HR:.3f}/hr), amortizing fixed `ate-system` + PostgreSQL infra (\\${DEFAULT_SUBSTRATE_INFRA_HR:.3f}/hr) and regional Standard GCS checkpoints (\\${DEFAULT_CHECKPOINT_USD:.6f}/checkpoint at {observed_turns_hr:.1f} observed turns/session-hr).",
+            f"Modeled from observed worker-node density (**Standard K8s Always-On:** {k8s_density:.1f} sessions/node vs. **Agent Substrate:** {ate_density:.1f} sessions/node at \\${node_usd_hr:.4f}/node-hr), amortizing fixed `ate-system` + PostgreSQL infra (\\${eff_substrate_infra_hr:.4f}/hr), PVC storage (\\${pvc_gib_month:.2f}/GiB-mo), and Cloud Storage checkpoints (\\${checkpoint_usd:.6f}/checkpoint at {observed_turns_hr:.1f} observed turns/session-hr).",
             "",
             f"- **Estimated breakeven fleet size:** ~**{breakeven or 'N/A'}** concurrent registered sessions (above this point, Agent Substrate lowers total cluster cost even after paying for the fixed control plane).",
             "",
@@ -206,13 +232,27 @@ def generate_markdown(
         ]
         for fleet in [25, 50, 100, 250, 500, 1000, 5000]:
             k8s_c, ate_c = estimate_cost_per_1k_session_hours(
-                fleet, k8s_density, ate_density, observed_turns_hr
+                fleet,
+                k8s_density,
+                ate_density,
+                observed_turns_hr,
+                node_usd_hr=node_usd_hr,
+                substrate_infra_hr=eff_substrate_infra_hr,
+                pvc_gib_month=pvc_gib_month,
+                checkpoint_usd=checkpoint_usd,
             )
             pct = round(100.0 * (k8s_c - ate_c) / max(0.01, k8s_c), 1)
             lines.append(
                 f"| {fleet:,} | \\${k8s_c:.2f} | \\${ate_c:.2f} | {pct:+.1f}% |"
             )
         lines.append("")
+    elif k8s_density is not None and ate_density is not None:
+        lines += [
+            "## 3. Cost per 1,000 Session-Hours & Fleet Breakeven Analysis",
+            "",
+            "_Skipped: pass `--node-usd-hr` (and optional `--substrate-infra-hr`, `--pvc-gib-month`, `--checkpoint-usd`) with current regional rates from the [Google Cloud Pricing Calculator](https://cloud.google.com/products/calculator) to model fleet costs._",
+            "",
+        ]
     else:
         lines += [
             "## 3. Cost per 1,000 Session-Hours & Fleet Breakeven Analysis",
@@ -314,10 +354,41 @@ def main() -> None:
         default=None,
         help="Override observed turns/session-hr used for GCS checkpoint cost modeling",
     )
+    p.add_argument(
+        "--node-usd-hr",
+        type=float,
+        default=None,
+        help="Worker node hourly rate (USD) from the Google Cloud Pricing Calculator; enables Section 3 cost modeling",
+    )
+    p.add_argument(
+        "--substrate-infra-hr",
+        type=float,
+        default=None,
+        help="Fixed ate-system + PostgreSQL hourly rate (USD); defaults to 3 * --node-usd-hr when omitted",
+    )
+    p.add_argument(
+        "--pvc-gib-month",
+        type=float,
+        default=0.0,
+        help="Per-GiB monthly Persistent Disk rate (USD) for Standard K8s PVCs",
+    )
+    p.add_argument(
+        "--checkpoint-usd",
+        type=float,
+        default=0.0,
+        help="Per-checkpoint Cloud Storage Class A write cost (USD)",
+    )
     args = p.parse_args()
 
     by_arm = load_arm_runs(args.inputs)
-    md = generate_markdown(by_arm, args.turns_per_session_hr)
+    md = generate_markdown(
+        by_arm,
+        turns_per_session_hr=args.turns_per_session_hr,
+        node_usd_hr=args.node_usd_hr,
+        substrate_infra_hr=args.substrate_infra_hr,
+        pvc_gib_month=args.pvc_gib_month,
+        checkpoint_usd=args.checkpoint_usd,
+    )
     html_out = generate_html_dashboard(by_arm, args.turns_per_session_hr)
     Path(args.out_md).write_text(md, encoding="utf-8")
     Path(args.out_html).write_text(html_out, encoding="utf-8")

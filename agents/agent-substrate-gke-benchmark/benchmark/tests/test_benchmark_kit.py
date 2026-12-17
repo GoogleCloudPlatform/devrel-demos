@@ -389,7 +389,17 @@ def test_report_generator_produces_markdown_html_and_breakeven(tmp_path: Path):
     )
 
     by_arm = generate_report.load_arm_runs([str(k8s_file), str(ate_file)])
-    md = generate_report.generate_markdown(by_arm, turns_per_session_hr=20.0)
+    md_no_rates = generate_report.generate_markdown(by_arm, turns_per_session_hr=20.0)
+    assert "Google Cloud Pricing Calculator" in md_no_rates
+
+    md = generate_report.generate_markdown(
+        by_arm,
+        turns_per_session_hr=20.0,
+        node_usd_hr=0.20,
+        substrate_infra_hr=0.60,
+        pvc_gib_month=0.10,
+        checkpoint_usd=0.000025,
+    )
     html_out = generate_report.generate_html_dashboard(
         by_arm, turns_per_session_hr=20.0
     )
@@ -398,7 +408,15 @@ def test_report_generator_produces_markdown_html_and_breakeven(tmp_path: Path):
     assert "substrate (tier1-mock)" in md
     assert "Estimated breakeven fleet size" in md
     assert "<svg" in html_out
-    be = generate_report.find_breakeven_fleet_size(20.0, 120.0, 20.0)
+    be = generate_report.find_breakeven_fleet_size(
+        20.0,
+        120.0,
+        20.0,
+        node_usd_hr=0.20,
+        substrate_infra_hr=0.60,
+        pvc_gib_month=0.10,
+        checkpoint_usd=0.000025,
+    )
     assert be is not None and 50 <= be <= 150
 
 
