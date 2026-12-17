@@ -51,16 +51,25 @@ export ATE_INGRESS_ALLOWED_SPIFFE_IDS="spiffe://cluster.local/ns/ate-system/sa/a
 export ATE_INSTALL_SANDBOX_CLASSES="gvisor"
 export NO_DEV_ENV="1"
 
-echo "==> [1/2] Deploying ate-system (${SUBSTRATE_VERSION}) with prebuilt images..."
+ATE_SETUP_BIN="/tmp/ate-setup"
+trap 'rm -f "${ATE_SETUP_BIN:-}" "${KUBECTL_ATE_TMP:-}" "${KUBECTL_ATE_SHA_TMP:-}"' EXIT
+
+echo "==> [1/3] Building ate-setup CLI (first run downloads Go toolchain & modules, ~1-2 min)..."
 (
   cd /tmp/substrate
-  go run ./cmd/ate-setup deploy ate-system \
+  go build -v -o "${ATE_SETUP_BIN}" ./cmd/ate-setup
+)
+
+echo "==> [2/3] Deploying ate-system (${SUBSTRATE_VERSION}) with prebuilt images..."
+(
+  cd /tmp/substrate
+  "${ATE_SETUP_BIN}" deploy ate-system \
     --image-repo ghcr.io/agent-substrate/substrate \
     --image-tag "$SUBSTRATE_VERSION" \
     --rollout-timeout 600s
 )
 
-echo "==> [2/2] Installing prebuilt kubectl-ate plugin (${SUBSTRATE_VERSION})..."
+echo "==> [3/3] Installing prebuilt kubectl-ate plugin (${SUBSTRATE_VERSION})..."
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 ARCH="$(uname -m)"
 case "${ARCH}" in
@@ -76,7 +85,6 @@ TARGET="${OS}-${ARCH}"
 RELEASE_BASE="https://github.com/agent-substrate/substrate/releases/download/${SUBSTRATE_VERSION}"
 KUBECTL_ATE_TMP="/tmp/kubectl-ate-${TARGET}"
 KUBECTL_ATE_SHA_TMP="/tmp/kubectl-ate-${TARGET}.sha256"
-trap 'rm -f "${KUBECTL_ATE_TMP:-}" "${KUBECTL_ATE_SHA_TMP:-}"' EXIT
 
 if curl -fsSL "${RELEASE_BASE}/kubectl-ate-${TARGET}" -o "${KUBECTL_ATE_TMP}" \
   && curl -fsSL "${RELEASE_BASE}/kubectl-ate-${TARGET}.sha256" -o "${KUBECTL_ATE_SHA_TMP}"; then
