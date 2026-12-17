@@ -1,0 +1,74 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 1761 >>
+stream
+BT
+/F2 13.5 Tf
+50 750 Td
+18 TL
+(Cymbal Shop) Tj
+T* (Customer Return, Refund, and Privacy Policy) Tj
+/F1 10.5 Tf
+0 -24 Td
+15 TL
+(Policy ID: RET-2026 | Applies to: All Cymbal Shop Online Orders and Support Agents) Tj T*
+T*
+/F2 11.5 Tf
+(1. Standard Return Window) Tj T*
+/F1 10.5 Tf
+(Customers may request a return within 30 days of delivery for unused or defective items.) Tj T*
+(Digital gift card bundles and orders under fraud review are not eligible for self-service refunds.) Tj T*
+T*
+/F2 11.5 Tf
+(2. Automatic Refunds vs. Manager Approval) Tj T*
+/F1 10.5 Tf
+(- Auto-Approval Eligible \(Under $100 USD\): Delivered orders under $100 USD from accounts in) Tj T*
+(  good standing \(fewer than 3 lifetime returns\) may be approved automatically without) Tj T*
+(  waiting for a human manager.) Tj T*
+(- Standard Review \($100 to $199 USD\): Support agents may approve refunds once order) Tj T*
+(  delivery and return eligibility are verified.) Tj T*
+(- Mandatory Human Manager Approval \($200 USD or more\): Any refund request of $200 USD) Tj T*
+(  or higher - OR any customer with 3 or more previous returns - MUST pause for explicit) Tj T*
+(  human manager sign-off before a refund is issued.) Tj T*
+T*
+/F2 11.5 Tf
+(3. Customer Privacy and Safe AI Handling) Tj T*
+/F1 10.5 Tf
+(- Never display raw customer email addresses or full phone numbers in support summaries) Tj T*
+(  or analytics dashboards; always use masked values from curated database views.) Tj T*
+(- Orders tagged INTERNAL_FRAUD_REVIEW are hidden from standard support tools and) Tj T*
+(  analysts via database Row-Level Security.) Tj T*
+(- Automated refund tools must reject any refund request that exceeds the original order total) Tj T*
+(  or attempts to bypass manager approval rules.) Tj T*
+ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2209
+%%EOF
