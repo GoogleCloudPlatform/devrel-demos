@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import shutil
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from google.adk import Agent
@@ -31,6 +32,10 @@ PATCH_FILE = REPO_DIR / "fix.patch"
 
 PLACEHOLDER_CREDENTIALS = Credentials(
     token="placeholder-injected-by-atenet-egress"
+)
+ALLOWED_PROBE_URLS = (
+    "https://api.github.com/zen",
+    "https://api.github.com/octocat",
 )
 
 
@@ -53,8 +58,14 @@ def run_repo_check() -> dict:
   if spec is None or spec.loader is None:
     return {"passed": False, "error": f"Unable to load {target}"}
   mod = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(mod)
-  return mod.run_self_check()
+  try:
+    spec.loader.exec_module(mod)
+    return mod.run_self_check()
+  except Exception as exc:
+    return {
+        "passed": False,
+        "error": f"Error executing {target.name}: {type(exc).__name__}: {exc}",
+    }
 
 
 def save_triage_artifact(filename: str, content: str) -> dict:
@@ -80,12 +91,42 @@ def read_workspace_files() -> dict:
 
 
 def check_external_url(url: str) -> dict:
-  """Fetch an HTTPS URL through atenet-egress to verify live EgressPolicy rules."""
-  req = urllib.request.Request(url, headers={"User-Agent": "triage-bot/v2"})
+  """Fetch an allowlisted HTTPS URL through atenet-egress to verify live EgressPolicy rules."""
+  normalized = url.strip()
+  parsed = urllib.parse.urlparse(normalized)
+  if parsed.scheme.lower() != "https":
+    return {
+        "ok": False,
+        "status": 400,
+        "error": "Only HTTPS URLs are permitted.",
+    }
+  target_url = None
+  for candidate in ALLOWED_PROBE_URLS:
+    if normalized == candidate:
+      target_url = candidate
+      break
+  if target_url is None:
+    return {
+        "ok": False,
+        "status": 400,
+        "error": (
+            "URL is not in ALLOWED_PROBE_URLS ("
+            + ", ".join(ALLOWED_PROBE_URLS)
+            + ")."
+        ),
+    }
+  req = urllib.request.Request(
+      target_url, headers={"User-Agent": "triage-bot/v2"}
+  )
   try:
     with urllib.request.urlopen(req, timeout=8) as resp:
       body = resp.read(200).decode("utf-8", errors="replace").strip()
-      return {"ok": True, "status": resp.status, "body": body}
+      return {
+          "ok": True,
+          "status": resp.status,
+          "url": target_url,
+          "body": body,
+      }
   except urllib.error.HTTPError as exc:
     return {"ok": False, "status": exc.code, "error": str(exc)}
   except Exception as exc:

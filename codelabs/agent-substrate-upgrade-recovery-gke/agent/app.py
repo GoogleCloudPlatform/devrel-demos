@@ -134,8 +134,9 @@ async def probe_egress(
   """Deterministic outbound HTTPS probe to verify live EgressPolicy updates."""
   result = check_external_url(url)
   if not result["ok"]:
-    raise HTTPException(status_code=502, detail=result)
-  return {"app_version": APP_VERSION, "url": url, **result}
+    status_code = 400 if result.get("status") == 400 else 502
+    raise HTTPException(status_code=status_code, detail=result)
+  return {"app_version": APP_VERSION, **result}
 
 
 @app.post("/chat")

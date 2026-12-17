@@ -27,7 +27,9 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
+from unittest import mock
 import urllib.request
 
 sys.dont_write_bytecode = True
@@ -50,6 +52,94 @@ class SeedRepoTests(unittest.TestCase):
     self.assertEqual(result["total"], 3)
     self.assertEqual(len(result["failures"]), 1)
     self.assertEqual(result["failures"][0]["case"], "pro_boundary_100")
+
+
+class AgentSafetyTests(unittest.TestCase):
+  def _load_agent_module(self, workspace_dir: Path):
+    fake_google = types.ModuleType("google")
+    fake_adk = types.ModuleType("google.adk")
+    fake_adk_models = types.ModuleType("google.adk.models")
+    fake_oauth2 = types.ModuleType("google.oauth2")
+    fake_creds = types.ModuleType("google.oauth2.credentials")
+
+    class _Dummy:
+      def __init__(self, *args, **kwargs):
+        self.args = args
+        self.kwargs = kwargs
+
+    fake_adk.Agent = _Dummy
+    fake_adk_models.Gemini = _Dummy
+    fake_creds.Credentials = _Dummy
+    fake_stubs = {
+        "google": fake_google,
+        "google.adk": fake_adk,
+        "google.adk.models": fake_adk_models,
+        "google.oauth2": fake_oauth2,
+        "google.oauth2.credentials": fake_creds,
+    }
+    with mock.patch.dict(sys.modules, fake_stubs), mock.patch.dict(
+        os.environ, {"WORKSPACE_DIR": str(workspace_dir)}
+    ):
+      spec = importlib.util.spec_from_file_location(
+          "triage_agent_under_test", ROOT / "agent" / "agent.py"
+      )
+      mod = importlib.util.module_from_spec(spec)
+      spec.loader.exec_module(mod)
+      return mod
+
+  def test_check_external_url_blocks_non_https_and_unlisted_urls(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      mod = self._load_agent_module(Path(tmp))
+      with mock.patch.object(
+          mod.urllib.request, "urlopen", side_effect=AssertionError("must not call urlopen")
+      ):
+        for bad in (
+            "file:///etc/passwd",
+            "http://api.github.com/zen",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://example.com/probe",
+        ):
+          res = mod.check_external_url(bad)
+          self.assertFalse(res["ok"], msg=f"expected rejection for {bad}")
+          self.assertEqual(res["status"], 400)
+
+  def test_check_external_url_allows_canonical_github_zen(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      mod = self._load_agent_module(Path(tmp))
+
+      class _FakeResp:
+        status = 200
+
+        def read(self, n=-1):
+          del n
+          return b"Mind your words, they are important."
+
+        def __enter__(self):
+          return self
+
+        def __exit__(self, *args):
+          return False
+
+      with mock.patch.object(
+          mod.urllib.request, "urlopen", return_value=_FakeResp()
+      ) as mocked_open:
+        res = mod.check_external_url(" https://api.github.com/zen ")
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["status"], 200)
+        self.assertEqual(res["url"], "https://api.github.com/zen")
+        req = mocked_open.call_args[0][0]
+        self.assertEqual(req.full_url, "https://api.github.com/zen")
+
+  def test_run_repo_check_handles_syntax_error_gracefully(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      ws = Path(tmp)
+      repo = ws / "repo"
+      repo.mkdir(parents=True)
+      (repo / "billing.py").write_text("def broken(:\n", encoding="utf-8")
+      mod = self._load_agent_module(ws)
+      res = mod.run_repo_check()
+      self.assertFalse(res["passed"])
+      self.assertIn("SyntaxError", res["error"])
 
 
 class IdleGatewayTests(unittest.TestCase):

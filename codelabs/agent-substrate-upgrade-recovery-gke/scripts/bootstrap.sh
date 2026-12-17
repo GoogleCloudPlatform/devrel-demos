@@ -85,11 +85,11 @@ install_kubectl_ate() {
   rm -rf "$tmp_dir"
 
   echo "==> Prebuilt binary unavailable for ${ver}/${os}-${arch}; building via go install..."
-  if [[ ! -d /tmp/substrate ]]; then
-    git clone --depth 1 --branch "$ver" \
-      https://github.com/agent-substrate/substrate.git /tmp/substrate
-  fi
+  rm -rf /tmp/substrate
+  git clone --depth 1 --branch "$ver" \
+    https://github.com/agent-substrate/substrate.git /tmp/substrate
   (cd /tmp/substrate && go install ./cmd/kubectl-ate)
+  rm -rf /tmp/substrate
 }
 
 echo "==> [1/5] Enabling required Google Cloud APIs..."
