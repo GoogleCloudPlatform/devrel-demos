@@ -88,7 +88,7 @@ KUBECTL_ATE_SHA_TMP="/tmp/kubectl-ate-${TARGET}.sha256"
 
 if curl -fsSL "${RELEASE_BASE}/kubectl-ate-${TARGET}" -o "${KUBECTL_ATE_TMP}" \
   && curl -fsSL "${RELEASE_BASE}/kubectl-ate-${TARGET}.sha256" -o "${KUBECTL_ATE_SHA_TMP}"; then
-  EXPECTED_SHA="$(awk '{print $1}' "${KUBECTL_ATE_SHA_TMP}")"
+  EXPECTED_SHA="$(awk '{print $1}' "${KUBECTL_ATE_SHA_TMP}" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
   if [[ "$SUBSTRATE_VERSION" == "v1.1.0" ]]; then
     case "${TARGET}" in
       linux-amd64)  PINNED_SHA="249ad8d16424c61bc03a941f47212de70288a212407b95084d058532bced320e" ;;
