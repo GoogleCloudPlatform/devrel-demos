@@ -884,7 +884,7 @@
         </div>
       </div>
       <div class="tile-art-wrap">
-        <iframe class="${iframeCls}" src="${escapeHtml(cell.preview_url)}" loading="eager" title="Preview ${escapeHtml(key)}"></iframe>
+        <iframe class="${iframeCls}" src="${escapeHtml(cell.preview_url)}" sandbox="allow-scripts" loading="eager" title="Preview ${escapeHtml(key)}"></iframe>
       </div>
     </article>`;
 
@@ -3530,7 +3530,7 @@
     modalInp.setAttribute("aria-label", `Reply on ${key} · ${cleanCopy(cell.name)}`);
 
     const bodyEl = document.getElementById("modalBody");
-    bodyEl.innerHTML = `<iframe class="modal-iframe" src="${escapeHtml(cell.preview_url)}" title="Interactive preview ${escapeHtml(key)}"></iframe>`;
+    bodyEl.innerHTML = `<iframe class="modal-iframe" src="${escapeHtml(cell.preview_url)}" sandbox="allow-scripts" title="Interactive preview ${escapeHtml(key)}"></iframe>`;
     document.getElementById("modalBackdrop").classList.add("open");
   }
 
@@ -3548,7 +3548,7 @@
       const found = findCellByKey(k);
       if (!found) return "";
       return `<div class="compare-item">
-        <iframe src="${escapeHtml(found.cell.preview_url)}" title="Compare ${escapeHtml(k)}"></iframe>
+        <iframe src="${escapeHtml(found.cell.preview_url)}" sandbox="allow-scripts" title="Compare ${escapeHtml(k)}"></iframe>
         <div class="compare-item-meta">
           <span class="tile-code">${escapeHtml(k)}</span>
           <span>${escapeHtml(found.cell.name)}</span>

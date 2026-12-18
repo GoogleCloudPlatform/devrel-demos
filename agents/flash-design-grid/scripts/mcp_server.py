@@ -78,6 +78,23 @@ def _atomic_write_json(path: pathlib.Path, data: dict[str, Any]) -> None:
     grid_server._atomic_write_json(path, data)
 
 
+def _sniff_markup_artifact_type(raw_content: str) -> str | None:
+    cleaned, _ = grid_server._strip_code_fences(raw_content or "")
+    head = re.sub(r"^\s*(?:<!--.*?-->\s*)+", "", cleaned.lstrip("\ufeff"), flags=re.DOTALL).lstrip().lower()
+    if (
+        re.match(r"^<svg(?:[\s/>]|$)", head)
+        or re.match(r"^<!doctype\s+svg\b", head)
+        or (head.startswith("<?xml") and re.search(r"<svg(?:[\s/>]|$)", head))
+    ):
+        return "svg"
+    if re.match(r"^<!doctype\s+html\b", head) or re.match(
+        r"^<(?:html|head|body|style|script|div|main|section|article|header|footer|nav|aside|h[1-6]|p|form|table|ul|ol|span)(?:[\s/>]|$)",
+        head,
+    ):
+        return "html"
+    return None
+
+
 def _atomic_write_text(path: pathlib.Path, content: str) -> None:
     grid_server._atomic_write_text(path, content)
 
@@ -1057,16 +1074,19 @@ class FlashDesignGridMcpServer:
                 manifest_path = project_dir / "grid_manifest.json"
                 with grid_server.manifest_file_lock(project_dir):
                     manifest = grid_server._read_manifest(project_dir)
+                    m_art = str(manifest.get("artifact_type") or "").strip().lower()
+                    has_project_art = m_art in ("svg", "html")
                     if raw_art_norm in ("svg", "html"):
-                        art_type = raw_art_norm
+                        cell_art_type = raw_art_norm
                     else:
-                        m_art = str(manifest.get("artifact_type") or "").strip().lower()
-                        if m_art in ("svg", "html"):
-                            art_type = m_art
+                        sniffed = _sniff_markup_artifact_type(raw_content)
+                        if sniffed in ("svg", "html"):
+                            cell_art_type = sniffed
+                        elif has_project_art:
+                            cell_art_type = m_art
                         else:
-                            head = re.sub(r"^\s*(?:<!--.*?-->\s*)+", "", raw_content, flags=re.DOTALL).lstrip().lower()
-                            art_type = "svg" if (head.startswith("<svg") or (head.startswith("<?xml") and "<svg" in head)) else "html"
-                    ext = "svg" if art_type == "svg" else "html"
+                            cell_art_type = "html"
+                    ext = "svg" if cell_art_type == "svg" else "html"
                     repaired, _ = grid_server.recover_markup(raw_content, kind=ext, title=f"{cell_key} {name}")
 
                     target_path = project_dir / f"{cell_key}.{ext}"
@@ -1085,7 +1105,8 @@ class FlashDesignGridMcpServer:
                     manifest.setdefault("cell_times_s", {})
                     manifest.setdefault("lineage_edges", [])
                     manifest.setdefault("topic", "Parallel Design Exploration")
-                    manifest["artifact_type"] = art_type
+                    if not has_project_art:
+                        manifest["artifact_type"] = cell_art_type
 
                     prev_brief = dict(manifest["briefs"].get(cell_key) or {})
                     prev_brief["name"] = name
@@ -1112,7 +1133,11 @@ class FlashDesignGridMcpServer:
                         manifest["status"] = "ready"
                     _atomic_write_json(manifest_path, manifest)
 
-                srv.touch_project_metadata_locked(target_pid, artifact_type=art_type, bump_updated_at=True)
+                srv.touch_project_metadata_locked(
+                    target_pid,
+                    artifact_type=cell_art_type if not has_project_art else None,
+                    bump_updated_at=True,
+                )
             was_active = target_pid == srv.active_project_id
             worker_updated = int(worker_snap.get("seq") or 0) != prev_seq
 
@@ -1135,7 +1160,19 @@ class FlashDesignGridMcpServer:
         mark_read = bool(args.get("mark_read", True))
         replies = self._pending_replies(mark_read=mark_read)
         out = {"count": len(replies), "replies": replies}
-        return _tool_ok(f"{len(replies)} pending web UI reply(ies).", out)
+        header = f"{len(replies)} pending web UI reply(ies)."
+        if not replies:
+            return _tool_ok(header, out)
+        lines = [header]
+        for idx, rep in enumerate(replies, start=1):
+            plan = rep.get("plan") if isinstance(rep.get("plan"), dict) else {}
+            mode = str(plan.get("mode") or "unknown")
+            raw_tags = rep.get("tags") if isinstance(rep.get("tags"), list) else []
+            tags = [str(t).strip() for t in raw_tags if str(t).strip()]
+            meta = f"{mode}, tags: {', '.join(tags)}" if tags else mode
+            body = str(rep.get("formatted") or rep.get("message") or "").strip()
+            lines.append(f"{idx}. ({meta}): {body}")
+        return _tool_ok("\n".join(lines), out)
 
     def _handle_wait_for_grid_feedback(self, args: dict[str, Any]) -> dict[str, Any]:
         self.ensure_server()
