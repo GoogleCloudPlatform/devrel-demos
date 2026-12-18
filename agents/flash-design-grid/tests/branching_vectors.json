@@ -1,0 +1,511 @@
+{
+  "description": "Shared reply-planner parity vectors executed against Python resolve_reply_plan, MCP App JS, and web/app.js",
+  "vectors": [
+    {
+      "name": "empty_workspace_generate_gen1",
+      "state": {
+        "existing_ready_count": 0,
+        "generations": [
+          {
+            "gen": 1,
+            "parent_gen": null,
+            "count": 4,
+            "ready_count": 0,
+            "own_ready_count": 0,
+            "slots": ["1A", "1B", "1C", "1D"],
+            "cells": [
+              {"key": "1A", "gen": 1, "origin_gen": 1, "status": "pending"},
+              {"key": "1B", "gen": 1, "origin_gen": 1, "status": "pending"},
+              {"key": "1C", "gen": 1, "origin_gen": 1, "status": "pending"},
+              {"key": "1D", "gen": 1, "origin_gen": 1, "status": "pending"}
+            ]
+          }
+        ]
+      },
+      "payload": {"message": "Nordic coffee roasters", "gen": 1, "count": 4},
+      "expected": {
+        "mode": "generate",
+        "target_gen": 1,
+        "parent_gen": null,
+        "keep": [],
+        "targets": ["1A", "1B", "1C", "1D"]
+      }
+    },
+    {
+      "name": "bug1_older_tab_empty_selection_branches_not_overwrites",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {
+            "gen": 1,
+            "parent_gen": null,
+            "count": 4,
+            "ready_count": 4,
+            "own_ready_count": 4,
+            "slots": ["1A", "1B", "1C", "1D"],
+            "kept_keys": [],
+            "cells": [
+              {"key": "1A", "gen": 1, "origin_gen": 1, "status": "ready"},
+              {"key": "1B", "gen": 1, "origin_gen": 1, "status": "ready"},
+              {"key": "1C", "gen": 1, "origin_gen": 1, "status": "ready"},
+              {"key": "1D", "gen": 1, "origin_gen": 1, "status": "ready"}
+            ]
+          },
+          {
+            "gen": 2,
+            "parent_gen": 1,
+            "count": 4,
+            "ready_count": 4,
+            "own_ready_count": 2,
+            "slots": ["1A", "1B", "2C", "2D"],
+            "kept_keys": ["1A", "1B"],
+            "cells": [
+              {"key": "1A", "gen": 2, "origin_gen": 1, "status": "ready", "kept": true},
+              {"key": "1B", "gen": 2, "origin_gen": 1, "status": "ready", "kept": true},
+              {"key": "2C", "gen": 2, "origin_gen": 2, "status": "ready"},
+              {"key": "2D", "gen": 2, "origin_gen": 2, "status": "ready"}
+            ]
+          },
+          {
+            "gen": 3,
+            "parent_gen": 2,
+            "count": 4,
+            "ready_count": 4,
+            "own_ready_count": 1,
+            "slots": ["1A", "1B", "2C", "3D"],
+            "kept_keys": ["1A", "1B", "2C"],
+            "cells": [
+              {"key": "1A", "gen": 3, "origin_gen": 1, "status": "ready", "kept": true},
+              {"key": "1B", "gen": 3, "origin_gen": 1, "status": "ready", "kept": true},
+              {"key": "2C", "gen": 3, "origin_gen": 2, "status": "ready", "kept": true},
+              {"key": "3D", "gen": 3, "origin_gen": 3, "status": "ready"}
+            ]
+          }
+        ]
+      },
+      "payload": {"message": "Try a bold Swiss editorial direction", "gen": 1, "count": 4},
+      "expected": {
+        "mode": "branch_all",
+        "target_gen": 4,
+        "parent_gen": 1,
+        "keep": [],
+        "targets": ["4A", "4B", "4C", "4D"]
+      }
+    },
+    {
+      "name": "bug2_branch_from_gen2_branches_not_overwrites",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 2, "slots": ["1A", "1B", "2C", "2D"], "kept_keys": ["1A", "1B"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]},
+          {"gen": 3, "parent_gen": 2, "count": 4, "ready_count": 4, "own_ready_count": 1, "slots": ["1A", "1B", "2C", "3D"], "kept_keys": ["1A", "1B", "2C"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "3D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "branch from gen 2 with warmer copper tones", "gen": 3, "count": 4},
+      "expected": {
+        "mode": "branch_all",
+        "target_gen": 4,
+        "parent_gen": 2,
+        "keep": [],
+        "targets": ["4A", "4B", "4C", "4D"]
+      }
+    },
+    {
+      "name": "bug2_sentence_initial_from_gen1_branches",
+      "state": {
+        "existing_ready_count": 6,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 2, "slots": ["1A", "1B", "2C", "2D"], "kept_keys": ["1A", "1B"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "From gen 1, explore darker brutalist cards", "gen": 2, "count": 4},
+      "expected": {
+        "mode": "branch_all",
+        "target_gen": 3,
+        "parent_gen": 1,
+        "keep": [],
+        "targets": ["3A", "3B", "3C", "3D"]
+      }
+    },
+    {
+      "name": "cautious_mid_sentence_from_gen2_does_not_branch",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 2, "slots": ["1A", "1B", "2C", "2D"], "kept_keys": ["1A", "1B"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]},
+          {"gen": 3, "parent_gen": 2, "count": 4, "ready_count": 4, "own_ready_count": 1, "slots": ["1A", "1B", "2C", "3D"], "kept_keys": ["1A", "1B", "2C"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "3D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "take colors from gen 2 and make buttons bolder", "gen": 3, "count": 4},
+      "expected": {
+        "mode": "regenerate_all",
+        "target_gen": 3,
+        "parent_gen": 2,
+        "keep": ["1A", "1B", "2C"],
+        "targets": ["3D"]
+      }
+    },
+    {
+      "name": "cautious_warmer_than_gen2_does_not_branch",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 2, "slots": ["1A", "1B", "2C", "2D"], "kept_keys": ["1A", "1B"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]},
+          {"gen": 3, "parent_gen": 2, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["3A", "3B", "3C", "3D"], "kept_keys": [], "cells": [{"key": "3A", "status": "ready"}, {"key": "3B", "status": "ready"}, {"key": "3C", "status": "ready"}, {"key": "3D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "warmer than gen 2 with crisp typography", "gen": 3, "count": 4},
+      "expected": {
+        "mode": "regenerate_all",
+        "target_gen": 3,
+        "parent_gen": 2,
+        "keep": [],
+        "targets": ["3A", "3B", "3C", "3D"]
+      }
+    },
+    {
+      "name": "bug2_nonexistent_from_gen_falls_back_with_notice",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 2, "slots": ["1A", "1B", "2C", "2D"], "kept_keys": ["1A", "1B"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]},
+          {"gen": 3, "parent_gen": 2, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["3A", "3B", "3C", "3D"], "kept_keys": [], "cells": [{"key": "3A", "status": "ready"}, {"key": "3B", "status": "ready"}, {"key": "3C", "status": "ready"}, {"key": "3D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "branch from gen 7 with pastel palette", "gen": 3, "count": 4},
+      "expected": {
+        "mode": "branch_all",
+        "target_gen": 4,
+        "parent_gen": 3,
+        "keep": [],
+        "targets": ["4A", "4B", "4C", "4D"],
+        "notice_contains": "Gen 7 does not exist. Using Gen 3."
+      }
+    },
+    {
+      "name": "bug3_inplace_regenerate_preserves_parent_and_kept_keys",
+      "state": {
+        "existing_ready_count": 10,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 2, "slots": ["1A", "1B", "2C", "2D"], "kept_keys": ["1A", "1B"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]},
+          {"gen": 3, "parent_gen": 2, "count": 4, "ready_count": 4, "own_ready_count": 1, "slots": ["1A", "1B", "2C", "3D"], "kept_keys": ["1A", "1B", "2C"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "3D", "status": "ready"}]},
+          {"gen": 4, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 3, "slots": ["4A", "4B", "1C", "4D"], "kept_keys": ["1C"], "cells": [{"key": "4A", "status": "ready"}, {"key": "4B", "status": "ready"}, {"key": "1C", "status": "ready", "kept": true}, {"key": "4D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "make typography bolder and warmer", "gen": 4, "count": 4},
+      "expected": {
+        "mode": "regenerate_all",
+        "target_gen": 4,
+        "parent_gen": 1,
+        "keep": ["1C"],
+        "slots": ["4A", "4B", "1C", "4D"],
+        "targets": ["4A", "4B", "4D"]
+      }
+    },
+    {
+      "name": "bug4_cap99_blocks_keep_and_regenerate",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 99, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 3, "slots": ["99A", "99B", "1C", "99D"], "kept_keys": ["1C"], "cells": [{"key": "99A", "status": "ready"}, {"key": "99B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "99D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "@99A Keep this and give me more like it", "gen": 99, "count": 4},
+      "expected": {
+        "mode": "blocked",
+        "reason": "gen_cap",
+        "target_gen": null,
+        "parent_gen": null,
+        "keep": [],
+        "targets": []
+      }
+    },
+    {
+      "name": "bug4_cap99_blocks_branch_from_older_tab",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 99, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["99A", "99B", "99C", "99D"], "kept_keys": [], "cells": [{"key": "99A", "status": "ready"}, {"key": "99B", "status": "ready"}, {"key": "99C", "status": "ready"}, {"key": "99D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "try minimalist layout", "gen": 1, "count": 4},
+      "expected": {
+        "mode": "blocked",
+        "reason": "gen_cap",
+        "target_gen": null,
+        "parent_gen": null,
+        "keep": [],
+        "targets": []
+      }
+    },
+    {
+      "name": "bug4_cap99_allows_revise_in_place",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 99, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["99A", "99B", "99C", "99D"], "kept_keys": [], "cells": [{"key": "99A", "status": "ready"}, {"key": "99B", "status": "ready"}, {"key": "99C", "status": "ready"}, {"key": "99D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "@99B make the hero emerald", "gen": 99, "count": 4},
+      "expected": {
+        "mode": "revise",
+        "target_gen": 99,
+        "parent_gen": null,
+        "keep": [],
+        "targets": ["99B"]
+      }
+    },
+    {
+      "name": "bug5_omitted_gen_defaults_to_max_gen",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["2A", "2B", "2C", "2D"], "kept_keys": [], "cells": [{"key": "2A", "status": "ready"}, {"key": "2B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "make it warmer", "count": 4},
+      "expected": {
+        "mode": "regenerate_all",
+        "target_gen": 2,
+        "parent_gen": 1,
+        "keep": [],
+        "targets": ["2A", "2B", "2C", "2D"]
+      }
+    },
+    {
+      "name": "bug6_safe_staged_reuse_when_idle_and_same_parent",
+      "state": {
+        "existing_ready_count": 7,
+        "worker_run": {"phase": "idle", "workers": []},
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 2, "slots": ["1A", "1B", "2C", "2D"], "kept_keys": ["1A", "1B"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]},
+          {"gen": 3, "parent_gen": 2, "count": 4, "ready_count": 4, "own_ready_count": 1, "slots": ["1A", "1B", "2C", "3D"], "kept_keys": ["1A", "1B", "2C"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "3D", "status": "ready"}]},
+          {"gen": 4, "parent_gen": 1, "count": 4, "ready_count": 1, "own_ready_count": 0, "slots": ["4A", "4B", "1C", "4D"], "kept_keys": ["1C"], "cells": [{"key": "4A", "status": "pending"}, {"key": "4B", "status": "pending"}, {"key": "1C", "status": "ready"}, {"key": "4D", "status": "pending"}]}
+        ]
+      },
+      "payload": {"message": "@1C Keep this and give me more like it", "gen": 1, "count": 4},
+      "expected": {
+        "mode": "keep_and_regenerate",
+        "target_gen": 4,
+        "parent_gen": 1,
+        "keep": ["1C"],
+        "slots": ["4A", "4B", "1C", "4D"],
+        "targets": ["4A", "4B", "4D"]
+      }
+    },
+    {
+      "name": "bug6_no_reuse_when_staged_parent_differs",
+      "state": {
+        "existing_ready_count": 7,
+        "worker_run": {"phase": "idle", "workers": []},
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 2, "slots": ["1A", "1B", "2C", "2D"], "kept_keys": ["1A", "1B"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]},
+          {"gen": 3, "parent_gen": 2, "count": 4, "ready_count": 4, "own_ready_count": 1, "slots": ["1A", "1B", "2C", "3D"], "kept_keys": ["1A", "1B", "2C"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "3D", "status": "ready"}]},
+          {"gen": 4, "parent_gen": 3, "count": 4, "ready_count": 1, "own_ready_count": 0, "slots": ["4A", "4B", "4C", "3D"], "kept_keys": ["3D"], "cells": [{"key": "4A", "status": "pending"}, {"key": "4B", "status": "pending"}, {"key": "4C", "status": "pending"}, {"key": "3D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "@1C Keep this and give me more like it", "gen": 1, "count": 4},
+      "expected": {
+        "mode": "keep_and_regenerate",
+        "target_gen": 5,
+        "parent_gen": 1,
+        "keep": ["1C"],
+        "slots": ["5A", "5B", "1C", "5D"],
+        "targets": ["5A", "5B", "5D"]
+      }
+    },
+    {
+      "name": "bug6_no_reuse_when_active_workers_running_on_m",
+      "state": {
+        "existing_ready_count": 7,
+        "worker_run": {
+          "phase": "working",
+          "staged_handoff": false,
+          "targets": ["4A", "4B", "4D"],
+          "workers": [
+            {"key": "4A", "status": "STREAMING"},
+            {"key": "4B", "status": "QUEUED"},
+            {"key": "4D", "status": "QUEUED"}
+          ]
+        },
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 4, "parent_gen": 1, "count": 4, "ready_count": 1, "own_ready_count": 0, "slots": ["4A", "4B", "1C", "4D"], "kept_keys": ["1C"], "cells": [{"key": "4A", "status": "pending"}, {"key": "4B", "status": "pending"}, {"key": "1C", "status": "ready"}, {"key": "4D", "status": "pending"}]}
+        ]
+      },
+      "payload": {"message": "@1C Keep this and give me more like it", "gen": 1, "count": 4},
+      "expected": {
+        "mode": "keep_and_regenerate",
+        "target_gen": 5,
+        "parent_gen": 1,
+        "keep": ["1C"],
+        "slots": ["5A", "5B", "1C", "5D"],
+        "targets": ["5A", "5B", "5D"]
+      }
+    },
+    {
+      "name": "cross_tab_at_card_parent_inference",
+      "state": {
+        "existing_ready_count": 7,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 2, "slots": ["1A", "1B", "2C", "2D"], "kept_keys": ["1A", "1B"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]},
+          {"gen": 3, "parent_gen": 2, "count": 4, "ready_count": 4, "own_ready_count": 1, "slots": ["1A", "1B", "2C", "3D"], "kept_keys": ["1A", "1B", "2C"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "3D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "@1C keep this and try minimal layouts", "gen": 3, "count": 4},
+      "expected": {
+        "mode": "keep_and_regenerate",
+        "target_gen": 4,
+        "parent_gen": 1,
+        "keep": ["1C"],
+        "slots": ["4A", "4B", "1C", "4D"],
+        "targets": ["4A", "4B", "4D"]
+      }
+    },
+    {
+      "name": "bare_tokens_4k_3d_do_not_hijack_prompt",
+      "state": {
+        "existing_ready_count": 6,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["2A", "2B", "2C", "2D"], "kept_keys": [], "cells": [{"key": "2A", "status": "ready"}, {"key": "2B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "make crisp 4K hero with 3D glass icons", "gen": 2, "count": 4},
+      "expected": {
+        "mode": "regenerate_all",
+        "target_gen": 2,
+        "parent_gen": 1,
+        "keep": [],
+        "targets": ["2A", "2B", "2C", "2D"]
+      }
+    },
+    {
+      "name": "bare_token_10g_unit_context_does_not_hijack_on_gen10",
+      "state": {
+        "existing_ready_count": 16,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 8, "ready_count": 8, "own_ready_count": 8, "slots": ["1A", "1B", "1C", "1D", "1E", "1F", "1G", "1H"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}, {"key": "1E", "status": "ready"}, {"key": "1F", "status": "ready"}, {"key": "1G", "status": "ready"}, {"key": "1H", "status": "ready"}]},
+          {"gen": 10, "parent_gen": 1, "count": 8, "ready_count": 8, "own_ready_count": 8, "slots": ["10A", "10B", "10C", "10D", "10E", "10F", "10G", "10H"], "kept_keys": [], "cells": [{"key": "10A", "status": "ready"}, {"key": "10B", "status": "ready"}, {"key": "10C", "status": "ready"}, {"key": "10D", "status": "ready"}, {"key": "10E", "status": "ready"}, {"key": "10F", "status": "ready"}, {"key": "10G", "status": "ready"}, {"key": "10H", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "design a 10G fiber network telemetry page", "gen": 10, "count": 8},
+      "expected": {
+        "mode": "regenerate_all",
+        "target_gen": 10,
+        "parent_gen": 1,
+        "keep": [],
+        "targets": ["10A", "10B", "10C", "10D", "10E", "10F", "10G", "10H"]
+      }
+    },
+    {
+      "name": "two_digit_at_token_revise_and_keep",
+      "state": {
+        "existing_ready_count": 12,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 10, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["10A", "10B", "10C", "10D"], "kept_keys": [], "cells": [{"key": "10A", "status": "ready"}, {"key": "10B", "status": "ready"}, {"key": "10C", "status": "ready"}, {"key": "10D", "status": "ready"}]},
+          {"gen": 12, "parent_gen": 10, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["12A", "12B", "12C", "12D"], "kept_keys": [], "cells": [{"key": "12A", "status": "ready"}, {"key": "12B", "status": "ready"}, {"key": "12C", "status": "ready"}, {"key": "12D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "@10A @12C Keep these and try icy tones", "gen": 12, "count": 4},
+      "expected": {
+        "mode": "keep_and_regenerate",
+        "target_gen": 13,
+        "parent_gen": 12,
+        "keep": ["10A", "12C"],
+        "slots": ["10A", "13B", "12C", "13D"],
+        "targets": ["13B", "13D"]
+      }
+    },
+    {
+      "name": "explicit_new_branch_phrase_spawns_child_from_newest",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["2A", "2B", "2C", "2D"], "kept_keys": [], "cells": [{"key": "2A", "status": "ready"}, {"key": "2B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "new branch with geometric monochrome cards", "gen": 2, "count": 4},
+      "expected": {
+        "mode": "branch_all",
+        "target_gen": 3,
+        "parent_gen": 2,
+        "keep": [],
+        "targets": ["3A", "3B", "3C", "3D"]
+      }
+    },
+    {
+      "name": "explicit_parent_gen_param_overrides_active_tab",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["2A", "2B", "2C", "2D"], "kept_keys": [], "cells": [{"key": "2A", "status": "ready"}, {"key": "2B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "try brutalist poster layout", "gen": 2, "parent_gen": 1, "count": 4},
+      "expected": {
+        "mode": "branch_all",
+        "target_gen": 3,
+        "parent_gen": 1,
+        "keep": [],
+        "targets": ["3A", "3B", "3C", "3D"]
+      }
+    },
+    {
+      "name": "tagged_nonexistent_from_gen_branches_with_notice_not_revise",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 2, "slots": ["1A", "1B", "2C", "2D"], "kept_keys": ["1A", "1B"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]},
+          {"gen": 3, "parent_gen": 2, "count": 4, "ready_count": 4, "own_ready_count": 1, "slots": ["1A", "1B", "2C", "3D"], "kept_keys": ["1A", "1B", "2C"], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "3D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "@3D branch from gen 7 with pastel palette", "gen": 3, "count": 4},
+      "expected": {
+        "mode": "keep_and_regenerate",
+        "target_gen": 4,
+        "parent_gen": 3,
+        "keep": ["3D"],
+        "slots": ["4A", "4B", "4C", "3D"],
+        "targets": ["4A", "4B", "4C"],
+        "notice_contains": "Gen 7 does not exist. Using Gen 3."
+      }
+    },
+    {
+      "name": "bare_3d_glass_on_gen3_does_not_hijack",
+      "state": {
+        "existing_ready_count": 8,
+        "generations": [
+          {"gen": 1, "parent_gen": null, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["1A", "1B", "1C", "1D"], "kept_keys": [], "cells": [{"key": "1A", "status": "ready"}, {"key": "1B", "status": "ready"}, {"key": "1C", "status": "ready"}, {"key": "1D", "status": "ready"}]},
+          {"gen": 2, "parent_gen": 1, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["2A", "2B", "2C", "2D"], "kept_keys": [], "cells": [{"key": "2A", "status": "ready"}, {"key": "2B", "status": "ready"}, {"key": "2C", "status": "ready"}, {"key": "2D", "status": "ready"}]},
+          {"gen": 3, "parent_gen": 2, "count": 4, "ready_count": 4, "own_ready_count": 4, "slots": ["3A", "3B", "3C", "3D"], "kept_keys": [], "cells": [{"key": "3A", "status": "ready"}, {"key": "3B", "status": "ready"}, {"key": "3C", "status": "ready"}, {"key": "3D", "status": "ready"}]}
+        ]
+      },
+      "payload": {"message": "make crisp 4K hero with 3D glass icons", "gen": 3, "count": 4},
+      "expected": {
+        "mode": "regenerate_all",
+        "target_gen": 3,
+        "parent_gen": 2,
+        "keep": [],
+        "targets": ["3A", "3B", "3C", "3D"]
+      }
+    }
+  ]
+}
