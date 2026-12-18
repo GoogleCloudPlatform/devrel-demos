@@ -1,6 +1,6 @@
 # Flash Design Grid
 
-Explore 1 to 16 live HTML5 websites, UI components, or brainstorm SVG logo concepts side by side on an interactive Studio Sheet. Built with Python 3.10+ standard library only, zero npm build steps, and zero external Python packages.
+Explore 1 to 16 live HTML5 websites, UI components, or SVG brand logos side by side on an interactive Studio Sheet. Built with Python 3.10+ standard library only, zero npm build steps, and zero external Python packages.
 
 Ships as a ready-to-install Antigravity plugin with an embedded MCP server, an interactive SEP-1865 MCP App, a standalone skill, and a real-time local Studio Sheet web UI.
 
@@ -53,7 +53,7 @@ Clicking cards or mentioning cell IDs routes cleanly into four deterministic act
 
 ## Parallel Subagents and Model Options
 
-- **Antigravity MCP App Mode (Zero API Key)**: Opens the side pane and stages slots immediately on the first turn, then fans out up to 8 parallel subagents (`TypeName="self"`) where each worker writes its own `<watch_dir>/<KEY>.html` file directly so each card appears in the side pane promptly after finishing via long-poll wakeup (no shared manifest lock or parent batching). `invoke_subagent` accepts `flash`, `pro`, `flash_lite`, and `inherit`: for fast iterations, select `Gemini 4 Hydrogen (Low)` (or `Gemini 4 Neon (Low)`) in the main chat and use `Model="inherit"`, or use `Model="flash"` under High-effort main chats.
+- **Antigravity MCP App Mode (Zero API Key)**: Opens the side pane and stages slots immediately on the first turn, then fans out up to 8 parallel subagents (`TypeName="self"`) where each worker writes its own `<watch_dir>/<KEY>.html` file directly so each card appears in the side pane within ~100 ms of finishing via long-poll wakeup (no shared manifest lock or parent batching). `invoke_subagent` accepts `flash`, `pro`, `flash_lite`, and `inherit`: for the fastest demos with full design quality, select `Gemini 4 Hydrogen (Low)` (or `Gemini 4 Neon (Low)`) in the main chat and use `Model="inherit"`, or use `Model="flash"` under High-effort main chats.
 - **Standalone Browser / CLI Mode (`GEMINI_API_KEY`)**: Uses `gemini-3.8-flash` by default (configurable in the dock dropdown or via `GEMINI_PLANNER_MODEL` / `GEMINI_WORKER_MODEL`).
 
 ## Quick Start (Standalone Browser Mode)

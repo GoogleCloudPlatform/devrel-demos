@@ -1,8 +1,8 @@
 ---
 name: flash-design-grid
 description: >-
-  Explore 1 to 16 distinct live HTML5 websites, UI components, or brainstorm SVG
-  logo concepts side by side on an interactive Studio Sheet. Use whenever the user asks
+  Generate 1 to 16 distinct live HTML5 websites, UI components, or SVG brand
+  logos side by side on an interactive Studio Sheet. Use whenever the user asks
   to design a website, landing page, UI, or logo, explore multiple visual
   directions, compare variations in a grid, keep selected cards and regenerate
   the rest, or edit specific cells. When flash-design-grid_studio MCP tools are
@@ -48,7 +48,7 @@ When `flash-design-grid_studio` MCP tools are available, start with zero setup d
 - **Default under High-effort parents (`Model="flash"`):** Fast Flash-tier parallel builders.
 - **`"use pro"`:** `Model="pro"`.
 - **`"use flash_lite"` / `"lite"`:** `Model="flash_lite"`.
-- **Specific main-chat model (for example `Gemini 4 Neon` or `Gemini 4 Hydrogen`):** Switch the main chat to that model and pass `Model="inherit"`.
+- **Specific main-chat model (Gemini 4 Neon, Claude Opus, Claude Sonnet):** Switch the main chat to that model and pass `Model="inherit"`.
 
 ### Keep and Regenerate (Non-Destructive Next Generation)
 

@@ -1057,7 +1057,7 @@ def render_mcp_app_html() -> str:
   const CELL_KEY_RE = /^([1-9]\d?)([A-P])$/;
   const BARE_UNIT_AFTER_RE = /^\s*(?:hz|khz|mhz|ghz|bps|kbps|mbps|gbps|px|pt|em|rem|ms|fps|gb|mb|tb|kb|network|fiber|ethernet|wifi|wi-fi|lte|cellular|ram|ssd|nvme|storage|resolution|display|monitor|screen|video|uhd|hdr|oled|model|render|rendering|effect|graphics|scene|animation|depth|glass|icons?|buttons?|badges?|art|illustration|shapes?|objects?|amp|amps|volt|volts|watt|watts|ohm|grams?|oz|ml|mm|cm|km|mi|ft|in|lb|lbs|kg)\b/i;
   const BARE_UNIT_BEFORE_RE = /(?:\d\s*[/xX\u00d7\-+~]|[/\u00d7~])\s*$/;
-  const KEEP_RE = /\b(?:keep|keeps|keeping|kept|more\s+like|like\s+(?:it|them|this|these)|versions?\s+of|variations?\s+(?:of|on|based\s+on)|combination\s+of|combine\s+(?:these|them|this)|blend\s+(?:these|them)|merge\s+(?:these|them)|preserve|preserving|lock|locking|retain|retaining|regenerate\s+(?:the\s+)?(?:rest|others|remaining)|replace\s+(?:the\s+)?(?:rest|others|remaining)|redo\s+(?:the\s+)?(?:rest|others|remaining)|inspired\s+by|similar\s+to|favorites?|favourites?|keepers?)\b/i;
+  const KEEP_RE = /\b(?:keep|keeps|keeping|kept|more\s+like|like\s+(?:it|them|this|these)|preserve|preserving|lock|locking|retain|retaining|regenerate\s+(?:the\s+)?(?:rest|others|remaining)|replace\s+(?:the\s+)?(?:rest|others|remaining)|redo\s+(?:the\s+)?(?:rest|others|remaining)|inspired\s+by|similar\s+to|favorites?|favourites?|keepers?)\b/i;
   const NEXT_GEN_RE = /\b(?:new\s+generation|next\s+gen(?:eration)?|new\s+branch)\b/i;
   const FROM_GEN_VERB_RE = /\b(?:branch(?:ing)?|fork(?:ing)?|start(?:ing)?|go\s+back|back\s+to|return\s+to|continue)\s+(?:from\s+|off\s+|on\s+|to\s+)?gen(?:eration)?\s*#?([1-9]\d?)\b/i;
   const FROM_GEN_LEAD_RE = /^\s*(?:from|off|based\s+on)\s+gen(?:eration)?\s*#?([1-9]\d?)\b/i;
@@ -1803,19 +1803,12 @@ def render_mcp_app_html() -> str:
       cls = "hint-blocked";
       copy = plan.notice || ("Generation limit (" + MAX_GEN + ") reached. Reset the grid to continue.");
     } else if (plan.mode === "revise") {
-      const strippedTags = raw.replace(/@?[1-9]\d?[A-Pa-p]\b/g, "").replace(/[,;:\s]+/g, "");
-      if (!strippedTags) {
-        intent = "selected";
-        cls = "";
-        copy = "Selected " + plan.targets.join(", ") + " - add an edit or keep/variation prompt.";
-      } else {
-        intent = "revise";
-        cls = "hint-revise";
-        const k0 = plan.targets[0] || "";
-        const shared = k0 ? getSharedGensForCard(tree.generations, k0).filter((n) => n !== cur.gen) : [];
-        const suffix = shared.length ? (" (also shown in Gen " + shared.join(", ") + ")") : "";
-        copy = "Revising " + plan.targets.join(", ") + " in place" + suffix;
-      }
+      intent = "revise";
+      cls = "hint-revise";
+      const k0 = plan.targets[0] || "";
+      const shared = k0 ? getSharedGensForCard(tree.generations, k0).filter((n) => n !== cur.gen) : [];
+      const suffix = shared.length ? (" (also shown in Gen " + shared.join(", ") + ")") : "";
+      copy = "Revising " + plan.targets.join(", ") + " in place" + suffix;
     } else if (plan.mode === "keep_and_regenerate") {
       const fromMatched = extractFromGen(raw) !== null;
       const isBranch = fromMatched || (plan.parent_gen !== null && plan.parent_gen < maxGen) || isOlderOrParent;
