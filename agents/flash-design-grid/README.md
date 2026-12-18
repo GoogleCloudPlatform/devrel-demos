@@ -47,7 +47,7 @@ Clicking cards or mentioning cell IDs routes cleanly into four deterministic act
 - **Initial prompt on an empty grid**: Spins and generates all visible slots (`1A..1P`).
 - **Keep favorite cards (`keep 1A and 1B`, `@1A @1B Keep these and give me more like them`, `keep 1A and 2D`)**: Non-destructively spawns the next generation (`Gen 2`, `Gen 3`, ...) while leaving earlier generations 100% untouched on disk and in their tabs. Carried-over cards stay mounted in their original slot letters (`1A`, `1B`) with quiet slate `Kept` badges and zero spinner flicker (switching to a green `Tagged` badge when selected for the next prompt), while unlocked slots spin and write brand-new keys (`2C`, `2D`, or `3B`, `3C`).
 - **Targeted cell edit (`@2C make the primary button emerald`, `make 1B dark mode`)**: Revises only the mentioned cell in place (`rev 2` badge) without spawning a new generation.
-- **Untagged follow-up (`Make all four feel warmer with bolder editorial type`)**: Regenerates all slots in place with the updated direction, or branches to `Gen 2` when you mention `gen 2` or `new generation`.
+- **Untagged follow-up (`Make all four feel warmer with bolder editorial type`)**: Regenerates unlocked slots in place on the newest childless tab while preserving kept cards, branches automatically to a new generation on older or parent tabs, and branches explicitly when you mention `next gen`, `new generation`, or `new branch`.
 
 ## Parallel Subagents and Model Options
 
