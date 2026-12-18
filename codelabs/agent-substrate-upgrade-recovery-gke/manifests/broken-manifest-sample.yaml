@@ -1,0 +1,49 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Deliberately misconfigured sample used in Step 1 to demonstrate how
+# agent-substrate-kit's ate_validate.sh catches common Agent Substrate traps:
+#   1. Mixed-CPU e2 machine-family nodeSelector (breaks MEMORY snapshot restore)
+#   2. Mutable :latest image tag in ActorTemplate
+#   3. Deprecated `readyz` field instead of `wakeupProbe`
+#   4. Inline plaintext API key inside container env (persisted into snapshots)
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: broken-pool
+  namespace: triage-lab
+spec:
+  replicas: 1
+  sandboxClasses:
+  - name: gvisor
+  template:
+    nodeSelector:
+      cloud.google.com/machine-family: e2
+---
+metadata:
+  atespace: triage-lab
+  name: broken-triage-bot
+containers:
+- name: agent
+  image: us-docker.pkg.dev/demo-project/substrate-agents/triage-bot:latest
+  env:
+  - name: GEMINI_API_KEY
+    value: "hardcoded-dev-api-key-not-for-snapshots"
+  readyz:
+    httpGet:
+      path: /readyz
+      port: 80
+volumes:
+- name: workspace
+  durableDir: {}

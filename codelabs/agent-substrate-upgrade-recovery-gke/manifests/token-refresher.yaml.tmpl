@@ -1,0 +1,115 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-secrets
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gemini-token-refresher
+  namespace: agent-secrets
+  annotations:
+    iam.gke.io/gcp-service-account: agent-gemini-sa@${PROJECT_ID}.iam.gserviceaccount.com
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: secret-writer
+  namespace: agent-secrets
+rules:
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get", "create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: secret-writer-binding
+  namespace: agent-secrets
+subjects:
+- kind: ServiceAccount
+  name: gemini-token-refresher
+  namespace: agent-secrets
+roleRef:
+  kind: Role
+  name: secret-writer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gemini-token-refresher
+  namespace: agent-secrets
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gemini-token-refresher
+  template:
+    metadata:
+      labels:
+        app: gemini-token-refresher
+    spec:
+      serviceAccountName: gemini-token-refresher
+      containers:
+      - name: refresher
+        image: python:3.12-slim
+        command:
+        - python3
+        - -c
+        - |
+          import base64, json, ssl, time, urllib.error, urllib.request
+          SA_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
+          K8S_URL = "https://kubernetes.default.svc/api/v1/namespaces/agent-secrets/secrets"
+          SSL_CTX = ssl.create_default_context(cafile=f"{SA_DIR}/ca.crt")
+          while True:
+            req = urllib.request.Request(
+                "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+                headers={"Metadata-Flavor": "Google"},
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+              access_token = json.loads(resp.read())["access_token"]
+            with open(f"{SA_DIR}/token", encoding="utf-8") as handle:
+              k8s_token = handle.read().strip()
+            body = json.dumps({
+                "apiVersion": "v1",
+                "kind": "Secret",
+                "metadata": {"name": "vertex-creds", "namespace": "agent-secrets"},
+                "type": "Opaque",
+                "data": {"token": base64.b64encode(access_token.encode()).decode()},
+            }).encode("utf-8")
+            headers = {
+                "Authorization": f"Bearer {k8s_token}",
+                "Content-Type": "application/json",
+            }
+            try:
+              urllib.request.urlopen(
+                  urllib.request.Request(f"{K8S_URL}/vertex-creds", data=body, headers=headers, method="PUT"),
+                  context=SSL_CTX,
+                  timeout=10,
+              )
+            except urllib.error.HTTPError as err:
+              if err.code == 404:
+                urllib.request.urlopen(
+                    urllib.request.Request(K8S_URL, data=body, headers=headers, method="POST"),
+                    context=SSL_CTX,
+                    timeout=10,
+                )
+              else:
+                raise
+            print("Refreshed agent-secrets/vertex-creds", flush=True)
+            time.sleep(2400)
