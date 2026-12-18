@@ -2488,33 +2488,14 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="Optional thinking effort override for the Flash builder stage",
     )
-    parser.add_argument("--keep", default=None, help="Kept cell key(s) to preserve untouched while regenerating the rest (e.g. 1A,2B)")
-    parser.add_argument("--revise", default=None, help="Cell key(s) to revise in place (e.g. 1B or 1C,1F)")
+    parser.add_argument("--keep", default="", help="Kept cell key(s) to preserve untouched while regenerating the rest (e.g. 1A,2B)")
+    parser.add_argument("--revise", default="", help="Cell key(s) to revise in place (e.g. 1B or 1C,1F)")
     parser.add_argument("--instruction", default="", help="Instruction for --keep or --revise")
     parser.add_argument("--next-gen", action="store_true", help="Write revision to next generation (e.g. 1B -> 2B)")
     parser.add_argument("--conversation-id", default="", help="Optional thread identifier")
     parser.add_argument("--export-snapshot", default="", help="Export self-contained standalone HTML snapshot")
     parser.add_argument("--live-url", default="", help="Live Studio Sheet URL for exported snapshot link")
     args = parser.parse_args(argv)
-
-    def _parse_cli_cell_keys(raw: str, flag: str) -> list[str]:
-        tokens = [k.strip() for k in raw.split(",") if k.strip()]
-        if not tokens:
-            parser.error(f"{flag} requires at least one valid cell key (for example 1A or 1A,2B)")
-        keys: list[str] = []
-        invalid: list[str] = []
-        for tok in tokens:
-            parsed = grid_server.parse_cell_key(tok)
-            if parsed is None:
-                invalid.append(tok)
-            else:
-                keys.append(f"{parsed[0]}{parsed[1]}")
-        if invalid:
-            parser.error(f"Invalid cell key for {flag}: {', '.join(invalid)} (expected 1A..99P)")
-        return keys
-
-    keep_keys = _parse_cli_cell_keys(args.keep, "--keep") if args.keep is not None else []
-    rev_keys = _parse_cli_cell_keys(args.revise, "--revise") if args.revise is not None else []
 
     root_dir = pathlib.Path(args.dir).resolve()
     ws_root = (
@@ -2529,7 +2510,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = grid_server.resolve_active_project_dir(root_dir)
     snap_path = pathlib.Path(args.export_snapshot) if args.export_snapshot else None
 
-    if args.keep is not None:
+    if args.keep:
         keep_manifest = grid_server._read_manifest(out_dir)
         manifest_art = str(keep_manifest.get("artifact_type") or "").strip().lower()
         if args.type is not None:
@@ -2538,6 +2519,7 @@ def main(argv: list[str] | None = None) -> int:
             eff_type = manifest_art
         else:
             eff_type = grid_server._infer_project_artifact_type(out_dir, keep_manifest)
+        keep_keys = [k.strip().lstrip("@").upper() for k in args.keep.split(",") if k.strip()]
         state = grid_server.scan_workspace_state(out_dir, default_count=args.count)
         plan = grid_server.resolve_reply_plan(
             {
@@ -2572,9 +2554,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(keep_res, indent=2), flush=True)
         return 0
 
-    if args.revise is not None:
+    if args.revise:
         if not args.instruction:
             parser.error("--instruction is required when using --revise")
+        rev_keys = [k.strip() for k in args.revise.split(",") if k.strip()]
         if len(rev_keys) > 1:
             batch_res = revise_cells_batch(
                 out_dir=out_dir,

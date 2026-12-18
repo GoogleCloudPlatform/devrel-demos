@@ -113,7 +113,7 @@ KEEP_INTENT_RE = re.compile(
     r"keep|keeps|keeping|kept|"
     r"more\s+like|"
     r"like\s+(?:it|them|this|these)|"
-    r"versions?\s+of\s+(?:this|these|it|them|@?[1-9]\d?[a-p]\b)|"
+    r"versions?\s+of|"
     r"variations?\s+(?:of|on|based\s+on)|"
     r"combination\s+of|combine\s+(?:these|them|this)|"
     r"blend\s+(?:these|them)|merge\s+(?:these|them)|"
@@ -325,8 +325,6 @@ SUPPORTED_DOCK_MODELS: tuple[str, ...] = tuple(m["label"] for m in DOCK_MODEL_CA
 DEFAULT_DOCK_MODEL = "Gemini 3.8 Flash"
 DEFAULT_MODEL_ID = "gemini-3.8-flash"
 MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
-MAX_POST_BODY_BYTES = 16 * MAX_ATTACHMENT_BYTES + 16 * 1024 * 1024
-_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def resolve_dock_model_id(model_label_or_id: str) -> str:
@@ -2600,141 +2598,9 @@ class _QuietThreadingHTTPServer(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
 
-def _parse_host_header(raw: str) -> tuple[str, int | None] | None:
-    """Parse an HTTP Host header into (lowercase_hostname, port) or return None."""
-    val = str(raw or "").strip()
-    if not val or val.endswith(":"):
-        return None
-    if any(ch.isspace() or ch in "/\\?#@," for ch in val):
-        return None
-    try:
-        parsed = urllib.parse.urlsplit(f"//{val}")
-        hostname = parsed.hostname
-        port = parsed.port
-    except ValueError:
-        return None
-    if not hostname or parsed.username is not None or parsed.password is not None:
-        return None
-    if parsed.path or parsed.query or parsed.fragment:
-        return None
-    if ":" in hostname and not val.startswith("["):
-        return None
-    if port is not None and port < 1:
-        return None
-    return hostname.lower(), port
-
-
-def _parse_public_host(raw: str) -> tuple[str, str, int | None] | None:
-    """Extract optional scheme, lowercase hostname, and optional port from --public-host."""
-    val = str(raw or "").strip()
-    if not val:
-        return None
-    has_scheme = "://" in val
-    try:
-        parsed = urllib.parse.urlsplit(val if has_scheme else f"//{val}")
-        hostname = parsed.hostname
-        port = parsed.port
-    except ValueError:
-        return None
-    if not hostname:
-        return None
-    scheme = parsed.scheme.lower() if has_scheme else ""
-    if scheme and scheme not in ("http", "https"):
-        return None
-    if port is not None and port < 1:
-        return None
-    return scheme, hostname.lower(), port
-
-
-def _validate_request_host_and_origin(
-    headers: Any,
-    *,
-    server_port: int,
-    public_host: str = "",
-) -> str | None:
-    """Validate Host and optional Origin headers against loopback and configured public_host."""
-    pub = _parse_public_host(public_host)
-    pub_scheme, pub_host, pub_port = pub if pub is not None else ("", "", None)
-    allowed_hosts = set(_LOOPBACK_HOSTS)
-    if pub_host:
-        allowed_hosts.add(pub_host)
-
-    host_values = headers.get_all("Host") if hasattr(headers, "get_all") else None
-    if not host_values or len(host_values) != 1:
-        return "Invalid or missing Host header"
-    parsed_host = _parse_host_header(host_values[0])
-    if parsed_host is None or parsed_host[0] not in allowed_hosts:
-        return "Forbidden Host header"
-
-    origin_values = headers.get_all("Origin") if hasattr(headers, "get_all") else None
-    if origin_values is None:
-        return None
-    if len(origin_values) != 1:
-        return "Forbidden Origin header"
-    raw_origin = str(origin_values[0] or "").strip()
-    if not raw_origin or raw_origin.lower() == "null":
-        return "Forbidden Origin header"
-    if any(ch.isspace() or ch in "?#\\" for ch in raw_origin):
-        return "Forbidden Origin header"
-    try:
-        parsed_origin = urllib.parse.urlsplit(raw_origin)
-        origin_host = parsed_origin.hostname
-        origin_port = parsed_origin.port
-    except ValueError:
-        return "Forbidden Origin header"
-    origin_scheme = parsed_origin.scheme.lower()
-    if (
-        origin_scheme not in ("http", "https")
-        or not origin_host
-        or parsed_origin.username is not None
-        or parsed_origin.password is not None
-        or parsed_origin.path
-        or parsed_origin.query
-        or parsed_origin.fragment
-        or parsed_origin.netloc.endswith(":")
-    ):
-        return "Forbidden Origin header"
-    if origin_port is not None and origin_port < 1:
-        return "Forbidden Origin header"
-    origin_host = origin_host.lower()
-    effective_port = origin_port if origin_port is not None else (443 if origin_scheme == "https" else 80)
-
-    if origin_host in _LOOPBACK_HOSTS:
-        if origin_scheme == "http" and effective_port == server_port:
-            return None
-        if pub_host == origin_host and pub_port is not None and effective_port == pub_port:
-            if not pub_scheme or origin_scheme == pub_scheme:
-                return None
-        return "Forbidden Origin header"
-
-    if pub_host and origin_host == pub_host:
-        if pub_scheme and origin_scheme != pub_scheme:
-            return "Forbidden Origin header"
-        if pub_port is not None:
-            if effective_port == pub_port:
-                return None
-        elif origin_port is None or origin_port == server_port:
-            return None
-    return "Forbidden Origin header"
-
-
-def _make_cell_port_handler(watch_dir: pathlib.Path, cell_key: str, public_host: str = ""):
+def _make_cell_port_handler(watch_dir: pathlib.Path, cell_key: str):
     class CellPortHandler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            err = _validate_request_host_and_origin(
-                self.headers,
-                server_port=int(self.server.server_address[1]),
-                public_host=public_host,
-            )
-            if err is not None:
-                body = json.dumps({"ok": False, "error": err}).encode("utf-8")
-                self.send_response(403)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                self.wfile.write(body)
-                return
             parsed = urllib.parse.urlsplit(self.path)
             status, ctype, body = render_cell_response(watch_dir, cell_key, parsed.path)
             self.send_response(status)
@@ -4752,7 +4618,7 @@ class StudioSheetServer:
             key = f"1{ALL_LETTERS[idx]}"
             bound = choose_available_port(next_port, host=self.host, max_scan=128)
             next_port = bound + 1
-            handler_cls = _make_cell_port_handler(self.watch_dir, key, public_host=self.public_host)
+            handler_cls = _make_cell_port_handler(self.watch_dir, key)
             csrv = _QuietThreadingHTTPServer((self.host, bound), handler_cls)
             self.cell_ports[key] = int(csrv.server_address[1])
             self._cell_servers.append(csrv)
@@ -4769,6 +4635,7 @@ class StudioSheetServer:
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("Access-Control-Allow-Origin", "*")
                 self.end_headers()
                 if not head_only:
                     self.wfile.write(data)
@@ -4777,35 +4644,20 @@ class StudioSheetServer:
                 raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
                 self._send_bytes(status, "application/json; charset=utf-8", raw, head_only=head_only)
 
-            def _check_request_allowed(self, *, head_only: bool = False) -> bool:
-                err = _validate_request_host_and_origin(
-                    self.headers,
-                    server_port=outer.port,
-                    public_host=outer.public_host,
-                )
-                if err is not None:
-                    self._send_json(403, {"ok": False, "error": err}, head_only=head_only)
-                    return False
-                return True
-
             def do_HEAD(self) -> None:
                 self._handle_get(head_only=True)
 
             def do_OPTIONS(self) -> None:
-                if not self._check_request_allowed():
-                    return
                 self.send_response(204)
-                self.send_header("Allow", "GET, HEAD, POST, OPTIONS")
-                self.send_header("Content-Length", "0")
-                self.send_header("Cache-Control", "no-store")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type")
                 self.end_headers()
 
             def do_GET(self) -> None:
                 self._handle_get(head_only=False)
 
             def _handle_get(self, head_only: bool = False) -> None:
-                if not self._check_request_allowed(head_only=head_only):
-                    return
                 parsed = urllib.parse.urlsplit(self.path)
                 route = parsed.path
 
@@ -4855,6 +4707,7 @@ class StudioSheetServer:
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                     self.send_header("Cache-Control", "no-cache")
                     self.send_header("Connection", "keep-alive")
+                    self.send_header("Access-Control-Allow-Origin", "*")
                     self.end_headers()
 
                     client_q: queue.Queue[tuple[str, str]] = queue.Queue(maxsize=32)
@@ -4962,35 +4815,11 @@ class StudioSheetServer:
                 self._send_json(200, {"ok": True, "project_id": state["project_id"], "state": state})
 
             def do_POST(self) -> None:
-                if not self._check_request_allowed():
-                    return
                 parsed = urllib.parse.urlsplit(self.path)
                 if parsed.path not in ("/api/reply", "/api/worker_event", "/api/projects", "/api/projects/switch"):
                     self._send_json(404, {"ok": False, "error": "Unknown endpoint"})
                     return
-                content_type = str(self.headers.get("Content-Type") or "")
-                if content_type.split(";", 1)[0].strip().lower() != "application/json":
-                    self._send_json(415, {"ok": False, "error": "Content-Type must be application/json"})
-                    return
-                raw_lengths = self.headers.get_all("Content-Length") or []
-                if len(raw_lengths) > 1:
-                    self._send_json(400, {"ok": False, "error": "Invalid Content-Length"})
-                    return
-                if not raw_lengths:
-                    length = 0
-                else:
-                    raw_length = raw_lengths[0].strip()
-                    if not raw_length or not raw_length.isascii() or not raw_length.isdigit():
-                        self._send_json(400, {"ok": False, "error": "Invalid Content-Length"})
-                        return
-                    try:
-                        length = int(raw_length)
-                    except ValueError:
-                        self._send_json(400, {"ok": False, "error": "Invalid Content-Length"})
-                        return
-                if length > MAX_POST_BODY_BYTES:
-                    self._send_json(413, {"ok": False, "error": "Request body too large"})
-                    return
+                length = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else "{}"
                 try:
                     payload = json.loads(raw)
