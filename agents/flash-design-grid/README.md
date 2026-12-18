@@ -4,6 +4,8 @@ Explore 1 to 16 live HTML5 websites, UI components, or brainstorm SVG logo conce
 
 Ships as a ready-to-install Antigravity plugin with an embedded MCP server, an interactive SEP-1865 MCP App, a standalone skill, and a real-time local Studio Sheet web UI.
 
+![Flash Design Grid Gen 2 preview](assets/screenshot.png)
+
 ## One-Command Install
 
 ### Antigravity Plugin (Recommended)
