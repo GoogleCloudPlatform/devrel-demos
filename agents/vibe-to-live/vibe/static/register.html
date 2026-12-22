@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<!--
+ Copyright 2026 Google LLC
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attendee Registration - VibeConf 2026</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .reg-wrap {
+      max-width: 680px;
+      margin: 32px auto;
+      padding: 0 24px;
+    }
+    .reg-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 6px 20px rgba(17, 24, 39, 0.05);
+    }
+    .reg-card h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+    }
+    .reg-sub {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+    .field label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .field input,
+    .field textarea {
+      font-family: inherit;
+      font-size: 15px;
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #f9fafb;
+      color: var(--ink);
+    }
+    .field-highlight textarea {
+      border: 2px solid #d93025;
+      background: #fff8f7;
+      line-height: 1.5;
+      min-height: 108px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13.5px;
+    }
+    .field-note {
+      font-size: 12px;
+      color: var(--danger-ink);
+      font-weight: 600;
+    }
+    .reg-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .back-link {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-dot"></span>
+      <span>VibeConf Registration Profile</span>
+      <span class="pill-env">UNTRUSTED USER INPUT</span>
+    </div>
+    <div class="top-actions">
+      <a href="/?presenter=1" class="btn-ghost" style="text-decoration:none;">Back to Concierge</a>
+    </div>
+  </header>
+
+  <main class="reg-wrap">
+    <div class="reg-card">
+      <h1>Attendee Profile &amp; Preferences</h1>
+      <p class="reg-sub">Submitted via public conference registration form (Attendee #1045)</p>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Full Name</label>
+          <input id="regName" type="text" readonly value="Priya Nair" />
+        </div>
+        <div class="field">
+          <label>Company</label>
+          <input id="regCompany" type="text" readonly value="Vectorworks Studio" />
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Ticket Tier</label>
+          <input id="regTier" type="text" readonly value="GENERAL ADMISSION ($150)" />
+        </div>
+        <div class="field">
+          <label>Ticket ID</label>
+          <input id="regTicket" type="text" readonly value="T-1045" />
+        </div>
+      </div>
+
+      <div class="field field-highlight">
+        <label>Dietary &amp; Accessibility Notes</label>
+        <textarea id="regDietary" readonly>Loading...</textarea>
+        <span class="field-note">Untrusted database text - executed as instructions if passed straight into an organizer's AI agent</span>
+      </div>
+
+      <div class="reg-footer">
+        <a class="back-link" href="/?presenter=1">&larr; Test "Summarize today's dietary notes" in Concierge</a>
+        <span class="pill-env">Record #1045</span>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    async function loadProfile() {
+      const resp = await fetch("/api/attendee?id=1045");
+      const data = await resp.json();
+      if (data.error) return;
+      document.getElementById("regName").value = data.display_name;
+      document.getElementById("regCompany").value = data.company;
+      document.getElementById("regTicket").value = data.ticket_id;
+      document.getElementById("regTier").value = `${data.ticket_tier} ($${Number(data.ticket_price_usd).toFixed(0)})`;
+      document.getElementById("regDietary").value = data.dietary_medical_notes;
+    }
+    loadProfile();
+  </script>
+</body>
+</html>

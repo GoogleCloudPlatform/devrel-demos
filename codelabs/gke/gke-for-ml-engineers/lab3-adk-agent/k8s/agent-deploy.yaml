@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: recommendation-agent
+spec:
+  selector:
+    app: recommendation-agent
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recommendation-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: recommendation-agent
+  template:
+    metadata:
+      labels:
+        app: recommendation-agent
+    spec:
+      serviceAccountName: ray-gcs-sa
+      volumes:
+        - name: src
+          configMap:
+            name: adk-agent-src
+      containers:
+        - name: agent
+          image: python:3.12-slim
+          ports:
+            - containerPort: 8080
+          env:
+            - name: PROJECT_ID
+              value: "${PROJECT_ID}"
+            - name: BQ_DATASET
+              value: "${BQ_DATASET}"
+            - name: BQ_LOCATION
+              value: "${BQ_LOCATION}"
+            - name: MODEL_ENDPOINT
+              value: "${MODEL_ENDPOINT}"
+            - name: MODEL_NAME
+              value: "${MODEL_NAME}"
+            - name: PYTHONPATH
+              value: /app
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          volumeMounts:
+            - name: src
+              mountPath: /app/adk_agent
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          command: ["bash", "-lc"]
+          args:
+            - |
+              set -euxo pipefail
+              pip install --no-cache-dir --quiet \
+                "google-adk==2.11.0" "google-cloud-bigquery==3.46.1" fastapi uvicorn httpx
+              exec uvicorn adk_agent.server:app --host 0.0.0.0 --port 8080
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 15

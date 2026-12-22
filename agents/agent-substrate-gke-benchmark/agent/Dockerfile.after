@@ -1,0 +1,27 @@
+# AFTER: Hardened Agent Substrate v1.0 container for the ADK agent
+# - Non-root USER 1000:1000 (ActorTemplate.securityContext has no runAsUser)
+# - Unprivileged port 8080 (allows capabilities.drop: ["ALL"] with zero caps)
+# - Runs SubstrateUvicornServer (non-exiting SIGTERM handler for Worker drains)
+FROM python:3.13-slim
+
+RUN groupadd --gid 1000 agent && \
+    useradd --uid 1000 --gid 1000 --create-home --shell /bin/sh agent && \
+    mkdir -p /app /workspace && \
+    chown -R 1000:1000 /app /workspace
+
+WORKDIR /app
+COPY pyproject.toml ./
+COPY workspace_agent ./workspace_agent
+
+RUN pip install --no-cache-dir . && \
+    chown -R 1000:1000 /app
+
+USER 1000:1000
+
+ENV PORT=8080
+ENV WORKSPACE_DIR=/workspace
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+EXPOSE 8080
+
+CMD ["python", "-m", "workspace_agent.server_after"]

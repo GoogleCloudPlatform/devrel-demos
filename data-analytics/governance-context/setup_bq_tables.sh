@@ -2,12 +2,12 @@
 # ==============================================================================
 # setup_bq_tables.sh
 # Sets up the BigQuery datasets, tables, and sample data for the
-# Governance-Aware GenAI Agent Codelab.
+# Governance-Aware AI Agent Codelab.
 # ==============================================================================
 set -e
 
 # --- Configuration ---
-export PROJECT_ID=$(gcloud config get-value project 2>/dev/null)
+export PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}"
 if [ -z "${PROJECT_ID}" ]; then
   echo "❌ Error: Google Cloud Project ID is not set. Run 'gcloud config set project [PROJECT_ID]' first."
   exit 1
@@ -66,11 +66,27 @@ else
   echo "  -> Table analyst_sandbox.tmp_data_dump_v2_final_real already exists."
 fi
 
-# --- 3. Populate Tables with Sample Data ---
+# --- 3. Populate Tables with Sample Data (Idempotent) ---
 echo "📥 Loading sample data into BigQuery tables..."
 
+insert_if_empty() {
+  local TABLE_REF="$1"
+  local INSERT_SQL="$2"
+  local ROW_COUNT
+
+  ROW_COUNT=$(bq query --location="${REGION}" --use_legacy_sql=false --format=csv --quiet \
+    "SELECT COUNT(1) FROM \`${TABLE_REF}\`" | tail -n 1 | tr -d '[:space:]')
+
+  if [ "${ROW_COUNT}" = "0" ]; then
+    echo "  -> Inserting sample rows into ${TABLE_REF}..."
+    bq query --location="${REGION}" --use_legacy_sql=false --quiet "${INSERT_SQL}"
+  else
+    echo "  -> Table ${TABLE_REF} already contains ${ROW_COUNT} rows; skipping insert."
+  fi
+}
+
 # finance_mart.fin_monthly_closing_internal
-bq query --use_legacy_sql=false "
+insert_if_empty "${PROJECT_ID}.finance_mart.fin_monthly_closing_internal" "
   INSERT INTO \`${PROJECT_ID}.finance_mart.fin_monthly_closing_internal\` (closing_date, revenue_amt, cost_amt, profit_amt, status)
   VALUES
     ('2024-01-31', 1500000.00, 900000.00, 600000.00, 'FINALIZED'),
@@ -79,14 +95,14 @@ bq query --use_legacy_sql=false "
 "
 
 # finance_mart.fin_quarterly_public_report
-bq query --use_legacy_sql=false "
+insert_if_empty "${PROJECT_ID}.finance_mart.fin_quarterly_public_report" "
   INSERT INTO \`${PROJECT_ID}.finance_mart.fin_quarterly_public_report\` (quarter_name, public_revenue, public_operating_income, disclosure_date)
   VALUES
     ('2024-Q1', 4550000.00, 1850000.00, '2024-04-15');
 "
 
 # marketing_prod.mkt_realtime_campaign_performance
-bq query --use_legacy_sql=false "
+insert_if_empty "${PROJECT_ID}.marketing_prod.mkt_realtime_campaign_performance" "
   INSERT INTO \`${PROJECT_ID}.marketing_prod.mkt_realtime_campaign_performance\` (event_time, campaign_id, estimated_revenue)
   VALUES
     (TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 10 MINUTE), 'CMP_SUMMER_EARLY', 120.50),
@@ -95,7 +111,7 @@ bq query --use_legacy_sql=false "
 "
 
 # analyst_sandbox.tmp_data_dump_v2_final_real
-bq query --use_legacy_sql=false "
+insert_if_empty "${PROJECT_ID}.analyst_sandbox.tmp_data_dump_v2_final_real" "
   INSERT INTO \`${PROJECT_ID}.analyst_sandbox.tmp_data_dump_v2_final_real\` (col1, val)
   VALUES
     ('2024-01 data maybe?', 1500000),

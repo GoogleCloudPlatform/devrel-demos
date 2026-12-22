@@ -1,0 +1,104 @@
+# Arm B (Agent Substrate): Always-On Gateway (pinned OFF bench-workers pool)
+# Set GENAI_UPSTREAM_BASE_URL=http://bench-router.bench-infra.svc.cluster.local:8080 for Tier 1,
+# or leave empty ("") for Tier 2 live Gemini platform (gemini-3.5-flash-lite via GKE WI ADC).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent-gateway
+  namespace: bench-substrate
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-gateway
+  namespace: bench-substrate
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-gateway
+  template:
+    metadata:
+      labels:
+        app: agent-gateway
+    spec:
+      serviceAccountName: agent-gateway
+      automountServiceAccountToken: false
+      containers:
+        - name: gateway
+          image: ${GATEWAY_IMAGE}
+          ports:
+            - containerPort: 8080
+          env:
+            - name: LISTEN_ADDR
+              value: ":8080"
+            - name: ATE_API_ADDR
+              value: "api.ate-system.svc:443"
+            - name: ROUTER_HTTPS_ADDR
+              value: "atenet-router.ate-system.svc:443"
+            - name: ROUTER_CONNECT_ADDR
+              value: "atenet-router.ate-system.svc:8444"
+            - name: ACTOR_PORT
+              value: "8080"
+            - name: ATESPACE
+              value: "bench-substrate"
+            - name: ACTOR_TEMPLATE
+              value: "bench-coder-v1"
+            - name: IDLE_AFTER
+              value: "${IDLE_AFTER}"
+            - name: ATE_CREDS_DIR
+              value: "/var/run/ate"
+            - name: GATEWAY_HOST
+              value: "agent-gateway.bench-substrate.svc.cluster.local"
+            - name: GENAI_PROJECT
+              value: "${PROJECT_ID}"
+            - name: GENAI_LOCATION
+              value: "${GENAI_LOCATION}"
+            - name: GENAI_UPSTREAM_BASE_URL
+              value: "${GENAI_UPSTREAM_BASE_URL}"
+          resources:
+            requests:
+              cpu: "1"
+              memory: "512Mi"
+            limits:
+              cpu: "2"
+              memory: "1Gi"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+          volumeMounts:
+            - name: ate-client-creds
+              mountPath: /var/run/ate
+              readOnly: true
+      volumes:
+        - name: ate-client-creds
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: api.ate-system.svc
+                  expirationSeconds: 3600
+                  path: ate-api-token
+              - clusterTrustBundle:
+                  signerName: servicedns.podcert.ate.dev/identity
+                  labelSelector:
+                    matchLabels:
+                      podcert.ate.dev/canarying: live
+                  path: trust-bundle.pem
+              - podCertificate:
+                  signerName: podidentity.podcert.ate.dev/identity
+                  keyType: ECDSAP256
+                  credentialBundlePath: credential-bundle.pem
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-gateway
+  namespace: bench-substrate
+spec:
+  selector:
+    app: agent-gateway
+  ports:
+    - port: 8080
+      targetPort: 8080

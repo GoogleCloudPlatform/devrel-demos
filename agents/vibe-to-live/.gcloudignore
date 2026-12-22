@@ -1,0 +1,15 @@
+.git/
+.gitignore
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+vibe/
+live/tests/
+live/evals/

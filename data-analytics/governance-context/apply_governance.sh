@@ -4,8 +4,13 @@ set -e # Exit immediately if a command exits with a non-zero status
 # ====================================================
 # Environment Configuration
 # ====================================================
-export PROJECT_ID=$(gcloud config get-value project)
-export REGION="us-central1"
+export PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}"
+if [ -z "${PROJECT_ID}" ]; then
+  echo "❌ Error: Google Cloud Project ID is not set. Run 'gcloud config set project [PROJECT_ID]' first."
+  exit 1
+fi
+
+export REGION="${REGION:-us-central1}"
 ENTRY_GROUP="@bigquery"
 
 # ====================================================
@@ -15,7 +20,7 @@ apply_governance() {
     local DATASET=$1
     local TABLE=$2
     local YAML_FILE=$3
-    # Dataplex Entry ID format
+    # Knowledge Catalog Entry ID format
     local ENTRY_ID="bigquery.googleapis.com/projects/${PROJECT_ID}/datasets/${DATASET}/tables/${TABLE}"
 
     echo "👉 Processing: ${DATASET}.${TABLE}..."
@@ -31,7 +36,7 @@ apply_governance() {
     echo "   -> ✅ Success!"
 }
 
-echo "🚀 [Start] Applying governance aspects via gcloud..."
+echo "🚀 [Start] Applying governance aspects via gcloud (Project: ${PROJECT_ID}, Region: ${REGION})..."
 
 # ====================================================
 # Execute application for each scenario

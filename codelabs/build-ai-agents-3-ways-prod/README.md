@@ -1,6 +1,6 @@
 # Building AI Agents 3 Ways for Production with Google Cloud
 
-Companion starter repository for the Google Cloud codelab **[Building AI Agents 3 Ways for Production with Google Cloud](https://codelabs.developers.google.com/building-ai-agents-3-ways)**.
+Companion starter repository for the Google Cloud codelab **[Building AI Agents 3 Ways for Production with Google Cloud](https://codelabs.developers.google.com/build-ai-agents-3-ways-prod)**.
 
 Move **Cymbal Shop** from prototype to production across three governed paths unified by **Agent Registry**:
 
@@ -17,8 +17,8 @@ cd "$HOME"
 git clone --depth 1 --filter=blob:none --sparse \
   https://github.com/GoogleCloudPlatform/devrel-demos.git devrel-demos
 cd devrel-demos
-git sparse-checkout set codelabs/building-ai-agents-3-ways
-cd codelabs/building-ai-agents-3-ways
+git sparse-checkout set codelabs/build-ai-agents-3-ways-prod
+cd codelabs/build-ai-agents-3-ways-prod
 ```
 
 ## Guided 1-Line Commands

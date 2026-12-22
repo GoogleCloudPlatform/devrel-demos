@@ -1,0 +1,6 @@
+google-adk==2.11.0
+google-cloud-bigquery==3.46.1
+pyarrow
+httpx
+fastapi
+uvicorn

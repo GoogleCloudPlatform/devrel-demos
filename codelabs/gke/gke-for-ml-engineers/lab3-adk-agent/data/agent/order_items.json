@@ -1,0 +1,1415 @@
+[
+  {
+    "item_id": "ITEM-000001",
+    "order_id": "ORD-10001",
+    "product_id": "PROD-00099",
+    "quantity": 2,
+    "price_paid": 6677.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000002",
+    "order_id": "ORD-10001",
+    "product_id": "PROD-00021",
+    "quantity": 1,
+    "price_paid": 5975.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000003",
+    "order_id": "ORD-10002",
+    "product_id": "PROD-00203",
+    "quantity": 1,
+    "price_paid": 8093.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000004",
+    "order_id": "ORD-10002",
+    "product_id": "PROD-00229",
+    "quantity": 1,
+    "price_paid": 865.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000005",
+    "order_id": "ORD-10003",
+    "product_id": "PROD-00255",
+    "quantity": 1,
+    "price_paid": 385.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000006",
+    "order_id": "ORD-10003",
+    "product_id": "PROD-00099",
+    "quantity": 2,
+    "price_paid": 6677.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000007",
+    "order_id": "ORD-10003",
+    "product_id": "PROD-00229",
+    "quantity": 1,
+    "price_paid": 865.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000008",
+    "order_id": "ORD-10004",
+    "product_id": "PROD-00151",
+    "quantity": 2,
+    "price_paid": 11604.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000009",
+    "order_id": "ORD-10004",
+    "product_id": "PROD-00099",
+    "quantity": 1,
+    "price_paid": 6677.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000010",
+    "order_id": "ORD-10004",
+    "product_id": "PROD-00229",
+    "quantity": 2,
+    "price_paid": 865.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000011",
+    "order_id": "ORD-10005",
+    "product_id": "PROD-00121",
+    "quantity": 1,
+    "price_paid": 382.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000012",
+    "order_id": "ORD-10005",
+    "product_id": "PROD-00017",
+    "quantity": 2,
+    "price_paid": 555.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000013",
+    "order_id": "ORD-10005",
+    "product_id": "PROD-00251",
+    "quantity": 1,
+    "price_paid": 499.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000014",
+    "order_id": "ORD-10006",
+    "product_id": "PROD-00077",
+    "quantity": 2,
+    "price_paid": 5295.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000015",
+    "order_id": "ORD-10007",
+    "product_id": "PROD-00129",
+    "quantity": 1,
+    "price_paid": 299.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000016",
+    "order_id": "ORD-10007",
+    "product_id": "PROD-00285",
+    "quantity": 1,
+    "price_paid": 299.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000017",
+    "order_id": "ORD-10008",
+    "product_id": "PROD-00219",
+    "quantity": 2,
+    "price_paid": 259.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000018",
+    "order_id": "ORD-10008",
+    "product_id": "PROD-00063",
+    "quantity": 1,
+    "price_paid": 463.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000019",
+    "order_id": "ORD-10008",
+    "product_id": "PROD-00277",
+    "quantity": 2,
+    "price_paid": 4958.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000020",
+    "order_id": "ORD-10009",
+    "product_id": "PROD-00094",
+    "quantity": 2,
+    "price_paid": 450.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000021",
+    "order_id": "ORD-10009",
+    "product_id": "PROD-00273",
+    "quantity": 1,
+    "price_paid": 652.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000022",
+    "order_id": "ORD-10009",
+    "product_id": "PROD-00247",
+    "quantity": 1,
+    "price_paid": 36575.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000023",
+    "order_id": "ORD-10010",
+    "product_id": "PROD-00143",
+    "quantity": 2,
+    "price_paid": 799.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000024",
+    "order_id": "ORD-10011",
+    "product_id": "PROD-00041",
+    "quantity": 1,
+    "price_paid": 499.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000025",
+    "order_id": "ORD-10012",
+    "product_id": "PROD-00275",
+    "quantity": 1,
+    "price_paid": 620.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000026",
+    "order_id": "ORD-10012",
+    "product_id": "PROD-00221",
+    "quantity": 2,
+    "price_paid": 399.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000027",
+    "order_id": "ORD-10012",
+    "product_id": "PROD-00145",
+    "quantity": 2,
+    "price_paid": 499.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000028",
+    "order_id": "ORD-10013",
+    "product_id": "PROD-00197",
+    "quantity": 1,
+    "price_paid": 249.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000029",
+    "order_id": "ORD-10013",
+    "product_id": "PROD-00065",
+    "quantity": 1,
+    "price_paid": 469.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000030",
+    "order_id": "ORD-10013",
+    "product_id": "PROD-00195",
+    "quantity": 1,
+    "price_paid": 225.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000031",
+    "order_id": "ORD-10014",
+    "product_id": "PROD-00046",
+    "quantity": 2,
+    "price_paid": 549.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000032",
+    "order_id": "ORD-10014",
+    "product_id": "PROD-00254",
+    "quantity": 2,
+    "price_paid": 549.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000033",
+    "order_id": "ORD-10015",
+    "product_id": "PROD-00072",
+    "quantity": 2,
+    "price_paid": 249.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000034",
+    "order_id": "ORD-10015",
+    "product_id": "PROD-00052",
+    "quantity": 2,
+    "price_paid": 299.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000035",
+    "order_id": "ORD-10015",
+    "product_id": "PROD-00176",
+    "quantity": 2,
+    "price_paid": 549.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000036",
+    "order_id": "ORD-10016",
+    "product_id": "PROD-00176",
+    "quantity": 1,
+    "price_paid": 549.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000037",
+    "order_id": "ORD-10016",
+    "product_id": "PROD-00098",
+    "quantity": 2,
+    "price_paid": 349.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000038",
+    "order_id": "ORD-10016",
+    "product_id": "PROD-00046",
+    "quantity": 1,
+    "price_paid": 549.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000039",
+    "order_id": "ORD-10017",
+    "product_id": "PROD-00128",
+    "quantity": 2,
+    "price_paid": 230.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000040",
+    "order_id": "ORD-10018",
+    "product_id": "PROD-00128",
+    "quantity": 2,
+    "price_paid": 230.0,
+    "customer_rating": 2,
+    "customer_review": "Disappointing. Did not match the description closely."
+  },
+  {
+    "item_id": "ITEM-000041",
+    "order_id": "ORD-10019",
+    "product_id": "PROD-00206",
+    "quantity": 2,
+    "price_paid": 299.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000042",
+    "order_id": "ORD-10020",
+    "product_id": "PROD-00024",
+    "quantity": 2,
+    "price_paid": 200.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000043",
+    "order_id": "ORD-10021",
+    "product_id": "PROD-00232",
+    "quantity": 1,
+    "price_paid": 650.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000044",
+    "order_id": "ORD-10021",
+    "product_id": "PROD-00206",
+    "quantity": 2,
+    "price_paid": 299.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000045",
+    "order_id": "ORD-10022",
+    "product_id": "PROD-00273",
+    "quantity": 1,
+    "price_paid": 652.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000046",
+    "order_id": "ORD-10022",
+    "product_id": "PROD-00163",
+    "quantity": 1,
+    "price_paid": 1299.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000047",
+    "order_id": "ORD-10022",
+    "product_id": "PROD-00059",
+    "quantity": 2,
+    "price_paid": 1590.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000048",
+    "order_id": "ORD-10023",
+    "product_id": "PROD-00267",
+    "quantity": 2,
+    "price_paid": 2200.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000049",
+    "order_id": "ORD-10023",
+    "product_id": "PROD-00163",
+    "quantity": 2,
+    "price_paid": 1299.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000050",
+    "order_id": "ORD-10024",
+    "product_id": "PROD-00293",
+    "quantity": 1,
+    "price_paid": 2765.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000051",
+    "order_id": "ORD-10024",
+    "product_id": "PROD-00091",
+    "quantity": 2,
+    "price_paid": 570.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000052",
+    "order_id": "ORD-10024",
+    "product_id": "PROD-00065",
+    "quantity": 1,
+    "price_paid": 469.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000053",
+    "order_id": "ORD-10025",
+    "product_id": "PROD-00146",
+    "quantity": 1,
+    "price_paid": 880.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000054",
+    "order_id": "ORD-10025",
+    "product_id": "PROD-00060",
+    "quantity": 2,
+    "price_paid": 999.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000055",
+    "order_id": "ORD-10025",
+    "product_id": "PROD-00042",
+    "quantity": 2,
+    "price_paid": 500.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000056",
+    "order_id": "ORD-10026",
+    "product_id": "PROD-00042",
+    "quantity": 2,
+    "price_paid": 500.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000057",
+    "order_id": "ORD-10026",
+    "product_id": "PROD-00120",
+    "quantity": 2,
+    "price_paid": 590.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000058",
+    "order_id": "ORD-10027",
+    "product_id": "PROD-00197",
+    "quantity": 1,
+    "price_paid": 249.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000059",
+    "order_id": "ORD-10028",
+    "product_id": "PROD-00081",
+    "quantity": 1,
+    "price_paid": 649.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000060",
+    "order_id": "ORD-10028",
+    "product_id": "PROD-00107",
+    "quantity": 1,
+    "price_paid": 164.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000061",
+    "order_id": "ORD-10029",
+    "product_id": "PROD-00223",
+    "quantity": 2,
+    "price_paid": 695.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000062",
+    "order_id": "ORD-10029",
+    "product_id": "PROD-00185",
+    "quantity": 1,
+    "price_paid": 599.0,
+    "customer_rating": 3,
+    "customer_review": "Acceptable but not outstanding."
+  },
+  {
+    "item_id": "ITEM-000063",
+    "order_id": "ORD-10029",
+    "product_id": "PROD-00107",
+    "quantity": 2,
+    "price_paid": 164.0,
+    "customer_rating": 1,
+    "customer_review": "Arrived damaged and support was slow."
+  },
+  {
+    "item_id": "ITEM-000064",
+    "order_id": "ORD-10030",
+    "product_id": "PROD-00012",
+    "quantity": 2,
+    "price_paid": 799.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000065",
+    "order_id": "ORD-10031",
+    "product_id": "PROD-00263",
+    "quantity": 1,
+    "price_paid": 249.0,
+    "customer_rating": 3,
+    "customer_review": "Fine for the price, would consider alternatives next time."
+  },
+  {
+    "item_id": "ITEM-000066",
+    "order_id": "ORD-10031",
+    "product_id": "PROD-00029",
+    "quantity": 1,
+    "price_paid": 400.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000067",
+    "order_id": "ORD-10031",
+    "product_id": "PROD-00061",
+    "quantity": 1,
+    "price_paid": 350.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000068",
+    "order_id": "ORD-10032",
+    "product_id": "PROD-00133",
+    "quantity": 2,
+    "price_paid": 339.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000069",
+    "order_id": "ORD-10032",
+    "product_id": "PROD-00295",
+    "quantity": 2,
+    "price_paid": 500.0,
+    "customer_rating": 3,
+    "customer_review": "Does the job. Build quality is average."
+  },
+  {
+    "item_id": "ITEM-000070",
+    "order_id": "ORD-10032",
+    "product_id": "PROD-00211",
+    "quantity": 2,
+    "price_paid": 260.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000071",
+    "order_id": "ORD-10033",
+    "product_id": "PROD-00087",
+    "quantity": 2,
+    "price_paid": 511.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000072",
+    "order_id": "ORD-10033",
+    "product_id": "PROD-00191",
+    "quantity": 1,
+    "price_paid": 350.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000073",
+    "order_id": "ORD-10034",
+    "product_id": "PROD-00029",
+    "quantity": 2,
+    "price_paid": 400.0,
+    "customer_rating": 2,
+    "customer_review": "Quality below what I expected at this price."
+  },
+  {
+    "item_id": "ITEM-000074",
+    "order_id": "ORD-10035",
+    "product_id": "PROD-00263",
+    "quantity": 1,
+    "price_paid": 249.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000075",
+    "order_id": "ORD-10035",
+    "product_id": "PROD-00087",
+    "quantity": 1,
+    "price_paid": 511.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000076",
+    "order_id": "ORD-10036",
+    "product_id": "PROD-00271",
+    "quantity": 2,
+    "price_paid": 120.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000077",
+    "order_id": "ORD-10037",
+    "product_id": "PROD-00271",
+    "quantity": 1,
+    "price_paid": 120.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000078",
+    "order_id": "ORD-10037",
+    "product_id": "PROD-00063",
+    "quantity": 1,
+    "price_paid": 463.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000079",
+    "order_id": "ORD-10038",
+    "product_id": "PROD-00037",
+    "quantity": 2,
+    "price_paid": 399.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000080",
+    "order_id": "ORD-10038",
+    "product_id": "PROD-00219",
+    "quantity": 2,
+    "price_paid": 259.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000081",
+    "order_id": "ORD-10039",
+    "product_id": "PROD-00193",
+    "quantity": 2,
+    "price_paid": 649.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000082",
+    "order_id": "ORD-10040",
+    "product_id": "PROD-00037",
+    "quantity": 2,
+    "price_paid": 399.0,
+    "customer_rating": 2,
+    "customer_review": "Quality below what I expected at this price."
+  },
+  {
+    "item_id": "ITEM-000083",
+    "order_id": "ORD-10040",
+    "product_id": "PROD-00089",
+    "quantity": 2,
+    "price_paid": 934.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000084",
+    "order_id": "ORD-10040",
+    "product_id": "PROD-00141",
+    "quantity": 1,
+    "price_paid": 899.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000085",
+    "order_id": "ORD-10041",
+    "product_id": "PROD-00117",
+    "quantity": 1,
+    "price_paid": 275.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000086",
+    "order_id": "ORD-10042",
+    "product_id": "PROD-00071",
+    "quantity": 1,
+    "price_paid": 699.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000087",
+    "order_id": "ORD-10042",
+    "product_id": "PROD-00227",
+    "quantity": 1,
+    "price_paid": 5581.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000088",
+    "order_id": "ORD-10043",
+    "product_id": "PROD-00299",
+    "quantity": 2,
+    "price_paid": 550.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000089",
+    "order_id": "ORD-10043",
+    "product_id": "PROD-00169",
+    "quantity": 1,
+    "price_paid": 2295.0,
+    "customer_rating": 3,
+    "customer_review": "Fine for the price, would consider alternatives next time."
+  },
+  {
+    "item_id": "ITEM-000090",
+    "order_id": "ORD-10044",
+    "product_id": "PROD-00075",
+    "quantity": 1,
+    "price_paid": 219.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000091",
+    "order_id": "ORD-10044",
+    "product_id": "PROD-00231",
+    "quantity": 1,
+    "price_paid": 649.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000092",
+    "order_id": "ORD-10045",
+    "product_id": "PROD-00023",
+    "quantity": 2,
+    "price_paid": 249.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000093",
+    "order_id": "ORD-10045",
+    "product_id": "PROD-00075",
+    "quantity": 1,
+    "price_paid": 219.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000094",
+    "order_id": "ORD-10046",
+    "product_id": "PROD-00199",
+    "quantity": 2,
+    "price_paid": 375.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000095",
+    "order_id": "ORD-10046",
+    "product_id": "PROD-00050",
+    "quantity": 1,
+    "price_paid": 100.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000096",
+    "order_id": "ORD-10046",
+    "product_id": "PROD-00076",
+    "quantity": 2,
+    "price_paid": 230.0,
+    "customer_rating": 3,
+    "customer_review": "Fine for the price, would consider alternatives next time."
+  },
+  {
+    "item_id": "ITEM-000097",
+    "order_id": "ORD-10047",
+    "product_id": "PROD-00154",
+    "quantity": 2,
+    "price_paid": 450.0,
+    "customer_rating": 3,
+    "customer_review": "Does the job. Build quality is average."
+  },
+  {
+    "item_id": "ITEM-000098",
+    "order_id": "ORD-10047",
+    "product_id": "PROD-00050",
+    "quantity": 1,
+    "price_paid": 100.0,
+    "customer_rating": 3,
+    "customer_review": "Fine for the price, would consider alternatives next time."
+  },
+  {
+    "item_id": "ITEM-000099",
+    "order_id": "ORD-10048",
+    "product_id": "PROD-00102",
+    "quantity": 1,
+    "price_paid": 380.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000100",
+    "order_id": "ORD-10049",
+    "product_id": "PROD-00215",
+    "quantity": 2,
+    "price_paid": 195.0,
+    "customer_rating": 2,
+    "customer_review": "Disappointing. Did not match the description closely."
+  },
+  {
+    "item_id": "ITEM-000101",
+    "order_id": "ORD-10049",
+    "product_id": "PROD-00189",
+    "quantity": 2,
+    "price_paid": 1093.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000102",
+    "order_id": "ORD-10049",
+    "product_id": "PROD-00137",
+    "quantity": 2,
+    "price_paid": 599.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000103",
+    "order_id": "ORD-10050",
+    "product_id": "PROD-00137",
+    "quantity": 1,
+    "price_paid": 599.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000104",
+    "order_id": "ORD-10050",
+    "product_id": "PROD-00007",
+    "quantity": 2,
+    "price_paid": 329.0,
+    "customer_rating": 2,
+    "customer_review": "Quality below what I expected at this price."
+  },
+  {
+    "item_id": "ITEM-000105",
+    "order_id": "ORD-10050",
+    "product_id": "PROD-00215",
+    "quantity": 1,
+    "price_paid": 195.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000106",
+    "order_id": "ORD-10051",
+    "product_id": "PROD-00195",
+    "quantity": 1,
+    "price_paid": 225.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000107",
+    "order_id": "ORD-10051",
+    "product_id": "PROD-00013",
+    "quantity": 2,
+    "price_paid": 971.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000108",
+    "order_id": "ORD-10051",
+    "product_id": "PROD-00299",
+    "quantity": 2,
+    "price_paid": 550.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000109",
+    "order_id": "ORD-10052",
+    "product_id": "PROD-00091",
+    "quantity": 2,
+    "price_paid": 570.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000110",
+    "order_id": "ORD-10053",
+    "product_id": "PROD-00148",
+    "quantity": 2,
+    "price_paid": 57.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000111",
+    "order_id": "ORD-10053",
+    "product_id": "PROD-00033",
+    "quantity": 1,
+    "price_paid": 2475.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000112",
+    "order_id": "ORD-10053",
+    "product_id": "PROD-00174",
+    "quantity": 2,
+    "price_paid": 240.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000113",
+    "order_id": "ORD-10054",
+    "product_id": "PROD-00070",
+    "quantity": 2,
+    "price_paid": 150.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000114",
+    "order_id": "ORD-10055",
+    "product_id": "PROD-00200",
+    "quantity": 1,
+    "price_paid": 150.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000115",
+    "order_id": "ORD-10055",
+    "product_id": "PROD-00111",
+    "quantity": 2,
+    "price_paid": 169.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000116",
+    "order_id": "ORD-10056",
+    "product_id": "PROD-00137",
+    "quantity": 1,
+    "price_paid": 599.0,
+    "customer_rating": 3,
+    "customer_review": "Does the job. Build quality is average."
+  },
+  {
+    "item_id": "ITEM-000117",
+    "order_id": "ORD-10057",
+    "product_id": "PROD-00130",
+    "quantity": 1,
+    "price_paid": 595.0,
+    "customer_rating": 2,
+    "customer_review": "Quality below what I expected at this price."
+  },
+  {
+    "item_id": "ITEM-000118",
+    "order_id": "ORD-10057",
+    "product_id": "PROD-00234",
+    "quantity": 2,
+    "price_paid": 1900.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000119",
+    "order_id": "ORD-10058",
+    "product_id": "PROD-00106",
+    "quantity": 2,
+    "price_paid": 1199.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000120",
+    "order_id": "ORD-10059",
+    "product_id": "PROD-00078",
+    "quantity": 1,
+    "price_paid": 2900.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000121",
+    "order_id": "ORD-10059",
+    "product_id": "PROD-00288",
+    "quantity": 1,
+    "price_paid": 7695.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000122",
+    "order_id": "ORD-10060",
+    "product_id": "PROD-00023",
+    "quantity": 2,
+    "price_paid": 249.0,
+    "customer_rating": 2,
+    "customer_review": "Quality below what I expected at this price."
+  },
+  {
+    "item_id": "ITEM-000123",
+    "order_id": "ORD-10061",
+    "product_id": "PROD-00199",
+    "quantity": 2,
+    "price_paid": 375.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000124",
+    "order_id": "ORD-10061",
+    "product_id": "PROD-00166",
+    "quantity": 2,
+    "price_paid": 550.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000125",
+    "order_id": "ORD-10062",
+    "product_id": "PROD-00251",
+    "quantity": 2,
+    "price_paid": 499.0,
+    "customer_rating": 1,
+    "customer_review": "Poor quality, returned it."
+  },
+  {
+    "item_id": "ITEM-000126",
+    "order_id": "ORD-10062",
+    "product_id": "PROD-00199",
+    "quantity": 1,
+    "price_paid": 375.0,
+    "customer_rating": 1,
+    "customer_review": "Poor quality, returned it."
+  },
+  {
+    "item_id": "ITEM-000127",
+    "order_id": "ORD-10063",
+    "product_id": "PROD-00012",
+    "quantity": 2,
+    "price_paid": 799.0,
+    "customer_rating": 3,
+    "customer_review": "Does the job. Build quality is average."
+  },
+  {
+    "item_id": "ITEM-000128",
+    "order_id": "ORD-10064",
+    "product_id": "PROD-00185",
+    "quantity": 1,
+    "price_paid": 599.0,
+    "customer_rating": 2,
+    "customer_review": "Disappointing. Did not match the description closely."
+  },
+  {
+    "item_id": "ITEM-000129",
+    "order_id": "ORD-10065",
+    "product_id": "PROD-00263",
+    "quantity": 2,
+    "price_paid": 249.0,
+    "customer_rating": 2,
+    "customer_review": "Quality below what I expected at this price."
+  },
+  {
+    "item_id": "ITEM-000130",
+    "order_id": "ORD-10065",
+    "product_id": "PROD-00133",
+    "quantity": 2,
+    "price_paid": 339.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000131",
+    "order_id": "ORD-10065",
+    "product_id": "PROD-00038",
+    "quantity": 2,
+    "price_paid": 14212.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000132",
+    "order_id": "ORD-10066",
+    "product_id": "PROD-00138",
+    "quantity": 1,
+    "price_paid": 529.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000133",
+    "order_id": "ORD-10066",
+    "product_id": "PROD-00164",
+    "quantity": 2,
+    "price_paid": 199.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000134",
+    "order_id": "ORD-10067",
+    "product_id": "PROD-00242",
+    "quantity": 2,
+    "price_paid": 1449.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000135",
+    "order_id": "ORD-10067",
+    "product_id": "PROD-00112",
+    "quantity": 1,
+    "price_paid": 649.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000136",
+    "order_id": "ORD-10067",
+    "product_id": "PROD-00183",
+    "quantity": 2,
+    "price_paid": 900.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000137",
+    "order_id": "ORD-10068",
+    "product_id": "PROD-00160",
+    "quantity": 2,
+    "price_paid": 1350.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000138",
+    "order_id": "ORD-10068",
+    "product_id": "PROD-00016",
+    "quantity": 2,
+    "price_paid": 799.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000139",
+    "order_id": "ORD-10069",
+    "product_id": "PROD-00068",
+    "quantity": 2,
+    "price_paid": 650.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000140",
+    "order_id": "ORD-10069",
+    "product_id": "PROD-00259",
+    "quantity": 1,
+    "price_paid": 599.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000141",
+    "order_id": "ORD-10069",
+    "product_id": "PROD-00120",
+    "quantity": 2,
+    "price_paid": 590.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000142",
+    "order_id": "ORD-10070",
+    "product_id": "PROD-00042",
+    "quantity": 2,
+    "price_paid": 500.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000143",
+    "order_id": "ORD-10071",
+    "product_id": "PROD-00157",
+    "quantity": 1,
+    "price_paid": 250.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000144",
+    "order_id": "ORD-10072",
+    "product_id": "PROD-00263",
+    "quantity": 2,
+    "price_paid": 249.0,
+    "customer_rating": 4,
+    "customer_review": "Good product overall, minor niggles."
+  },
+  {
+    "item_id": "ITEM-000145",
+    "order_id": "ORD-10072",
+    "product_id": "PROD-00029",
+    "quantity": 2,
+    "price_paid": 400.0,
+    "customer_rating": 2,
+    "customer_review": "Disappointing. Did not match the description closely."
+  },
+  {
+    "item_id": "ITEM-000146",
+    "order_id": "ORD-10072",
+    "product_id": "PROD-00117",
+    "quantity": 2,
+    "price_paid": 275.0,
+    "customer_rating": 4,
+    "customer_review": "Works well, slightly different shade than pictured."
+  },
+  {
+    "item_id": "ITEM-000147",
+    "order_id": "ORD-10073",
+    "product_id": "PROD-00235",
+    "quantity": 1,
+    "price_paid": 299.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000148",
+    "order_id": "ORD-10073",
+    "product_id": "PROD-00263",
+    "quantity": 2,
+    "price_paid": 249.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000149",
+    "order_id": "ORD-10073",
+    "product_id": "PROD-00157",
+    "quantity": 1,
+    "price_paid": 250.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  },
+  {
+    "item_id": "ITEM-000150",
+    "order_id": "ORD-10074",
+    "product_id": "PROD-00107",
+    "quantity": 2,
+    "price_paid": 164.0,
+    "customer_rating": 5,
+    "customer_review": "Excellent quality for the price. Fast delivery."
+  },
+  {
+    "item_id": "ITEM-000151",
+    "order_id": "ORD-10075",
+    "product_id": "PROD-00135",
+    "quantity": 2,
+    "price_paid": 369.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000152",
+    "order_id": "ORD-10075",
+    "product_id": "PROD-00239",
+    "quantity": 1,
+    "price_paid": 499.0,
+    "customer_rating": 3,
+    "customer_review": "Does the job. Build quality is average."
+  },
+  {
+    "item_id": "ITEM-000153",
+    "order_id": "ORD-10075",
+    "product_id": "PROD-00079",
+    "quantity": 2,
+    "price_paid": 249.0,
+    "customer_rating": 4,
+    "customer_review": "Solid value. Packaging could be better."
+  },
+  {
+    "item_id": "ITEM-000154",
+    "order_id": "ORD-10076",
+    "product_id": "PROD-00157",
+    "quantity": 2,
+    "price_paid": 250.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000155",
+    "order_id": "ORD-10077",
+    "product_id": "PROD-00157",
+    "quantity": 2,
+    "price_paid": 250.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000156",
+    "order_id": "ORD-10078",
+    "product_id": "PROD-00083",
+    "quantity": 1,
+    "price_paid": 199.0,
+    "customer_rating": 5,
+    "customer_review": "Exceeded expectations, would buy again."
+  },
+  {
+    "item_id": "ITEM-000157",
+    "order_id": "ORD-10078",
+    "product_id": "PROD-00235",
+    "quantity": 1,
+    "price_paid": 299.0,
+    "customer_rating": 5,
+    "customer_review": "Exactly as described. Very happy with this purchase."
+  }
+]

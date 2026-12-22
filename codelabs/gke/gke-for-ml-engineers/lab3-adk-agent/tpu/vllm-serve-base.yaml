@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: gemma2-vllm-base
+spec:
+  selector:
+    app: gemma2-vllm-base
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gemma2-vllm-base
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gemma2-vllm-base
+  template:
+    metadata:
+      labels:
+        app: gemma2-vllm-base
+    spec:
+      nodeSelector:
+        cloud.google.com/gke-tpu-accelerator: tpu-v6e-slice
+        cloud.google.com/gke-tpu-topology: "2x4"
+      tolerations:
+        - key: google.com/tpu
+          operator: Equal
+          value: present
+          effect: NoSchedule
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 32Gi
+        - name: hfcache
+          emptyDir:
+            sizeLimit: 40Gi
+      containers:
+        - name: vllm
+          image: docker.io/vllm/vllm-tpu:v0.29.0
+          securityContext:
+            privileged: true
+          ports:
+            - containerPort: 8000
+          env:
+            - name: HF_HOME
+              value: /hf
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+            - name: hfcache
+              mountPath: /hf
+          resources:
+            limits:
+              google.com/tpu: "8"
+          command: ["bash", "-lc"]
+          args:
+            - |
+              exec python3 -m vllm.entrypoints.openai.api_server \
+                --model unsloth/gemma-2-2b-it \
+                --served-model-name gemma2-2b-base \
+                --dtype bfloat16 \
+                --tensor-parallel-size 1 \
+                --max-model-len 2048 \
+                --host 0.0.0.0 \
+                --port 8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 120
+            periodSeconds: 15
+            failureThreshold: 60
