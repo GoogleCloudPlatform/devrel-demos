@@ -34,6 +34,9 @@ export PATH="${HOME}/.local/bin:${HOME}/go/bin:${PATH}"
 ATESPACE="${ATESPACE:-triage-bench}"
 SUBSTRATE_VERSION="${SUBSTRATE_VERSION:-v1.1.0}"
 ACTOR_COUNT="${ACTOR_COUNT:-24}"
+CLUSTER_MACHINE_FAMILY="${CLUSTER_MACHINE_FAMILY:-${CLUSTER_MACHINE_TYPE%%-*}}"
+CLUSTER_MACHINE_FAMILY="${CLUSTER_MACHINE_FAMILY:-c3}"
+export CLUSTER_MACHINE_FAMILY
 
 set_env_var() {
   local key="$1"
@@ -83,10 +86,15 @@ kubectl apply -f "${LAB_DIR}/manifests/namespace-policy.yaml"
 kubectl rollout restart deployment/k8s-credential-provider -n ate-system
 kubectl rollout status deployment/k8s-credential-provider -n ate-system --timeout=120s
 
-echo "==> [4/6] Applying un-tuned pilot baseline WorkerPool (2 replicas x 1 slot/Worker)..."
-envsubst '${SUBSTRATE_VERSION}' < "${LAB_DIR}/manifests/workerpool-pilot.yaml.tmpl" | kubectl apply -f -
-kubectl wait --for=condition=Ready pod -l ate.dev/worker-pool=warm-gvisor-bench \
-  -n "${ATESPACE}" --timeout=180s
+echo "==> [4/6] Applying un-tuned pilot baseline WorkerPool (2 replicas x 1 slot/Worker, pinned to ${CLUSTER_MACHINE_FAMILY})..."
+envsubst '${SUBSTRATE_VERSION} ${CLUSTER_MACHINE_FAMILY}' < "${LAB_DIR}/manifests/workerpool-pilot.yaml.tmpl" | kubectl apply -f -
+for _ in $(seq 1 30); do
+  if kubectl get deployment warm-gvisor-bench -n "${ATESPACE}" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 2
+done
+kubectl rollout status deployment/warm-gvisor-bench -n "${ATESPACE}" --timeout=180s
 
 echo "==> [5/6] Creating Atespace, OpenFGA editor binding for triage-gateway, and baseline gateway..."
 kubectl ate get atespace "${ATESPACE}" >/dev/null 2>&1 || \
@@ -97,22 +105,31 @@ EXISTING_POLICY="$(kubectl ate get access-policy -a "${ATESPACE}" -o json 2>/dev
 if [[ -z "$EXISTING_POLICY" || "$EXISTING_POLICY" != *"bindings"* ]]; then
   kubectl ate create access-policy -a "${ATESPACE}" -f - <<EOF
 bindings:
-- principal: ${GW_PRINCIPAL}
-  role: editor
+- role: editor
+  members:
+  - ${GW_PRINCIPAL}
 EOF
 elif ! grep -q "$GW_PRINCIPAL" <<<"$EXISTING_POLICY"; then
-  UPDATED_POLICY="$(python3 - "$GW_PRINCIPAL" <<'PYEOF' <<<"$EXISTING_POLICY"
-import json, sys
-doc = json.load(sys.stdin)
+  UPDATED_POLICY="$(EXISTING_POLICY="$EXISTING_POLICY" python3 - "$GW_PRINCIPAL" <<'PYEOF'
+import json, os, sys
+doc = json.loads(os.environ["EXISTING_POLICY"])
 bindings = doc.setdefault("bindings", [])
-bindings.append({"principal": sys.argv[1], "role": "editor"})
+principal = sys.argv[1]
+for b in bindings:
+  if b.get("role") == "editor":
+    members = b.setdefault("members", [])
+    if principal not in members:
+      members.append(principal)
+    break
+else:
+  bindings.append({"role": "editor", "members": [principal]})
 print(json.dumps(doc))
 PYEOF
 )"
   kubectl ate update access-policy -a "${ATESPACE}" -f - <<<"$UPDATED_POLICY"
 fi
 
-envsubst '${GATEWAY_IMAGE}' < "${LAB_DIR}/manifests/gateway.yaml.tmpl" | kubectl apply -f -
+envsubst '${GATEWAY_IMAGE} ${CLUSTER_MACHINE_FAMILY}' < "${LAB_DIR}/manifests/gateway.yaml.tmpl" | kubectl apply -f -
 kubectl rollout status deployment/triage-gateway -n "${ATESPACE}" --timeout=120s
 
 echo "==> [6/6] Registering triage-bot-v2-pilot (Golden Snapshot) and provisioning ${ACTOR_COUNT} suspended Actors..."

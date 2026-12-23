@@ -36,6 +36,9 @@ spec:
   sandboxClasses:
   - name: gvisor
   template:
+    # Pin uniform x86 family so GKE Node Auto-Provisioning never schedules Workers onto mixed-CPU e2 nodes.
+    nodeSelector:
+      cloud.google.com/machine-family: ${CLUSTER_MACHINE_FAMILY}
     resources:
       limits:
         cpu: "1"

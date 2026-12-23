@@ -28,10 +28,14 @@ spec:
   sandboxClasses:
   - name: gvisor
   template:
+    # Pin uniform x86 family so GKE Node Auto-Provisioning never creates mixed-CPU e2 nodes
+    # that break cross-worker MEMORY snapshot restores.
+    nodeSelector:
+      cloud.google.com/machine-family: ${CLUSTER_MACHINE_FAMILY}
     resources:
       limits:
         cpu: "3"
         memory: 10Gi
       requests:
-        cpu: 1500m
-        memory: 4Gi
+        cpu: 1000m
+        memory: 3Gi

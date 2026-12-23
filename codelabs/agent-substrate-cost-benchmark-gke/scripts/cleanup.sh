@@ -74,12 +74,13 @@ if gcloud container clusters describe "$CLUSTER_NAME" \
 
   if command -v kubectl-ate >/dev/null 2>&1; then
     for i in $(seq -w 1 "$ACTOR_COUNT"); do
-      kubectl ate delete actor "eng-${i}" -a "$ATESPACE" --ignore-not-found 2>/dev/null || true
+      kubectl ate suspend actor "eng-${i}" -a "$ATESPACE" --mode=async >/dev/null 2>&1 || true
+      kubectl ate delete actor "eng-${i}" -a "$ATESPACE" >/dev/null 2>&1 || true
     done
-    kubectl ate delete actor-template triage-bot-v2-dense -a "$ATESPACE" 2>/dev/null || true
-    kubectl ate delete actor-template triage-bot-v2-pilot -a "$ATESPACE" 2>/dev/null || true
-    kubectl ate delete access-policy -a "$ATESPACE" 2>/dev/null || true
-    kubectl ate delete atespace "$ATESPACE" 2>/dev/null || true
+    kubectl ate delete actor-template triage-bot-v2-dense -a "$ATESPACE" >/dev/null 2>&1 || true
+    kubectl ate delete actor-template triage-bot-v2-pilot -a "$ATESPACE" >/dev/null 2>&1 || true
+    kubectl ate delete access-policy -a "$ATESPACE" >/dev/null 2>&1 || true
+    kubectl ate delete atespace "$ATESPACE" >/dev/null 2>&1 || true
   fi
 
   kubectl delete namespace "$ATESPACE" --ignore-not-found --wait=false 2>/dev/null || true

@@ -100,11 +100,11 @@ ensure_router_allows_gateway() {
   echo "==> Ensuring atenet-router allows ${GATEWAY_SPIFFE_ID}..."
   local current_json patch_json
   current_json="$(kubectl get deployment atenet-router -n ate-system -o json)"
-  patch_json="$(python3 - "$GATEWAY_SPIFFE_ID" <<'PYEOF' <<<"$current_json"
-import json, sys
+  patch_json="$(CURRENT_JSON="$current_json" python3 - "$GATEWAY_SPIFFE_ID" <<'PYEOF'
+import json, os, sys
 
 gw_id = sys.argv[1]
-dep = json.load(sys.stdin)
+dep = json.loads(os.environ["CURRENT_JSON"])
 containers = dep["spec"]["template"]["spec"]["containers"]
 target_idx = None
 for i, c in enumerate(containers):
@@ -179,12 +179,17 @@ if [[ "$EXISTING_ATE" == "true" ]]; then
     --autoprovisioning-scopes=https://www.googleapis.com/auth/cloud-platform \
     --quiet || true
 
+  DETECTED_FAMILY="$(kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.labels.cloud\.google\.com/machine-family}{"\n"}{end}' 2>/dev/null | grep -Ev '^(e2|)$' | head -n 1 || true)"
+  if [[ -n "$DETECTED_FAMILY" ]]; then
+    set_env_var "CLUSTER_MACHINE_FAMILY" "$DETECTED_FAMILY"
+  fi
+
   DETECTED_IMG="$(kubectl get deployment ate-api-server -n ate-system -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)"
+  IMG_NO_DIGEST="${DETECTED_IMG%%@*}"
   DETECTED_TAG=""
-  case "$DETECTED_IMG" in
+  case "$IMG_NO_DIGEST" in
     *:v*)
-      DETECTED_TAG="${DETECTED_IMG##*:}"
-      DETECTED_TAG="${DETECTED_TAG%%@*}"
+      DETECTED_TAG="${IMG_NO_DIGEST##*:}"
       ;;
   esac
   if [[ -n "$DETECTED_TAG" ]]; then
@@ -222,6 +227,8 @@ else
       "${EXTRA_FLAGS[@]}" \
       --quiet; then
       echo "WARN: ${MACHINE_TYPE} unavailable; retrying with CPU-pinned n2-standard-4..."
+      MACHINE_TYPE="n2-standard-4"
+      set_env_var "CLUSTER_MACHINE_TYPE" "$MACHINE_TYPE"
       gcloud container clusters create "$CLUSTER_NAME" \
         --project="$PROJECT_ID" \
         --location="$CLUSTER_LOCATION" \
@@ -242,6 +249,7 @@ else
         --managed-otel-scope=COLLECTION_AND_INSTRUMENTATION_COMPONENTS \
         --quiet
     fi
+    set_env_var "CLUSTER_MACHINE_FAMILY" "${MACHINE_TYPE%%-*}"
   fi
 
   gcloud container clusters get-credentials "$CLUSTER_NAME" \

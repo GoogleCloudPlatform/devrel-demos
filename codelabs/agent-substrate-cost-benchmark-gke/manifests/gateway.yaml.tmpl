@@ -38,6 +38,8 @@ spec:
         prometheus.io/path: "/metrics"
     spec:
       serviceAccountName: triage-gateway
+      nodeSelector:
+        cloud.google.com/machine-family: ${CLUSTER_MACHINE_FAMILY}
       containers:
       - name: gateway
         image: ${GATEWAY_IMAGE}
