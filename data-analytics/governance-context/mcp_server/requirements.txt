@@ -1,5 +1,6 @@
 google-adk[gcp,mcp]
 google-auth
+google-cloud-logging
 python-dotenv
 fastapi
 uvicorn[standard]
