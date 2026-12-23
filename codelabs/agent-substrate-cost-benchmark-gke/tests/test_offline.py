@@ -168,12 +168,24 @@ class GatewayRoutingAndSecurityTests(unittest.TestCase):
       stats = json.loads(r3.read().decode())
       self.assertEqual(stats["requests"]["200"], 1)
       self.assertEqual(stats["requests"]["503"], 1)
+      actors_by_name = {a["name"]: a for a in stats["actors"]}
+      self.assertEqual(actors_by_name["eng-01"]["state"], "warm_idle")
+      self.assertEqual(actors_by_name["eng-02"]["state"], "saturated_503")
+
+      conn.request("GET", "/")
+      r_ui = conn.getresponse()
+      self.assertEqual(r_ui.status, 200)
+      ui_html = r_ui.read().decode()
+      self.assertIn("Live 24-Actor Fleet Visualizer", ui_html)
+      self.assertNotIn("innerHTML", ui_html)
 
       conn.request("GET", "/metrics")
       r4 = conn.getresponse()
       self.assertEqual(r4.status, 200)
       metrics = r4.read().decode()
       self.assertIn('triage_gateway_requests_total{outcome="503"} 1', metrics)
+      self.assertNotIn("eng-01", metrics)
+      self.assertNotIn("eng-02", metrics)
       conn.close()
     finally:
       srv.shutdown()

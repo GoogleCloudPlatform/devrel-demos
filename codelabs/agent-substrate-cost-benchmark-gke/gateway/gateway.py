@@ -51,6 +51,9 @@ if SUSPEND_MODE not in ("sync", "async"):
 REAP_INTERVAL_SECONDS = float(os.environ.get("REAP_INTERVAL_SECONDS", "0.25"))
 UPSTREAM_TIMEOUT_SECONDS = float(os.environ.get("UPSTREAM_TIMEOUT_SECONDS", "15.0"))
 PORT = int(os.environ.get("PORT", "8080"))
+ACTOR_COUNT = int(os.environ.get("ACTOR_COUNT", "24"))
+DASHBOARD_HTML_PATH = Path(__file__).resolve().parent / "dashboard.html"
+MAX_TRACKED_UI_ACTORS = 64
 
 ACTOR_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 # Static allowlist prevents SSRF path traversal to unintended upstream paths.
@@ -105,11 +108,28 @@ class GatewayState:
   def record_request_start(self, actor: str) -> None:
     now = time.monotonic()
     with self._lock:
-      st = self._actors.setdefault(actor, {"in_flight": 0, "last_done": now, "needs_suspend": False})
+      st = self._actors.setdefault(
+          actor,
+          {
+              "in_flight": 0,
+              "last_done": now,
+              "needs_suspend": False,
+              "last_status": None,
+              "last_latency_ms": None,
+              "last_suspend_mode": None,
+              "hits": 0,
+          },
+      )
       st["in_flight"] += 1
       st["needs_suspend"] = False
 
-  def record_request_end(self, actor: str, status: int, eviction_pending: bool = False) -> None:
+  def record_request_end(
+      self,
+      actor: str,
+      status: int,
+      eviction_pending: bool = False,
+      latency_ms: Optional[float] = None,
+  ) -> None:
     now = time.monotonic()
     with self._lock:
       if 200 <= status < 300:
@@ -119,9 +139,24 @@ class GatewayState:
       else:
         self.req_counts["other_error"] += 1
 
-      st = self._actors.setdefault(actor, {"in_flight": 1, "last_done": now, "needs_suspend": False})
+      st = self._actors.setdefault(
+          actor,
+          {
+              "in_flight": 1,
+              "last_done": now,
+              "needs_suspend": False,
+              "last_status": None,
+              "last_latency_ms": None,
+              "last_suspend_mode": None,
+              "hits": 0,
+          },
+      )
       st["in_flight"] = max(0, st["in_flight"] - 1)
       st["last_done"] = now
+      st["last_status"] = status
+      st["hits"] = int(st.get("hits", 0)) + 1
+      if latency_ms is not None:
+        st["last_latency_ms"] = round(latency_ms, 1)
       if status != 503:
         st["needs_suspend"] = True
 
@@ -162,7 +197,9 @@ class GatewayState:
         self._suspending.discard(actor)
         key = (mode, reason, status)
         self.suspend_counts[key] = self.suspend_counts.get(key, 0) + 1
-        if not ok and actor in self._actors:
+        if ok and actor in self._actors:
+          self._actors[actor]["last_suspend_mode"] = mode
+        elif not ok and actor in self._actors:
           self._actors[actor]["needs_suspend"] = True
 
   def _default_suspend(self, actor: str, mode: str) -> bool:
@@ -217,13 +254,38 @@ class GatewayState:
           {"mode": k[0], "reason": k[1], "status": k[2], "count": v}
           for k, v in sorted(self.suspend_counts.items())
       ]
+      actors_snapshot = []
+      for name in sorted(self._actors.keys())[:MAX_TRACKED_UI_ACTORS]:
+        st = self._actors[name]
+        if st["in_flight"] > 0:
+          ui_state = "running"
+        elif name in self._suspending:
+          ui_state = "suspending"
+        elif st["needs_suspend"]:
+          ui_state = "warm_idle"
+        elif st.get("last_status") == 503:
+          ui_state = "saturated_503"
+        elif st.get("last_status") is not None and not (200 <= int(st["last_status"]) < 300):
+          ui_state = "error"
+        else:
+          ui_state = "suspended"
+        actors_snapshot.append({
+            "name": name,
+            "state": ui_state,
+            "last_status": st.get("last_status"),
+            "last_latency_ms": st.get("last_latency_ms"),
+            "last_suspend_mode": st.get("last_suspend_mode"),
+            "hits": st.get("hits", 0),
+        })
       return {
           "atespace": self.atespace,
+          "actor_count": ACTOR_COUNT,
           "idle_after_seconds": self.idle_after,
           "suspend_mode": self.suspend_mode,
           "requests": dict(self.req_counts),
           "suspends": suspends,
           "active_tracked_actors": active_tracked,
+          "actors": actors_snapshot,
       }
 
   def prometheus_metrics(self) -> str:
@@ -324,6 +386,7 @@ def make_handler(state: GatewayState, forward_fn):
       body = self.rfile.read(length) if length > 0 else b""
 
       state.record_request_start(actor)
+      t0 = time.monotonic()
       status = 502
       eviction_pending = False
       try:
@@ -340,16 +403,24 @@ def make_handler(state: GatewayState, forward_fn):
         err_body = json.dumps({"error": f"upstream router error: {type(exc).__name__}: {exc}"}).encode()
         self._send(502, "application/json", err_body)
       finally:
-        state.record_request_end(actor, status, eviction_pending=eviction_pending)
+        elapsed_ms = (time.monotonic() - t0) * 1000.0
+        state.record_request_end(actor, status, eviction_pending=eviction_pending, latency_ms=elapsed_ms)
 
     def do_GET(self):
-      if self.path == "/healthz":
+      path_only = self.path.split("?", 1)[0]
+      if path_only in ("/", "/index.html"):
+        if DASHBOARD_HTML_PATH.is_file():
+          self._send(200, "text/html; charset=utf-8", DASHBOARD_HTML_PATH.read_bytes())
+        else:
+          self._send(404, "text/plain", b"dashboard.html not found")
+        return
+      if path_only == "/healthz":
         self._send(200, "application/json", b'{"status":"ok"}')
         return
-      if self.path == "/stats":
+      if path_only == "/stats":
         self._send(200, "application/json", json.dumps(state.stats_dict(), indent=2).encode())
         return
-      if self.path == "/metrics":
+      if path_only == "/metrics":
         self._send(200, "text/plain; version=0.0.4", state.prometheus_metrics().encode())
         return
       self._handle_actor_request("GET")

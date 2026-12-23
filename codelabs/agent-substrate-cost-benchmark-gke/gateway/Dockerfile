@@ -28,7 +28,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
   && rm -f "/tmp/${BIN}" "/tmp/${BIN}.sha256"
 
 WORKDIR /app
-COPY gateway.py ./
+COPY gateway.py dashboard.html ./
 
 ENV PYTHONUNBUFFERED=1
 ENV PORT=8080
