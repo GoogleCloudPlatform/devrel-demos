@@ -1,0 +1,37 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Reference right-sized WorkerPool:
+# 2 Workers x (3 CPU / 10Gi limits) on the SAME 2 c3-standard-4 nodes ->
+# 6 slots/Worker (12 total slots) with zero extra VMs!
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: warm-gvisor-bench
+  namespace: triage-bench
+  labels:
+    workload: triage-bot
+spec:
+  replicas: 2
+  workerImage: ghcr.io/agent-substrate/substrate/ateworker-gvisor:${SUBSTRATE_VERSION}
+  sandboxClasses:
+  - name: gvisor
+  template:
+    resources:
+      limits:
+        cpu: "3"
+        memory: 10Gi
+      requests:
+        cpu: 1500m
+        memory: 4Gi

@@ -1,0 +1,108 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: triage-gateway
+  namespace: triage-bench
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: triage-gateway
+  namespace: triage-bench
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: triage-gateway
+  template:
+    metadata:
+      labels:
+        app: triage-gateway
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: triage-gateway
+      containers:
+      - name: gateway
+        image: ${GATEWAY_IMAGE}
+        ports:
+        - name: http
+          containerPort: 8080
+        env:
+        - name: ATESPACE
+          value: "triage-bench"
+        - name: ROUTER_HOST
+          value: "atenet-router.ate-system.svc"
+        - name: ROUTER_PORT
+          value: "443"
+        # Intentionally un-tuned pilot baseline:
+        # IDLE_AFTER=30s exceeds atenet-router's 5s Request Parking budget,
+        # and SUSPEND_MODE=sync blocks every idle suspend waiting for GCS upload.
+        - name: IDLE_AFTER_SECONDS
+          value: "30"
+        - name: SUSPEND_MODE
+          value: "sync"
+        resources:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+          limits:
+            cpu: "1"
+            memory: 512Mi
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 2
+          periodSeconds: 5
+        volumeMounts:
+        - name: ate-creds
+          mountPath: /var/run/ate
+          readOnly: true
+      volumes:
+      - name: ate-creds
+        projected:
+          sources:
+          - clusterTrustBundle:
+              signerName: servicedns.podcert.ate.dev/identity
+              labelSelector:
+                matchLabels:
+                  podcert.ate.dev/canarying: live
+              path: ca.crt
+          - podCertificate:
+              signerName: podidentity.podcert.ate.dev/identity
+              keyType: ECDSAP256
+              credentialBundlePath: credential-bundle.pem
+          - serviceAccountToken:
+              audience: api.ate-system.svc
+              expirationSeconds: 3600
+              path: token
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: triage-gateway
+  namespace: triage-bench
+spec:
+  selector:
+    app: triage-gateway
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
