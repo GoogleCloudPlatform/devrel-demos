@@ -122,7 +122,7 @@ class GatewayState:
       st = self._actors.setdefault(actor, {"in_flight": 1, "last_done": now, "needs_suspend": False})
       st["in_flight"] = max(0, st["in_flight"] - 1)
       st["last_done"] = now
-      if 200 <= status < 300:
+      if status != 503:
         st["needs_suspend"] = True
 
     if eviction_pending:
@@ -145,6 +145,17 @@ class GatewayState:
     ok = False
     try:
       ok = bool(self._suspend_fn(actor, mode))
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+      print(
+          json.dumps({
+              "event": "suspend_exception",
+              "actor": actor,
+              "mode": mode,
+              "reason": reason,
+              "error": f"{type(exc).__name__}: {exc}",
+          }),
+          flush=True,
+      )
     finally:
       status = "ok" if ok else "error"
       with self._lock:
@@ -168,12 +179,15 @@ class GatewayState:
     ]
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
     if res.returncode != 0:
+      stderr_text = res.stderr.strip()
+      if "ACTOR_STATE_SUSPENDED" in stderr_text or "already suspended" in stderr_text.lower():
+        return True
       print(
           json.dumps({
               "event": "suspend_error",
               "actor": actor,
               "mode": mode,
-              "stderr": res.stderr.strip()[:200],
+              "stderr": stderr_text[:200],
           }),
           flush=True,
       )

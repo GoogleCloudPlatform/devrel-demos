@@ -90,6 +90,48 @@ class GatewayRoutingAndSecurityTests(unittest.TestCase):
     self.assertNotIn("eng-01", metrics_txt)
     self.assertNotIn("eng-02", metrics_txt)
 
+  def test_gateway_reaps_non_503_errors_and_handles_suspend_exceptions(self):
+    calls = []
+    done_evt = threading.Event()
+
+    def flaky_suspend(actor: str, mode: str) -> bool:
+      calls.append((actor, mode))
+      done_evt.set()
+      raise RuntimeError("simulated kubectl-ate timeout")
+
+    st = gateway.GatewayState(
+        atespace="triage-bench",
+        idle_after=0.05,
+        suspend_mode="async",
+        suspend_fn=flaky_suspend,
+    )
+
+    # HTTP 500 still resumed the actor -> MUST be marked for idle suspend
+    st.record_request_start("eng-03")
+    st.record_request_end("eng-03", 500, eviction_pending=False)
+    # HTTP 503 means actor was never resumed -> MUST NOT be marked for idle suspend
+    st.record_request_start("eng-04")
+    st.record_request_end("eng-04", 503, eviction_pending=False)
+
+    time.sleep(0.08)
+    reaped = st.reap_idle_once()
+    self.assertEqual(reaped, 1)
+    self.assertTrue(done_evt.wait(timeout=3.0))
+    # Give finally block a moment to update counters after raising
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+      stats = st.stats_dict()
+      if any(s["status"] == "error" for s in stats["suspends"]):
+        break
+      time.sleep(0.02)
+
+    self.assertEqual(calls, [("eng-03", "async")])
+    stats = st.stats_dict()
+    self.assertIn(
+        {"mode": "async", "reason": "idle_timeout", "status": "error", "count": 1},
+        stats["suspends"],
+    )
+
   def test_gateway_http_endpoints_and_503_counting(self):
     st = gateway.GatewayState(
         atespace="triage-bench",
