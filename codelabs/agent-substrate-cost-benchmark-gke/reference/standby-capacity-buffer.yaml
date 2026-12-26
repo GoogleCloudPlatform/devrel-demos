@@ -1,0 +1,49 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Reference Standby CapacityBuffer (~8% idle cost on c3-standard-4 with 100 GiB disk).
+# Requires:
+#   1. GKE 1.37.1+ with --enable-autoprovisioning
+#   2. ComputeClass `substrate-gvisor-dense` applied
+#   3. atelet DaemonSet tolerating `buffer.gke.io/standby-capacity-node-suspended:Exists`
+apiVersion: v1
+kind: PodTemplate
+metadata:
+  name: substrate-worker-buffer-template
+  namespace: triage-bench
+template:
+  spec:
+    nodeSelector:
+      cloud.google.com/compute-class: substrate-gvisor-dense
+    containers:
+    - name: buffer-placeholder
+      image: registry.k8s.io/pause:3.9
+      resources:
+        requests:
+          cpu: "2"
+          memory: 6Gi
+---
+apiVersion: autoscaling.x-k8s.io/v1beta1
+kind: CapacityBuffer
+metadata:
+  name: substrate-standby-buffer
+  namespace: triage-bench
+  annotations:
+    # Allow atelet time to initialize and prewarm runsc before GKE suspends the node.
+    buffer.gke.io/standby-capacity-init-time: "3m"
+spec:
+  podTemplateRef:
+    name: substrate-worker-buffer-template
+  replicas: 1
+  provisioningStrategy: buffer.gke.io/standby-capacity

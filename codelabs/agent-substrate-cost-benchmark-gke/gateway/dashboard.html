@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Substrate · Live 24-Actor Fleet Visualizer</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --surface: #ffffff;
+      --border: #dadce0;
+      --ink: #202124;
+      --muted: #5f6368;
+      --blue: #1a73e8;
+      --blue-bg: #e8f0fe;
+      --green: #137333;
+      --green-bg: #e6f4ea;
+      --green-border: #34a853;
+      --red: #c5221f;
+      --red-bg: #fce8e6;
+      --red-border: #ea4335;
+      --amber: #b06000;
+      --amber-bg: #fef7e0;
+      --amber-border: #f9ab00;
+      --sleep-bg: #f1f3f4;
+      --sleep-ink: #5f6368;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 20px 24px 36px;
+      line-height: 1.4;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 1px 3px rgba(32, 33, 36, 0.06);
+    }
+    h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
+    .sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--sleep-bg);
+      color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .badge.ok { background: var(--green-bg); color: var(--green); border-color: #ceead6; }
+    .badge.warn { background: var(--amber-bg); color: var(--amber); border-color: #fde293; }
+    .badge.info { background: var(--blue-bg); color: var(--blue); border-color: #aecbfa; }
+
+    .controls {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+    }
+    .kpi-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+    .kpi-val { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-val.green { color: var(--green); }
+    .kpi-val.red { color: var(--red); }
+    .kpi-val.blue { color: var(--blue); }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    .action-bar {
+      margin-top: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .btn {
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn:hover:not(:disabled) { background: #1557b0; }
+    .wave-status { font-size: 13px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    .grid-title {
+      margin-top: 18px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .grid-title h2 { font-size: 15px; font-weight: 700; }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+
+    .fleet-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 960px) { .fleet-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .fleet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+    .tile {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    }
+    .tile-top { display: flex; justify-content: space-between; align-items: center; }
+    .tile-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 700; }
+    .tile-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); }
+    .tile-state {
+      margin-top: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 6px;
+      display: inline-block;
+      background: var(--sleep-bg);
+      color: var(--sleep-ink);
+    }
+    .tile-meta { margin-top: 6px; font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-height: 15px; }
+
+    .tile.state-running { background: var(--green-bg); border-color: var(--green-border); transform: translateY(-1px); }
+    .tile.state-running .tile-state { background: #137333; color: #fff; }
+    .tile.state-warm_idle { background: var(--amber-bg); border-color: var(--amber-border); }
+    .tile.state-warm_idle .tile-state { background: #b06000; color: #fff; }
+    .tile.state-suspending { background: var(--blue-bg); border-color: var(--blue); }
+    .tile.state-suspending .tile-state { background: var(--blue); color: #fff; }
+    .tile.state-saturated_503 { background: var(--red-bg); border-color: var(--red-border); }
+    .tile.state-saturated_503 .tile-state { background: var(--red); color: #fff; }
+    .tile.state-error { background: var(--red-bg); border-color: var(--red-border); }
+    .tile.state-error .tile-state { background: var(--red); color: #fff; }
+
+    .feature-strip {
+      margin-top: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .feature-strip strong { color: var(--ink); display: block; margin-bottom: 2px; font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Agent Substrate · Live 24-Actor Fleet Visualizer</h1>
+        <div class="sub">Watch stateful gVisor sandboxes wake on demand, share warm Worker slots, and sleep back to $0 compute.</div>
+      </div>
+      <div class="badges">
+        <span id="badge-atespace" class="badge info">atespace: triage-bench</span>
+        <span class="badge info">mTLS: ate-target-actor</span>
+        <span id="badge-idle" class="badge warn">IDLE_AFTER: --</span>
+        <span id="badge-mode" class="badge warn">SUSPEND_MODE: --</span>
+      </div>
+    </header>
+
+    <section class="controls">
+      <div class="kpi">
+        <div class="kpi-label">HTTP 200 OK</div>
+        <div id="kpi-200" class="kpi-val green">0</div>
+        <div class="kpi-sub">Served via SPIFFE mTLS</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">HTTP 503 (Park Timeout)</div>
+        <div id="kpi-503" class="kpi-val red">0</div>
+        <div class="kpi-sub">atenet-router 5s budget exceeded</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Async Idle Suspends</div>
+        <div id="kpi-async" class="kpi-val blue">0</div>
+        <div class="kpi-sub">Local /var/lib/ate cache (~132ms)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Active / Holding Slot</div>
+        <div id="kpi-active" class="kpi-val">0 / 24</div>
+        <div class="kpi-sub">Sleeping Actors consume $0 CPU</div>
+      </div>
+    </section>
+
+    <section class="action-bar">
+      <button id="btn-wave" class="btn" type="button">Fire 1 Wave (24 Actors, concurrency=12)</button>
+      <div id="wave-status" class="wave-status">Observing live traffic from Cloud Shell (ate-kit benchmark) or browser trigger...</div>
+    </section>
+
+    <div class="grid-title">
+      <h2>24 Isolated Engineer Actors (eng-01 .. eng-24)</h2>
+      <div class="legend">
+        <span><span class="dot" style="background:#dadce0"></span>Sleeping ($0)</span>
+        <span><span class="dot" style="background:#137333"></span>Running (Active)</span>
+        <span><span class="dot" style="background:#b06000"></span>Holding Slot (Idle Timer)</span>
+        <span><span class="dot" style="background:#1a73e8"></span>Checkpointing (Suspend)</span>
+        <span><span class="dot" style="background:#c5221f"></span>503 (No Worker Room)</span>
+      </div>
+    </div>
+
+    <main id="fleet-grid" class="fleet-grid"></main>
+
+    <section class="feature-strip">
+      <div>
+        <strong>1. SPIFFE mTLS Ingress (ate-target-actor)</strong>
+        One gateway routes all 24 Actors through atenet-router without per-Actor Services or Pod IPs.
+      </div>
+      <div>
+        <strong>2. WorkerPool Bin-Packing (slots_per_worker)</strong>
+        Pilot (2 slots) lights up 2 tiles green; right-sized dense Workers (12 slots) light up 12 tiles on the exact same 2 VMs.
+      </div>
+      <div>
+        <strong>3. Async Local Cache + 5s Request Parking</strong>
+        With IDLE_AFTER=1s and --mode=async, slots checkpoint to /var/lib/ate and recycle inside 5s so all 24 tiles finish green (0% 503).
+      </div>
+      <div>
+        <strong>4. Cardinality-Safe Telemetry (/metrics)</strong>
+        Prometheus /metrics stays bounded (zero eng-* labels) even as this UI inspects live /stats.
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STATE_LABELS = {
+      suspended: "SLEEPING · $0",
+      running: "RUNNING",
+      warm_idle: "HOLDING SLOT",
+      suspending: "CHECKPOINTING",
+      saturated_503: "503 PARK TIMEOUT",
+      error: "ERROR",
+    };
+
+    const grid = document.getElementById("fleet-grid");
+    const tileMap = new Map();
+
+    function ensureTiles(count) {
+      for (let i = 1; i <= count; i++) {
+        const name = "eng-" + String(i).padStart(2, "0");
+        if (tileMap.has(name)) continue;
+        const tile = document.createElement("div");
+        tile.className = "tile state-suspended";
+
+        const top = document.createElement("div");
+        top.className = "tile-top";
+        const nm = document.createElement("span");
+        nm.className = "tile-name";
+        nm.textContent = name;
+        const code = document.createElement("span");
+        code.className = "tile-code";
+        code.textContent = "--";
+        top.appendChild(nm);
+        top.appendChild(code);
+
+        const st = document.createElement("div");
+        st.className = "tile-state";
+        st.textContent = STATE_LABELS.suspended;
+
+        const meta = document.createElement("div");
+        meta.className = "tile-meta";
+        meta.textContent = "idle · 0 reqs";
+
+        tile.appendChild(top);
+        tile.appendChild(st);
+        tile.appendChild(meta);
+        grid.appendChild(tile);
+        tileMap.set(name, { tile, code, st, meta });
+      }
+    }
+
+    function updateTile(actor) {
+      if (!tileMap.has(actor.name)) return;
+      const refs = tileMap.get(actor.name);
+      const state = STATE_LABELS[actor.state] ? actor.state : "suspended";
+      refs.tile.className = "tile state-" + state;
+      refs.st.textContent = STATE_LABELS[state];
+      refs.code.textContent = actor.last_status ? ("HTTP " + actor.last_status) : "--";
+      const parts = [];
+      if (typeof actor.last_latency_ms === "number") parts.push(Math.round(actor.last_latency_ms) + "ms");
+      if (actor.last_suspend_mode) parts.push(actor.last_suspend_mode);
+      if (actor.hits) parts.push(actor.hits + " req");
+      refs.meta.textContent = parts.length ? parts.join(" · ") : "idle · 0 reqs";
+    }
+
+    async function pollStats() {
+      try {
+        const resp = await fetch("/stats", { cache: "no-store" });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const actorCount = Number(data.actor_count) || 24;
+        ensureTiles(actorCount);
+
+        document.getElementById("badge-atespace").textContent = "atespace: " + (data.atespace || "triage-bench");
+        const idleBadge = document.getElementById("badge-idle");
+        idleBadge.textContent = "IDLE_AFTER: " + data.idle_after_seconds + "s";
+        idleBadge.className = "badge " + (Number(data.idle_after_seconds) <= 2 ? "ok" : "warn");
+
+        const modeBadge = document.getElementById("badge-mode");
+        modeBadge.textContent = "SUSPEND_MODE: " + data.suspend_mode;
+        modeBadge.className = "badge " + (data.suspend_mode === "async" ? "ok" : "warn");
+
+        const reqs = data.requests || {};
+        document.getElementById("kpi-200").textContent = String(reqs["200"] || 0);
+        document.getElementById("kpi-503").textContent = String(reqs["503"] || 0);
+        let asyncCount = 0;
+        for (const s of (data.suspends || [])) {
+          if (s.mode === "async" && s.status === "ok") asyncCount += (s.count || 0);
+        }
+        document.getElementById("kpi-async").textContent = String(asyncCount);
+        document.getElementById("kpi-active").textContent = String(data.active_tracked_actors || 0) + " / " + actorCount;
+
+        for (const actor of (data.actors || [])) {
+          updateTile(actor);
+        }
+      } catch (_err) {
+        // Ignore transient poll glitches during gateway rollout
+      }
+    }
+
+    document.getElementById("btn-wave").addEventListener("click", async () => {
+      const btn = document.getElementById("btn-wave");
+      const statusEl = document.getElementById("wave-status");
+      btn.disabled = true;
+      const actors = Array.from({ length: 24 }, (_, idx) => "eng-" + String(idx + 1).padStart(2, "0"));
+      let ok = 0, s503 = 0, other = 0, cursor = 0;
+      const t0 = performance.now();
+      statusEl.textContent = "Wave running (24 Actors, concurrency=12)...";
+
+      async function worker() {
+        while (cursor < actors.length) {
+          const name = actors[cursor++];
+          try {
+            const r = await fetch("/actors/" + name + "/triage", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ case_id: "UI-WAVE", work_ms: 60 }),
+            });
+            if (r.status >= 200 && r.status < 300) ok++;
+            else if (r.status === 503) s503++;
+            else other++;
+          } catch (_e) {
+            other++;
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: 12 }, () => worker()));
+      const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+      statusEl.textContent = "Wave done in " + elapsed + "s: " + ok + "/24 OK · 503=" + s503 + " · other=" + other;
+      btn.disabled = false;
+      pollStats();
+    });
+
+    ensureTiles(24);
+    const onceOnly = new URLSearchParams(window.location.search).has("once");
+    async function pollLoop() {
+      await pollStats();
+      if (!onceOnly) {
+        setTimeout(pollLoop, 400);
+      }
+    }
+    pollLoop();
+  </script>
+</body>
+</html>

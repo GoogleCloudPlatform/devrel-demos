@@ -1,0 +1,74 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Google Cloud Managed Service for Prometheus (GMP) SLO rules adapted from
+# upstream Agent Substrate docs/examples/gmp-alerting-rules.yaml.
+apiVersion: monitoring.googleapis.com/v1
+kind: ClusterRules
+metadata:
+  name: substrate-slos-and-alerts
+spec:
+  groups:
+  - name: ate_resume_actor_capacity_slo_recording_rules
+    rules:
+    - record: aterules:actor_resume_no_capacity:rate5m
+      expr: |
+        sum(rate({"ate.actor.lifecycle.operation.duration_count", top_level_controller_name="ate-api-server", "ate.actor.operation.name"="resume", "error.type"="ResourceExhausted"}[5m]))
+        or vector(0)
+    - record: aterules:actor_resume_valid:rate5m
+      expr: |
+        sum(rate({"ate.actor.lifecycle.operation.duration_count", top_level_controller_name="ate-api-server", "ate.actor.operation.name"="resume"}[5m]))
+        or vector(0)
+    - record: aterules:actor_resume_no_capacity:ratio_rate5m
+      expr: |
+        aterules:actor_resume_no_capacity:rate5m
+        /
+        aterules:actor_resume_valid:rate5m
+    - record: aterules:actor_resume_no_capacity:ratio_rate1h
+      expr: |
+        avg_over_time(aterules:actor_resume_no_capacity:rate5m[1h])
+        /
+        avg_over_time(aterules:actor_resume_valid:rate5m[1h])
+  - name: ate_resume_actor_capacity_slo_alerts
+    rules:
+    - alert: AteResumeActorCapacityBurnPage
+      expr: |
+        aterules:actor_resume_no_capacity:ratio_rate1h > (14.4 * 0.01)
+        and
+        aterules:actor_resume_no_capacity:ratio_rate5m > (14.4 * 0.01)
+      labels:
+        severity: page
+        slo: ate-resume-actor-capacity
+      annotations:
+        summary: "High ResumeActor out-of-capacity error budget burn rate"
+        description: "ResumeActor ResourceExhausted failures are burning the 30d 99% capacity budget."
+  - name: ate_workerpool_alerts
+    rules:
+    - alert: AteWorkerPoolUnderProvisioned
+      expr: |
+        sum by (ate_workerpool_name) (
+          label_replace({"ate.workerpool.workers"}, "ate_workerpool_name", "$1", "ate.workerpool.name", "(.*)")
+        )
+        <
+        min_over_time(
+          sum by (ate_workerpool_name) (
+            label_replace({"ate.workerpool.desired_workers"}, "ate_workerpool_name", "$1", "ate.workerpool.name", "(.*)")
+          )[5m:1m]
+        )
+      for: 5m
+      labels:
+        severity: page
+      annotations:
+        summary: "WorkerPool registered workers below desired count"
+        description: "WorkerPool {{ $labels.ate_workerpool_name }} has fewer registered workers than desired for over 5 minutes."
