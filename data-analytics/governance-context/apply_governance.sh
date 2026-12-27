@@ -24,16 +24,28 @@ apply_governance() {
     local ENTRY_ID="bigquery.googleapis.com/projects/${PROJECT_ID}/datasets/${DATASET}/tables/${TABLE}"
 
     echo "👉 Processing: ${DATASET}.${TABLE}..."
-    
-    # Execute update via gcloud command
-    gcloud dataplex entries update "${ENTRY_ID}" \
-        --project="${PROJECT_ID}" \
-        --location="${REGION}" \
-        --entry-group="${ENTRY_GROUP}" \
-        --update-aspects="./aspect_payloads/${YAML_FILE}" \
-        --quiet
 
-    echo "   -> ✅ Success!"
+    # Retry briefly in case Knowledge Catalog is still indexing newly created BigQuery entries.
+    local MAX_ATTEMPTS=5
+    local ATTEMPT=1
+    while true; do
+        if gcloud dataplex entries update "${ENTRY_ID}" \
+            --project="${PROJECT_ID}" \
+            --location="${REGION}" \
+            --entry-group="${ENTRY_GROUP}" \
+            --update-aspects="./aspect_payloads/${YAML_FILE}" \
+            --quiet; then
+            echo "   -> ✅ Success!"
+            break
+        fi
+        if [ "${ATTEMPT}" -ge "${MAX_ATTEMPTS}" ]; then
+            echo "   -> ❌ Failed to apply governance aspect to ${DATASET}.${TABLE} after ${MAX_ATTEMPTS} attempts."
+            return 1
+        fi
+        echo "   -> Waiting for Knowledge Catalog entry indexing (attempt ${ATTEMPT}/${MAX_ATTEMPTS}); retrying in 5s..."
+        sleep 5
+        ATTEMPT=$((ATTEMPT + 1))
+    done
 }
 
 echo "🚀 [Start] Applying governance aspects via gcloud (Project: ${PROJECT_ID}, Region: ${REGION})..."

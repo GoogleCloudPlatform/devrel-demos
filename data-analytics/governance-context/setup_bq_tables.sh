@@ -74,12 +74,12 @@ insert_if_empty() {
   local INSERT_SQL="$2"
   local ROW_COUNT
 
-  ROW_COUNT=$(bq query --location="${REGION}" --use_legacy_sql=false --format=csv --quiet \
+  ROW_COUNT=$(bq query --project_id="${PROJECT_ID}" --location="${REGION}" --use_legacy_sql=false --format=csv --quiet \
     "SELECT COUNT(1) FROM \`${TABLE_REF}\`" | tail -n 1 | tr -d '[:space:]')
 
   if [ "${ROW_COUNT}" = "0" ]; then
     echo "  -> Inserting sample rows into ${TABLE_REF}..."
-    bq query --location="${REGION}" --use_legacy_sql=false --quiet "${INSERT_SQL}"
+    bq query --project_id="${PROJECT_ID}" --location="${REGION}" --use_legacy_sql=false --quiet "${INSERT_SQL}"
   else
     echo "  -> Table ${TABLE_REF} already contains ${ROW_COUNT} rows; skipping insert."
   fi

@@ -34,13 +34,15 @@ Scripts in the root directory that simulate an automated governance pipeline.
 
 ### 4. Production AI agent application (MCP and ADK)
 Located in the `mcp_server/` directory, these files are used in Part 2 to deploy the web application.
-* **`mcp_server/agent.py`**: Core application built with **Google's Agent Development Kit (ADK)**.
-  * Connects to the Google-managed Knowledge Catalog MCP Server (`https://dataplex.googleapis.com/mcp`) with dynamic per-request OAuth2 token refresh.
-  * Runs a `SequentialAgent` workflow with a `governance_researcher` agent (equipped with the `knowledge-catalog-governance` skill) and a `compliance_formatter` agent.
-* **`mcp_server/main.py`**: FastAPI server entrypoint running Uvicorn with the ADK web UI enabled.
-* **`mcp_server/Dockerfile`**: Container definition for deploying the backend to Cloud Run.
-* **`mcp_server/requirements.txt`**: Python dependencies for the ADK application.
-* **`mcp_server/__init__.py`**: Python package initialization file.
+* `mcp_server/agent.py` contains the core application built with **Google's Agent Development Kit (ADK) 2.x**.
+  * Connects to the Google-managed Knowledge Catalog MCP Server (`https://dataplex.googleapis.com/mcp`) over Streamable HTTP with dynamic per-request OAuth2 token refresh (`header_provider`) and read-only `tool_filter`.
+  * Uses `gemini-4-neon` by default (configurable via `GEMINI_MODEL`) on `GOOGLE_CLOUD_LOCATION=global`, while keeping BigQuery and Knowledge Catalog lookups in `${REGION}`.
+  * Runs an ADK 2.x `Workflow` graph (`edges=[("START", governance_researcher, compliance_formatter)]`) chaining a `governance_researcher` agent (equipped with the `knowledge-catalog-governance` skill) into a `compliance_formatter` agent.
+* `mcp_server/main.py` provides the FastAPI server entrypoint running Uvicorn with the ADK web UI enabled.
+* `mcp_server/Dockerfile` defines the Python 3.11 container for deploying the backend to Cloud Run.
+* `mcp_server/requirements.txt` pins `google-adk[gcp,mcp]>=2.0.0,<3.0.0` and the runtime libraries for the ADK application.
+* `mcp_server/.gcloudignore` excludes local `.env` and `.venv/` files from Cloud Run uploads so runtime variables are injected cleanly with `--set-env-vars`.
+* `mcp_server/__init__.py` initializes the Python package.
 
 ---
 

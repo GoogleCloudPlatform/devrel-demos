@@ -6,8 +6,7 @@ from dotenv import load_dotenv
 import google.auth
 import google.auth.transport.requests
 import google.cloud.logging
-from google.adk.agents import SequentialAgent
-from google.adk.agents.llm_agent import LlmAgent
+from google.adk import Agent, Workflow
 from google.adk.agents.readonly_context import ReadonlyContext
 from google.adk.planners import BuiltInPlanner
 from google.adk.skills import load_skill_from_dir
@@ -29,7 +28,10 @@ model_name = os.getenv("GEMINI_MODEL", "gemini-4-neon")
 
 project_id = os.getenv("GOOGLE_CLOUD_PROJECT")
 if not project_id:
-    raise ValueError("The environment variable GOOGLE_CLOUD_PROJECT is not set.")
+    raise ValueError(
+        "The environment variable GOOGLE_CLOUD_PROJECT is not set. "
+        "Set it in .env for local runs or via --set-env-vars when deploying to Cloud Run."
+    )
 
 # Keep BigQuery and Knowledge Catalog metadata regional while Gemini uses
 # GOOGLE_CLOUD_LOCATION=global for model availability.
@@ -86,7 +88,7 @@ low_thinking_planner = BuiltInPlanner(
 )
 
 # --- 1. Governance Researcher Agent ---
-governance_researcher = LlmAgent(
+governance_researcher = Agent(
     name="governance_researcher",
     model=model_name,
     planner=low_thinking_planner,
@@ -103,7 +105,7 @@ governance_researcher = LlmAgent(
 
     YOUR WORKFLOW:
     1. First, check if the user query is related to data analytics assets, database tables, or data compliance.
-       - If YES: Call `load_skill` with `name="knowledge-catalog-governance"` to load the rules, then use `search_entries` and `lookup_entry` to locate and verify a certified compliant table.
+       - If YES: Call `load_skill` with `skill_name="knowledge-catalog-governance"` to load the rules, then use `search_entries` and `lookup_entry` to locate and verify a certified compliant table.
        - If NO (e.g., general chit-chat, unrelated tasks): Skip skill loading and output a JSON object indicating it is out of scope:
          {{"error": "out_of_scope", "message": "The query does not pertain to data catalog search or governance compliance."}}
     2. For `search_entries`, set `projectId` to `{project_id}`, `scopeType` to `"PROJECT"`, and `scopeId` to `{project_id}`. For `lookup_entry`, set `projectId` to `{project_id}`, `location` to `{location}`, `entry` to the full `dataplexEntry.name` returned by `search_entries`, and `view` to `"ALL"`.
@@ -114,7 +116,7 @@ governance_researcher = LlmAgent(
 )
 
 # --- 2. Response Formatter Agent ---
-compliance_formatter = LlmAgent(
+compliance_formatter = Agent(
     name="compliance_formatter",
     model=model_name,
     planner=low_thinking_planner,
@@ -138,12 +140,11 @@ compliance_formatter = LlmAgent(
     """,
 )
 
-# --- Root Agent Workflow ---
-root_agent = SequentialAgent(
+# --- Root Agent Workflow (ADK 2.x) ---
+root_agent = Workflow(
     name="governance_workflow",
-    description="Workflow to learn metadata rules, search with strict syntax, and recommend assets.",
-    sub_agents=[
-        governance_researcher,
-        compliance_formatter,
+    description="Workflow to verify metadata rules, search with strict syntax, and recommend assets.",
+    edges=[
+        ("START", governance_researcher, compliance_formatter),
     ],
 )
