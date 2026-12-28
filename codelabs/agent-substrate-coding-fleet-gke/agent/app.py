@@ -59,7 +59,12 @@ SSL_CERT_FILE = os.environ.get("SSL_CERT_FILE", "/etc/ate-certs/ca-bundle.pem")
 
 BUCKET_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$")
 OBJECT_RE = re.compile(r"^[A-Za-z0-9._/-]{1,128}$")
-TICKET_RE = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
+# Static allowlist prevents uncontrolled user input from reaching filesystem paths.
+ALLOWED_TICKET_PATCHES: Dict[str, str] = {
+    "INC-201": "INC-201.patch",
+    "INC-202": "INC-202.patch",
+    "INC-203": "INC-203.patch",
+}
 
 # Deterministic autonomous code fixes for the 3 Checkout & Billing incident modules.
 MODULE_FIXES: Dict[str, Dict[str, str]] = {
@@ -230,14 +235,25 @@ def _http_json(
       except json.JSONDecodeError:
         return int(resp.status), {"raw": raw[:400]}
   except urllib.error.HTTPError as exc:
-    raw = exc.read().decode("utf-8", errors="replace")
-    try:
-      body = json.loads(raw) if raw.strip() else {"error": str(exc)}
-    except json.JSONDecodeError:
-      body = {"error": raw[:400] or str(exc)}
-    return int(exc.code), body
+    code = int(exc.code)
+    print(
+        json.dumps({"event": "upstream_http_error", "url": url, "status": code}),
+        file=sys.stdout,
+        flush=True,
+    )
+    return code, {"error": f"upstream returned HTTP {code}"}
   except Exception as exc:
-    return 0, {"error": f"{type(exc).__name__}: {exc}"}
+    print(
+        json.dumps({
+            "event": "upstream_request_error",
+            "url": url,
+            "error_type": type(exc).__name__,
+            "detail": str(exc)[:300],
+        }),
+        file=sys.stdout,
+        flush=True,
+    )
+    return 0, {"error": "upstream request failed"}
 
 
 def _build_egress_ssl_context() -> ssl.SSLContext:
@@ -315,10 +331,19 @@ async def get_state():
   }
 
 
+def _resolve_patch_file(ticket: str) -> tuple[str, Path]:
+  """Map a supported ticket ID to a static patch filename inside REPO_DIR."""
+  patch_name = ALLOWED_TICKET_PATCHES.get(ticket)
+  if patch_name is None:
+    raise HTTPException(
+        status_code=400,
+        detail="Unsupported ticket identifier. Choose INC-201, INC-202, or INC-203.",
+    )
+  return patch_name, REPO_DIR / patch_name
+
+
 def _do_submit_pr(ticket: str) -> Dict[str, Any]:
-  if not TICKET_RE.match(ticket):
-    raise HTTPException(status_code=400, detail="Invalid ticket identifier")
-  patch_path = REPO_DIR / f"{ticket}.patch"
+  _, patch_path = _resolve_patch_file(ticket)
   patch_text = (
       patch_path.read_text(encoding="utf-8", errors="replace")
       if patch_path.is_file()
@@ -359,10 +384,7 @@ def _do_upload_gcs(bucket: str, object_name: str, ticket: str) -> Dict[str, Any]
     raise HTTPException(status_code=400, detail="Invalid GCS bucket name")
   if not OBJECT_RE.match(object_name) or ".." in object_name.split("/"):
     raise HTTPException(status_code=400, detail="Invalid GCS object name")
-  if not TICKET_RE.match(ticket):
-    raise HTTPException(status_code=400, detail="Invalid ticket identifier")
-
-  patch_path = REPO_DIR / f"{ticket}.patch"
+  _, patch_path = _resolve_patch_file(ticket)
   content = (
       patch_path.read_bytes()
       if patch_path.is_file()
@@ -395,9 +417,31 @@ def _do_upload_gcs(bucket: str, object_name: str, ticket: str) -> Dict[str, Any]
         pass
   except urllib.error.HTTPError as exc:
     gcs_status = int(exc.code)
-    err_msg = exc.read().decode("utf-8", errors="replace")[:350]
+    print(
+        json.dumps({
+            "event": "gcs_upload_http_error",
+            "status": gcs_status,
+            "bucket": bucket,
+            "object_name": object_name,
+        }),
+        file=sys.stdout,
+        flush=True,
+    )
+    if gcs_status == 403:
+      err_msg = "GCP IAM permission denied for this Actor principal (HTTP 403)"
+    else:
+      err_msg = f"GCS upload rejected (HTTP {gcs_status})"
   except Exception as exc:
-    err_msg = f"{type(exc).__name__}: {exc}"
+    print(
+        json.dumps({
+            "event": "gcs_upload_error",
+            "error_type": type(exc).__name__,
+            "detail": str(exc)[:300],
+        }),
+        file=sys.stdout,
+        flush=True,
+    )
+    err_msg = "GCS upload request failed"
 
   result = {
       "ok": 200 <= gcs_status < 300,
@@ -420,9 +464,8 @@ async def solve(req: SolveRequest):
   ensure_repo_seeded()
   mod = req.module.strip().lower()
   if mod not in MODULE_FIXES:
-    raise HTTPException(status_code=400, detail=f"Unsupported module `{mod}`. Choose billing, tax, or discount.")
-  if not TICKET_RE.match(req.ticket):
-    raise HTTPException(status_code=400, detail="Invalid ticket identifier")
+    raise HTTPException(status_code=400, detail="Unsupported module. Choose billing, tax, or discount.")
+  patch_name, patch_file = _resolve_patch_file(req.ticket)
 
   spec = MODULE_FIXES[mod]
   target_file = REPO_DIR / spec["file"]
@@ -454,7 +497,6 @@ async def solve(req: SolveRequest):
   if not diff_text:
     diff_text = f"# {req.ticket}: {spec['file']} already patched and verified.\n"
 
-  patch_file = REPO_DIR / f"{req.ticket}.patch"
   patch_file.write_text(diff_text, encoding="utf-8")
   patch_sha = hashlib.sha256(diff_text.encode("utf-8")).hexdigest()[:16]
 
@@ -474,7 +516,7 @@ async def solve(req: SolveRequest):
       "ticket": req.ticket,
       "module": mod,
       "file": spec["file"],
-      "patch_file": f"repo/{req.ticket}.patch",
+      "patch_file": f"repo/{patch_name}",
       "patch_sha": patch_sha,
       "tests_before": tests_before,
       "tests_after": tests_after,
@@ -492,7 +534,7 @@ async def solve(req: SolveRequest):
     summary["pr_status"] = pr_res.get("status")
 
   if req.upload_gcs and req.bucket:
-    gcs_res = _do_upload_gcs(req.bucket, f"patches/{req.ticket}.patch", req.ticket)
+    gcs_res = _do_upload_gcs(req.bucket, f"patches/{patch_name}", req.ticket)
     summary["gcs_status"] = gcs_res.get("gcs_status")
 
   runtime_state["solved_tickets"][req.ticket] = {

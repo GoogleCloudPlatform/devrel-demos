@@ -445,8 +445,16 @@ def fetch_pr_submissions(pr_gate_url: str) -> Tuple[int, bytes]:
     with urllib.request.urlopen(req, timeout=5.0) as resp:
       return int(resp.status), resp.read()
   except Exception as exc:
+    print(
+        json.dumps({
+            "event": "pr_gate_fetch_error",
+            "error_type": type(exc).__name__,
+            "detail": str(exc)[:300],
+        }),
+        flush=True,
+    )
     return 502, json.dumps({
-        "error": f"pr-gate unreachable: {type(exc).__name__}: {exc}",
+        "error": "pr-gate unreachable",
         "cached_jwks_kids": [],
         "accepted_count": 0,
         "rejected_count": 0,
@@ -491,7 +499,16 @@ def make_handler(state: FleetGatewayState, forward_fn, pr_fetcher=None):
           pass
         self._send(status, ctype, payload)
       except Exception as exc:
-        err_body = json.dumps({"error": f"upstream router error: {type(exc).__name__}: {exc}"}).encode()
+        print(
+            json.dumps({
+                "event": "upstream_router_error",
+                "actor": actor,
+                "error_type": type(exc).__name__,
+                "detail": str(exc)[:300],
+            }),
+            flush=True,
+        )
+        err_body = json.dumps({"error": "upstream router error"}).encode()
         self._send(502, "application/json", err_body)
       finally:
         elapsed_ms = (time.monotonic() - t0) * 1000.0

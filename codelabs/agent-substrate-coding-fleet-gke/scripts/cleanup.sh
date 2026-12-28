@@ -149,10 +149,11 @@ rm -rf /tmp/substrate
 rm -f "${HOME}/.cache/ate-setup/installs/gke_${PROJECT_ID}_${CLUSTER_LOCATION}_${CLUSTER_NAME}.yaml"
 
 echo "==> [6/6] Checking for orphaned data-postgres-0 persistent disks..."
-ORPHAN_DISKS="$(gcloud compute disks list --project="$PROJECT_ID" --format=json \
-  | jq -r '.[] | select((.description // "") | contains("data-postgres-0")) | [.name, (.zone | split("/") | last), "\(.sizeGb)GB", .status] | @tsv')"
+ORPHAN_DISKS="$(gcloud compute disks list --project="$PROJECT_ID" \
+  --filter="description:data-postgres-0" \
+  --format="value(name,zone.basename(),sizeGb,status)")"
 if [[ -n "$ORPHAN_DISKS" ]]; then
-  printf "NAME\tZONE\tSIZE\tSTATUS\n%s\n" "$ORPHAN_DISKS"
+  printf "NAME\tZONE\tSIZE_GB\tSTATUS\n%s\n" "$ORPHAN_DISKS"
 else
   echo "No orphaned data-postgres-0 disks found."
 fi

@@ -260,6 +260,23 @@ class ManifestsAndTasksValidationTests(unittest.TestCase):
       )
       self.assertEqual(proc.returncode, 0, f"{name}: {proc.stderr}")
 
+  def test_agent_patch_allowlist_blocks_path_traversal(self):
+    src = (LAB_DIR / "agent" / "app.py").read_text(encoding="utf-8")
+    self.assertIn("ALLOWED_TICKET_PATCHES", src)
+    self.assertIn("def _resolve_patch_file", src)
+    try:
+      import fastapi  # noqa: F401
+      import uvicorn  # noqa: F401
+    except ImportError:
+      return
+    agent_mod = _load_module("ep4_agent_mod", "agent/app.py")
+    name, path = agent_mod._resolve_patch_file("INC-201")
+    self.assertEqual(name, "INC-201.patch")
+    self.assertEqual(path.name, "INC-201.patch")
+    with self.assertRaises(agent_mod.HTTPException) as ctx:
+      agent_mod._resolve_patch_file("../../etc/passwd")
+    self.assertEqual(ctx.exception.status_code, 400)
+
 
 if __name__ == "__main__":
   unittest.main()

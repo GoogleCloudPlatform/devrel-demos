@@ -142,7 +142,7 @@ fi
 GOLDEN_TAG=""
 for _ in $(seq 1 45); do
   GOLDEN_TAG="$(kubectl ate get actor-template triage-bot-v3-gvisor -a "${ATESPACE}" -o json \
-    | jq -r '.status.goldenSnapshotStatus.goldenTag.name // empty')"
+    | python3 -c "import json, sys; d = json.load(sys.stdin) or {}; print((((d.get('status') or {}).get('goldenSnapshotStatus') or {}).get('goldenTag') or {}).get('name') or '')")"
   if [[ -n "$GOLDEN_TAG" ]]; then
     echo "==> gVisor Golden Snapshot ready: ${GOLDEN_TAG}"
     break
