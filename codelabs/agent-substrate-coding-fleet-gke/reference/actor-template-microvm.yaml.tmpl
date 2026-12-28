@@ -1,0 +1,90 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Multi-container MicroVM ActorTemplate (`agent` + memory-capped `test-runner`).
+# Unlike gVisor (which enforces only the Actor ceiling), MicroVM enforces
+# `containers[].resources.limits` via guest kernel cgroups: a runaway test or
+# memory bomb inside `test-runner` is OOM-killed at 128 MiB while `agent` stays alive.
+metadata:
+  atespace: coding-fleet
+  name: triage-bot-v3-coder
+workerSelector:
+  matchLabels:
+    workload: coding-microvm
+containers:
+- name: agent
+  image: ${AGENT_IMAGE_V3}
+  env:
+  - name: APP_VERSION
+    value: "v3"
+  - name: WORKSPACE_DIR
+    value: "/workspace"
+  - name: TEST_RUNNER_URL
+    value: "http://127.0.0.1:8081"
+  - name: PR_GATE_URL
+    value: "http://pr-gate.coding-fleet.svc.cluster.local:8080"
+  - name: SSL_CERT_FILE
+    value: "/etc/ate-certs/ca-bundle.pem"
+  - name: REQUESTS_CA_BUNDLE
+    value: "/etc/ate-certs/ca-bundle.pem"
+  resources:
+    limits:
+      cpuMillicores: 500
+      memoryBytes: 335544320 # 320 MiB
+  wakeupProbe:
+    httpGet:
+      path: /readyz
+      port: 80
+    timeoutSeconds: 120
+  volumeMounts:
+  - name: workspace
+    mountPath: /workspace
+  - name: ate-certs
+    mountPath: /etc/ate-certs
+- name: test-runner
+  image: ${TEST_RUNNER_IMAGE}
+  env:
+  - name: WORKSPACE_DIR
+    value: "/workspace"
+  - name: RUNNER_PORT
+    value: "8081"
+  resources:
+    limits:
+      cpuMillicores: 400
+      memoryBytes: 134217728 # 128 MiB hard guest cgroup cap for untrusted tests
+  wakeupProbe:
+    httpGet:
+      path: /healthz
+      port: 8081
+    timeoutSeconds: 120
+  volumeMounts:
+  - name: workspace
+    mountPath: /workspace
+resources:
+  limits:
+    cpuMillicores: 1000
+    memoryBytes: 671088640 # 640 MiB total guest VM RAM (>= 128 MiB MicroVM min)
+snapshotConfig:
+  preferredFidelity: SNAPSHOT_FIDELITY_MEMORY
+volumes:
+- name: workspace
+  durableDir: {}
+- name: ate-certs
+  systemInfo:
+    dataSources:
+    - trustBundle:
+        names:
+        - egress-mitm.ate.dev
+        - system-roots.ate.dev
+        path: ca-bundle.pem

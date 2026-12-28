@@ -1,0 +1,32 @@
+[
+  {
+    "actor": "coder-inc-201",
+    "ticket": "INC-201",
+    "path": "/actors/coder-inc-201/solve",
+    "method": "POST",
+    "body": {
+      "ticket": "INC-201",
+      "module": "billing"
+    }
+  },
+  {
+    "actor": "coder-inc-202",
+    "ticket": "INC-202",
+    "path": "/actors/coder-inc-202/solve",
+    "method": "POST",
+    "body": {
+      "ticket": "INC-202",
+      "module": "tax"
+    }
+  },
+  {
+    "actor": "coder-inc-203",
+    "ticket": "INC-203",
+    "path": "/actors/coder-inc-203/solve",
+    "method": "POST",
+    "body": {
+      "ticket": "INC-203",
+      "module": "discount"
+    }
+  }
+]
