@@ -1,0 +1,77 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# INTENTIONALLY BROKEN SAMPLE for Step 2 static auditing with `ate-kit validate`.
+# Do NOT apply this file to your cluster!
+apiVersion: cloud.google.com/v1
+kind: ComputeClass
+metadata:
+  name: broken-microvm-class
+spec:
+  nodePoolAutoCreation:
+    enabled: true
+  nodePoolConfig:
+    sandbox:
+      type: microvm
+  priorityDefaults:
+    enableNestedVirtualization: true
+  priorities:
+  - machineFamily: e2
+---
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: broken-microvm-pool
+  namespace: coding-fleet
+  labels:
+    workload: coding-microvm
+spec:
+  replicas: 1
+  workerImage: ghcr.io/agent-substrate/substrate/ateworker-gvisor:v1.1.0
+  sandboxClasses:
+  - name: microvm
+---
+metadata:
+  atespace: coding-fleet
+  name: broken-coder-template
+workerSelector:
+  matchLabels:
+    workload: coding-microvm
+containers:
+- name: agent
+  image: us-central1-docker.pkg.dev/example/substrate-agents/coder-agent:latest
+  env:
+  - name: PR_GATE_TOKEN
+    value: "ghp_ExampleLeakedTokenValue999999999999"
+resources:
+  limits:
+    cpuMillicores: 1000
+    memoryBytes: 67108864
+---
+rules:
+- https:
+    hostnames:
+    - storage.googleapis.com
+    ports:
+      numbers: [443]
+    effects:
+      replaceHeaders:
+      - header: Authorization
+        prefix: "Bearer "
+        tokenExchange:
+          tokenUrl: http://sts.googleapis.com/v1/token
+          subjectActorJwt:
+            audiences:
+            - https://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/p/providers/o
+            expirationSeconds: 60

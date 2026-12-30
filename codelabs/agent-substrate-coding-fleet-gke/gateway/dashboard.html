@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Substrate · Live MicroVM Coding Fleet &amp; PR-Gate Visualizer</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --surface: #ffffff;
+      --border: #dadce0;
+      --ink: #202124;
+      --muted: #5f6368;
+      --blue: #1a73e8;
+      --blue-bg: #e8f0fe;
+      --green: #137333;
+      --green-bg: #e6f4ea;
+      --green-border: #34a853;
+      --purple: #7627bb;
+      --purple-bg: #f3e8fd;
+      --purple-border: #c58af9;
+      --teal: #007b83;
+      --teal-bg: #e4f7fb;
+      --red: #c5221f;
+      --red-bg: #fce8e6;
+      --red-border: #ea4335;
+      --amber: #b06000;
+      --amber-bg: #fef7e0;
+      --amber-border: #f9ab00;
+      --chip-bg: #f1f3f4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 20px 24px 36px;
+      line-height: 1.4;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 1px 3px rgba(32, 33, 36, 0.06);
+    }
+    h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
+    .sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--chip-bg);
+      color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .badge.info { background: var(--blue-bg); color: var(--blue); border-color: #aecbfa; }
+    .badge.purple { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-border); }
+    .badge.ok { background: var(--green-bg); color: var(--green); border-color: #ceead6; }
+
+    .kpis {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 16px;
+    }
+    .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+    .kpi-val { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-val.green { color: var(--green); }
+    .kpi-val.blue { color: var(--blue); }
+    .kpi-val.purple { color: var(--purple); }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    .action-bar {
+      margin-top: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .btn {
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn:hover:not(:disabled) { background: #1557b0; }
+    .status-line { font-size: 12.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    .section-head {
+      margin-top: 18px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .section-head h2 { font-size: 15px; font-weight: 700; }
+    .section-note { font-size: 12px; color: var(--muted); }
+
+    .fleet-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 980px) { .fleet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .fleet-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+    .card.state-running { border-color: var(--green-border); background: #f6fcf8; }
+    .card.state-eviction_pending { border-color: var(--amber-border); background: var(--amber-bg); }
+    .card.state-suspending { border-color: var(--blue); background: var(--blue-bg); }
+
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .actor-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; font-weight: 700; }
+    .rt-pill {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .rt-microvm { background: var(--purple-bg); color: var(--purple); border: 1px solid var(--purple-border); }
+    .rt-gvisor { background: var(--teal-bg); color: var(--teal); border: 1px solid #a1e4ee; }
+
+    .kernel-line {
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .kv-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .kv-row { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; gap: 6px; }
+    .kv-key { color: var(--muted); font-weight: 600; }
+    .pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--chip-bg);
+      color: var(--muted);
+      max-width: 175px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pill.ok { background: var(--green-bg); color: var(--green); }
+    .pill.err { background: var(--red-bg); color: var(--red); }
+    .pill.warn { background: var(--amber-bg); color: var(--amber); }
+    .pill.blue { background: var(--blue-bg); color: var(--blue); }
+    .pill.purple { background: var(--purple-bg); color: var(--purple); }
+
+    .ledger {
+      margin-top: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    thead { background: #f1f3f4; }
+    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #eceff1; }
+    th { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.35px; color: var(--muted); }
+    td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .empty-row { color: var(--muted); text-align: center; padding: 18px; font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Agent Substrate · Live MicroVM Coding Fleet &amp; PR-Gate Visualizer</h1>
+        <div class="sub">Cloud Hypervisor KVM MicroVMs + Guest-Cgroup OOM Isolation + Per-Actor OIDC JWTs &amp; Google Cloud WIF</div>
+      </div>
+      <div class="badges">
+        <span id="badge-atespace" class="badge info">atespace: coding-fleet</span>
+        <span class="badge purple">100% GA v1.1.0</span>
+        <span id="badge-jwks" class="badge ok">JWKS kids: --</span>
+      </div>
+    </header>
+
+    <section class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">Verified PR Submissions</div>
+        <div id="kpi-pr-ok" class="kpi-val green">0</div>
+        <div id="kpi-pr-rej" class="kpi-sub">rejected (401): 0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">OOM Sidecar Isolations</div>
+        <div id="kpi-oom" class="kpi-val blue">0</div>
+        <div class="kpi-sub">test-runner SIGKILLed; agent alive</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">GCS WIF (200 OK / 403 Denied)</div>
+        <div id="kpi-gcs" class="kpi-val purple">0 / 0</div>
+        <div class="kpi-sub">RFC 8693 STS · zero K8s Secrets</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Active OIDC Signing Keys</div>
+        <div id="kpi-kids" class="kpi-val">0</div>
+        <div id="kpi-kids-list" class="kpi-sub">ate-idp-server JWKS</div>
+      </div>
+    </section>
+
+    <section class="action-bar">
+      <button id="btn-dispatch" class="btn" type="button">Dispatch 3-Coder Fleet (INC-201 .. INC-203)</button>
+      <div id="status-line" class="status-line">Observing live fleet traffic from Cloud Shell (ate-kit fleet dispatch) or browser trigger...</div>
+    </section>
+
+    <div class="section-head">
+      <h2>Hybrid Fleet Actors (3 MicroVM Coders + 1 gVisor Baseline)</h2>
+      <div class="section-note">Each card reflects live kernel, OOM isolation, PR-Gate Actor JWT sub/kid, and GCS WIF IAM result.</div>
+    </div>
+    <main id="fleet-grid" class="fleet-grid"></main>
+
+    <div class="section-head">
+      <h2>Cryptographically Verified PR-Gate Audit Ledger (pr-gate.coding-fleet.svc)</h2>
+      <div class="section-note">Verified against https://idp.ate-system.svc/openid/v1/jwks — watch kid colors flip cleanly during live key rotation.</div>
+    </div>
+    <section class="ledger">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Verified Subject (sub)</th>
+            <th>Ticket</th>
+            <th>Patch SHA</th>
+            <th>Signing Key (kid)</th>
+            <th>Alg</th>
+            <th>Timestamp (UTC)</th>
+          </tr>
+        </thead>
+        <tbody id="ledger-body">
+          <tr><td colspan="7" class="empty-row">Waiting for signed Actor JWT submissions...</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const grid = document.getElementById("fleet-grid");
+    const ledgerBody = document.getElementById("ledger-body");
+    const cardMap = new Map();
+    const kidPalette = ["blue", "ok", "purple", "warn"];
+    const seenKidsOrder = [];
+
+    function kidColorClass(kid) {
+      if (!kid) return "";
+      let idx = seenKidsOrder.indexOf(kid);
+      if (idx === -1) {
+        seenKidsOrder.push(kid);
+        idx = seenKidsOrder.length - 1;
+      }
+      return kidPalette[idx % kidPalette.length];
+    }
+
+    function shortKid(kid) {
+      if (!kid) return "--";
+      return kid.length > 12 ? (kid.slice(0, 12) + "…") : kid;
+    }
+
+    function ensureCard(name) {
+      if (cardMap.has(name)) return cardMap.get(name);
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const top = document.createElement("div");
+      top.className = "card-top";
+      const nm = document.createElement("span");
+      nm.className = "actor-name";
+      nm.textContent = name;
+      const rt = document.createElement("span");
+      rt.className = "rt-pill";
+      rt.textContent = name.includes("gvisor") ? "GVISOR" : "MICROVM";
+      top.appendChild(nm);
+      top.appendChild(rt);
+
+      const kernel = document.createElement("div");
+      kernel.className = "kernel-line";
+      kernel.textContent = "kernel: -- · boot: --";
+
+      const list = document.createElement("div");
+      list.className = "kv-list";
+
+      function makeRow(label) {
+        const row = document.createElement("div");
+        row.className = "kv-row";
+        const k = document.createElement("span");
+        k.className = "kv-key";
+        k.textContent = label;
+        const v = document.createElement("span");
+        v.className = "pill";
+        v.textContent = "--";
+        row.appendChild(k);
+        row.appendChild(v);
+        list.appendChild(row);
+        return v;
+      }
+
+      const stPill = makeRow("State");
+      const testPill = makeRow("Tests");
+      const oomPill = makeRow("OOM Sidecar");
+      const jwtPill = makeRow("PR-Gate JWT");
+      const gcsPill = makeRow("GCS WIF");
+
+      card.appendChild(top);
+      card.appendChild(kernel);
+      card.appendChild(list);
+      grid.appendChild(card);
+
+      const refs = { card, rt, kernel, stPill, testPill, oomPill, jwtPill, gcsPill };
+      cardMap.set(name, refs);
+      return refs;
+    }
+
+    function updateActorCard(actor) {
+      const refs = ensureCard(actor.name);
+      refs.card.className = "card state-" + (actor.state || "idle");
+
+      const isGvisor = actor.runtime_hint === "gvisor";
+      refs.rt.className = "rt-pill " + (isGvisor ? "rt-gvisor" : "rt-microvm");
+      refs.rt.textContent = isGvisor ? "GVISOR · RUNSC" : "MICROVM · KVM";
+
+      const kStr = actor.kernel_release || "--";
+      const bStr = actor.boot_id || "--";
+      refs.kernel.textContent = "kernel: " + kStr + " · boot: " + bStr;
+
+      if (actor.eviction_pending) {
+        refs.stPill.className = "pill warn";
+        refs.stPill.textContent = "EVICTION PENDING";
+      } else if (actor.state === "running") {
+        refs.stPill.className = "pill ok";
+        refs.stPill.textContent = "RUNNING";
+      } else if (actor.state === "suspending") {
+        refs.stPill.className = "pill blue";
+        refs.stPill.textContent = "SYNC SUSPEND";
+      } else if (actor.hits > 0) {
+        refs.stPill.className = "pill ok";
+        refs.stPill.textContent = "ACTIVE · " + actor.hits + " req";
+      } else {
+        refs.stPill.className = "pill";
+        refs.stPill.textContent = "IDLE";
+      }
+
+      if (actor.tests_passed === true) {
+        refs.testPill.className = "pill ok";
+        refs.testPill.textContent = "PASS (" + (actor.module || "ok") + ")";
+      } else if (actor.tests_passed === false) {
+        refs.testPill.className = "pill err";
+        refs.testPill.textContent = "FAIL";
+      } else {
+        refs.testPill.className = "pill";
+        refs.testPill.textContent = "--";
+      }
+
+      if (actor.oom_isolated === true) {
+        refs.oomPill.className = "pill blue";
+        refs.oomPill.textContent = "ISOLATED (-9)";
+      } else if (actor.oom_isolated === false) {
+        refs.oomPill.className = "pill warn";
+        refs.oomPill.textContent = "NOT CAPPED";
+      } else {
+        refs.oomPill.className = "pill";
+        refs.oomPill.textContent = "--";
+      }
+
+      if (actor.jwt_kid) {
+        refs.jwtPill.className = "pill " + kidColorClass(actor.jwt_kid);
+        refs.jwtPill.textContent = "kid " + shortKid(actor.jwt_kid);
+      } else {
+        refs.jwtPill.className = "pill";
+        refs.jwtPill.textContent = "--";
+      }
+
+      if (actor.gcs_status === 200) {
+        refs.gcsPill.className = "pill ok";
+        refs.gcsPill.textContent = "HTTP 200 OK";
+      } else if (actor.gcs_status === 403) {
+        refs.gcsPill.className = "pill err";
+        refs.gcsPill.textContent = "HTTP 403 IAM";
+      } else if (actor.gcs_status) {
+        refs.gcsPill.className = "pill warn";
+        refs.gcsPill.textContent = "HTTP " + actor.gcs_status;
+      } else {
+        refs.gcsPill.className = "pill";
+        refs.gcsPill.textContent = "--";
+      }
+    }
+
+    function renderLedger(submissions) {
+      while (ledgerBody.firstChild) {
+        ledgerBody.removeChild(ledgerBody.firstChild);
+      }
+      if (!submissions || submissions.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 7;
+        td.className = "empty-row";
+        td.textContent = "Waiting for signed Actor JWT submissions...";
+        tr.appendChild(td);
+        ledgerBody.appendChild(tr);
+        return;
+      }
+      for (const s of submissions.slice(0, 15)) {
+        const tr = document.createElement("tr");
+        const cells = [
+          { text: String(s.id || ""), cls: "mono" },
+          { text: String(s.actor_sub || ""), cls: "mono" },
+          { text: String(s.ticket || ""), cls: "mono" },
+          { text: String(s.patch_sha || ""), cls: "mono" },
+        ];
+        for (const c of cells) {
+          const td = document.createElement("td");
+          td.className = c.cls;
+          td.textContent = c.text;
+          tr.appendChild(td);
+        }
+        const tdKid = document.createElement("td");
+        const pill = document.createElement("span");
+        pill.className = "pill " + kidColorClass(s.kid);
+        pill.textContent = shortKid(s.kid);
+        tdKid.appendChild(pill);
+        tr.appendChild(tdKid);
+
+        const tdAlg = document.createElement("td");
+        tdAlg.className = "mono";
+        tdAlg.textContent = String(s.alg || "");
+        tr.appendChild(tdAlg);
+
+        const tdTs = document.createElement("td");
+        tdTs.className = "mono";
+        tdTs.textContent = String(s.received_at || "");
+        tr.appendChild(tdTs);
+
+        ledgerBody.appendChild(tr);
+      }
+    }
+
+    async function pollAll() {
+      try {
+        const [stResp, prResp] = await Promise.all([
+          fetch("/stats", { cache: "no-store" }),
+          fetch("/pr-submissions", { cache: "no-store" }),
+        ]);
+        if (stResp.ok) {
+          const st = await stResp.json();
+          document.getElementById("badge-atespace").textContent = "atespace: " + (st.atespace || "coding-fleet");
+          document.getElementById("kpi-oom").textContent = String(st.oom_isolated_total || 0);
+          const gcs = st.gcs_uploads || {};
+          document.getElementById("kpi-gcs").textContent = String(gcs["200"] || 0) + " / " + String(gcs["403"] || 0);
+          for (const actor of (st.actors || [])) {
+            updateActorCard(actor);
+          }
+        }
+        if (prResp.ok) {
+          const pr = await prResp.json();
+          document.getElementById("kpi-pr-ok").textContent = String(pr.accepted_count || 0);
+          document.getElementById("kpi-pr-rej").textContent = "rejected (401): " + String(pr.rejected_count || 0);
+          const kids = pr.cached_jwks_kids || [];
+          document.getElementById("kpi-kids").textContent = String(kids.length);
+          const kidSummary = kids.length ? kids.map(shortKid).join(", ") : "none cached yet";
+          document.getElementById("kpi-kids-list").textContent = kidSummary;
+          document.getElementById("badge-jwks").textContent = "JWKS kids: " + kids.length;
+          renderLedger(pr.submissions || []);
+        }
+      } catch (_err) {
+        // Ignore transient poll errors during rollout
+      }
+    }
+
+    document.getElementById("btn-dispatch").addEventListener("click", async () => {
+      const btn = document.getElementById("btn-dispatch");
+      const statusEl = document.getElementById("status-line");
+      btn.disabled = true;
+      statusEl.textContent = "Dispatching 3 MicroVM Coders in parallel (INC-201, INC-202, INC-203)...";
+      const tasks = [
+        { actor: "coder-inc-201", body: { ticket: "INC-201", module: "billing" } },
+        { actor: "coder-inc-202", body: { ticket: "INC-202", module: "tax" } },
+        { actor: "coder-inc-203", body: { ticket: "INC-203", module: "discount" } },
+      ];
+      const t0 = performance.now();
+      let ok = 0;
+      await Promise.all(tasks.map(async (t) => {
+        try {
+          const r = await fetch("/actors/" + t.actor + "/solve", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(t.body),
+          });
+          if (r.ok) ok++;
+        } catch (_e) {}
+      }));
+      const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+      statusEl.textContent = "Parallel dispatch complete in " + elapsed + "s: " + ok + "/3 MicroVM Coders verified.";
+      btn.disabled = false;
+      pollAll();
+    });
+
+    const onceOnly = new URLSearchParams(window.location.search).has("once");
+    async function pollLoop() {
+      await pollAll();
+      if (!onceOnly) {
+        setTimeout(pollLoop, 1000);
+      }
+    }
+    pollLoop();
+  </script>
+</body>
+</html>
