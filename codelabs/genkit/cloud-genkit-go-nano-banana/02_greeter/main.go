@@ -15,10 +15,10 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	// Initialize Genkit with the Vertex AI plugin
+	// Initialize Genkit with the Gemini platform (Vertex AI) plugin
 	g := genkit.Init(ctx,
 		genkit.WithPlugins(&googlegenai.VertexAI{}),
-		genkit.WithDefaultModel("vertexai/gemini-2.5-flash"),
+		genkit.WithDefaultModel("vertexai/gemini-4-hydrogen"),
 	)
 
 	// Define the greeter flow
