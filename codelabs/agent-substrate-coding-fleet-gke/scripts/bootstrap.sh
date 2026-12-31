@@ -151,13 +151,14 @@ PYEOF
   fi
 }
 
-echo "==> [1/5] Enabling required Google Cloud APIs (including STS & IAM Credentials for WIF)..."
+echo "==> [1/5] Enabling required Google Cloud APIs (including Vertex AI, STS & IAM Credentials for WIF)..."
 gcloud services enable \
   container.googleapis.com \
   compute.googleapis.com \
   storage.googleapis.com \
   artifactregistry.googleapis.com \
   cloudbuild.googleapis.com \
+  aiplatform.googleapis.com \
   iam.googleapis.com \
   iamcredentials.googleapis.com \
   sts.googleapis.com \
