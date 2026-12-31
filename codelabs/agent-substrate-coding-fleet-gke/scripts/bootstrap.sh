@@ -169,6 +169,27 @@ gcloud services enable \
   serviceusage.googleapis.com \
   --project="$PROJECT_ID" --quiet
 
+retry_iam() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    if "$@" >/dev/null; then
+      return 0
+    fi
+    if [[ "$attempt" -eq 6 ]]; then
+      return 1
+    fi
+    echo "WARN: IAM binding failed (attempt ${attempt}/6); retrying in 5s..." >&2
+    sleep 5
+  done
+}
+
+# Create the snapshot-transfer Service Account before GKE cluster provisioning so
+# GCP IAM propagation finishes in parallel with the multi-minute cluster creation.
+SNAPSHOT_SA="ate-snapshot-transfer@${PROJECT_ID}.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$SNAPSHOT_SA" --project="$PROJECT_ID" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create ate-snapshot-transfer \
+    --project="$PROJECT_ID" --display-name="Agent Substrate snapshot transfer" --quiet
+
 EXISTING_ATE=false
 if gcloud container clusters describe "$CLUSTER_NAME" \
   --location="$CLUSTER_LOCATION" --project="$PROJECT_ID" >/dev/null 2>&1; then
@@ -304,37 +325,32 @@ if ! gcloud artifacts repositories describe "$AR_REPO" \
     --quiet
 fi
 
-SNAPSHOT_SA="ate-snapshot-transfer@${PROJECT_ID}.iam.gserviceaccount.com"
-gcloud iam service-accounts describe "$SNAPSHOT_SA" --project="$PROJECT_ID" >/dev/null 2>&1 || \
-  gcloud iam service-accounts create ate-snapshot-transfer \
-    --project="$PROJECT_ID" --display-name="Agent Substrate snapshot transfer" --quiet
-
 ATELET_WIF="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${PROJECT_ID}.svc.id.goog/subject/ns/ate-system/sa/atelet"
 APISERVER_WIF="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${PROJECT_ID}.svc.id.goog/subject/ns/ate-system/sa/ate-api-server"
 
 if [[ "$EXISTING_ATE" != "true" ]]; then
   for MEMBER in "serviceAccount:${SNAPSHOT_SA}" "$APISERVER_WIF"; do
-    gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
-      --member="$MEMBER" --role="roles/storage.objectAdmin" --quiet >/dev/null
-    gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
-      --member="$MEMBER" --role="roles/storage.bucketViewer" --quiet >/dev/null
+    retry_iam gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
+      --member="$MEMBER" --role="roles/storage.objectAdmin" --quiet
+    retry_iam gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
+      --member="$MEMBER" --role="roles/storage.bucketViewer" --quiet
   done
 
-  gcloud iam service-accounts add-iam-policy-binding "$SNAPSHOT_SA" \
+  retry_iam gcloud iam service-accounts add-iam-policy-binding "$SNAPSHOT_SA" \
     --project="$PROJECT_ID" \
     --member="$APISERVER_WIF" \
-    --role="roles/iam.serviceAccountTokenCreator" --quiet >/dev/null
+    --role="roles/iam.serviceAccountTokenCreator" --quiet
 fi
 
 # atelet reads Cloud Hypervisor / Kata guest binaries strictly from <BUCKET_NAME>-assets.
-gcloud storage buckets add-iam-policy-binding "gs://${ASSET_BUCKET_NAME}" \
-  --member="$ATELET_WIF" --role="roles/storage.objectViewer" --quiet >/dev/null
+retry_iam gcloud storage buckets add-iam-policy-binding "gs://${ASSET_BUCKET_NAME}" \
+  --member="$ATELET_WIF" --role="roles/storage.objectViewer" --quiet
 
-gcloud artifacts repositories add-iam-policy-binding "$AR_REPO" \
+retry_iam gcloud artifacts repositories add-iam-policy-binding "$AR_REPO" \
   --project="$PROJECT_ID" \
   --location="$REGION" \
   --member="$ATELET_WIF" \
-  --role="roles/artifactregistry.reader" --quiet >/dev/null
+  --role="roles/artifactregistry.reader" --quiet
 
 clone_substrate_source() {
   if [[ ! -d /tmp/substrate ]]; then

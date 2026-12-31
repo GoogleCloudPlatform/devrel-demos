@@ -26,6 +26,20 @@ fi
 set -a && source "$ENV_FILE" && set +a
 CLUSTER_LOCATION="${CLUSTER_LOCATION:-$ZONE}"
 
+retry_iam() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    if "$@" >/dev/null; then
+      return 0
+    fi
+    if [[ "$attempt" -eq 6 ]]; then
+      return 1
+    fi
+    echo "WARN: IAM binding failed (attempt ${attempt}/6); retrying in 5s..." >&2
+    sleep 5
+  done
+}
+
 echo "==> [1/6] Enabling required Google Cloud APIs..."
 gcloud services enable \
   container.googleapis.com \
@@ -42,6 +56,19 @@ gcloud services enable \
   cloudresourcemanager.googleapis.com \
   serviceusage.googleapis.com \
   --project="$PROJECT_ID" --quiet
+
+# Create Service Accounts before GKE cluster provisioning so GCP IAM propagation
+# finishes in parallel with the multi-minute cluster creation.
+SNAPSHOT_SA="ate-snapshot-transfer@${PROJECT_ID}.iam.gserviceaccount.com"
+GEMINI_SA="agent-gemini-sa@${PROJECT_ID}.iam.gserviceaccount.com"
+
+gcloud iam service-accounts describe "$SNAPSHOT_SA" --project="$PROJECT_ID" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create ate-snapshot-transfer \
+    --project="$PROJECT_ID" --display-name="Agent Substrate snapshot transfer" --quiet
+
+gcloud iam service-accounts describe "$GEMINI_SA" --project="$PROJECT_ID" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create agent-gemini-sa \
+    --project="$PROJECT_ID" --display-name="External Gemini token refresher" --quiet
 
 echo "==> [2/6] Creating GKE Standard 1.37+ cluster (if absent)..."
 if ! gcloud container clusters describe "$CLUSTER_NAME" \
@@ -116,45 +143,34 @@ if ! gcloud artifacts repositories describe "$AR_REPO" \
     --quiet
 fi
 
-echo "==> [6/6] Configuring IAM service accounts and Workload Identity bindings..."
-SNAPSHOT_SA="ate-snapshot-transfer@${PROJECT_ID}.iam.gserviceaccount.com"
-GEMINI_SA="agent-gemini-sa@${PROJECT_ID}.iam.gserviceaccount.com"
-
-gcloud iam service-accounts describe "$SNAPSHOT_SA" --project="$PROJECT_ID" >/dev/null 2>&1 || \
-  gcloud iam service-accounts create ate-snapshot-transfer \
-    --project="$PROJECT_ID" --display-name="Agent Substrate snapshot transfer" --quiet
-
-gcloud iam service-accounts describe "$GEMINI_SA" --project="$PROJECT_ID" >/dev/null 2>&1 || \
-  gcloud iam service-accounts create agent-gemini-sa \
-    --project="$PROJECT_ID" --display-name="External Gemini token refresher" --quiet
-
+echo "==> [6/6] Configuring IAM and Workload Identity bindings..."
 for MEMBER in \
   "serviceAccount:${SNAPSHOT_SA}" \
   "principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${PROJECT_ID}.svc.id.goog/subject/ns/ate-system/sa/ate-api-server"; do
-  gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
-    --member="$MEMBER" --role="roles/storage.objectAdmin" --quiet >/dev/null
-  gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
-    --member="$MEMBER" --role="roles/storage.bucketViewer" --quiet >/dev/null
+  retry_iam gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
+    --member="$MEMBER" --role="roles/storage.objectAdmin" --quiet
+  retry_iam gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
+    --member="$MEMBER" --role="roles/storage.bucketViewer" --quiet
 done
 
-gcloud iam service-accounts add-iam-policy-binding "$SNAPSHOT_SA" \
+retry_iam gcloud iam service-accounts add-iam-policy-binding "$SNAPSHOT_SA" \
   --project="$PROJECT_ID" \
   --member="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${PROJECT_ID}.svc.id.goog/subject/ns/ate-system/sa/ate-api-server" \
-  --role="roles/iam.serviceAccountTokenCreator" --quiet >/dev/null
+  --role="roles/iam.serviceAccountTokenCreator" --quiet
 
-gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+retry_iam gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:${GEMINI_SA}" \
-  --role="roles/aiplatform.user" --condition=None --quiet >/dev/null
+  --role="roles/aiplatform.user" --condition=None --quiet
 
-gcloud iam service-accounts add-iam-policy-binding "$GEMINI_SA" \
+retry_iam gcloud iam service-accounts add-iam-policy-binding "$GEMINI_SA" \
   --project="$PROJECT_ID" \
   --member="serviceAccount:${PROJECT_ID}.svc.id.goog[agent-secrets/gemini-token-refresher]" \
-  --role="roles/iam.workloadIdentityUser" --quiet >/dev/null
+  --role="roles/iam.workloadIdentityUser" --quiet
 
-gcloud artifacts repositories add-iam-policy-binding "$AR_REPO" \
+retry_iam gcloud artifacts repositories add-iam-policy-binding "$AR_REPO" \
   --project="$PROJECT_ID" \
   --location="$REGION" \
   --member="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${PROJECT_ID}.svc.id.goog/subject/ns/ate-system/sa/atelet" \
-  --role="roles/artifactregistry.reader" --quiet >/dev/null
+  --role="roles/artifactregistry.reader" --quiet
 
 echo "==> GKE cluster and cloud prerequisites are ready."
